@@ -1,0 +1,240 @@
+--!strict
+-- Use an immutable PT Sans Bold strip, 64x96 per cell. Loading fonts during
+-- HUD drawing can rebuild the shared DX12 font atlas.
+local UI = {}
+local root = "media/yandaxi/"
+local glyphs = "0123456789$.,kmc~"
+local widths: {[string]:number} = {[" "]=0.22, ["."]=0.28, [","]=0.28, m=0.79, c=0.45, ["~"]=0.6}
+
+function UI.layout(w:number, h:number, x:any, y:any, rw:any, rh:any): (number, number, number)
+    if not (type(x) == "number" and type(y) == "number" and type(rw) == "number" and type(rh) == "number"
+        and x >= 0 and y >= 0 and rw > 0 and rh > 0 and x+rw <= 1 and y+rh <= 1) then
+        x,y,rw,rh = 0.775,0.445,0.175,0.485
+    end
+    local k = math.min(w*rw/410, h*rh/838)
+    return w*(x+rw/2)-205*k, h*(y+rh/2)-419*k, k
+end
+
+local function numberLabel(ui:any,x:number,y:number,k:number,value:string, cx:number, cy:number, size:number, white:boolean?)
+    local px = size*k
+    local cell = 64/76*px
+    local top = y+cy*k-48/76*px
+    local left = x+cx*k
+    for i=1,#value do left -= (widths[value:sub(i,i)] or 0.55)*px/2 end
+    local c = if white then 1 else 0.11
+    for i=1,#value do
+        local ch = value:sub(i,i)
+        local advance = (widths[ch] or 0.55)*px
+        local index = string.find(glyphs,ch,1,true)
+        if index then
+            local gx = left+(advance-cell)/2
+            ui.push_clip_rect(gx,top,cell,1.5*cell)
+            local ok = ui.draw_image(root.."digits.png",gx-(index-1)*cell,top,#glyphs*cell,1.5*cell,c,c,c,1)
+            ui.pop_clip_rect()
+            if not ok then error("missing digits.png") end
+        end
+        left += advance
+    end
+end
+
+function UI.hint(ride:any):string?
+    if ride.reason=="move" then return "move" end
+    local phase = ride.phase
+    if phase=="board" or phase=="exit" then return phase end
+    if (phase=="pickup" or phase=="drive") and ride.distance<=100 then
+        return if ride.distance<=ride.world.radius then "stop" else phase
+    end
+    return nil
+end
+
+local function zone(ui:any,ride:any,hint:string,x:number,y:number,k:number)
+    local drawn=ui.draw_image(root.."r_zone_"..hint..".png",x,y,354*k,60*k,1,1,1,1)
+    if drawn and (hint=="pickup" or hint=="drive") then
+        local left=math.ceil(ride.distance-ride.world.radius)
+        numberLabel(ui,x,y,k,tostring(left).." m",300,30,26)
+    end
+    return drawn
+end
+
+function UI.banner(ui:any,ride:any,w:number,h:number)
+    local hint=UI.hint(ride)
+    if hint then
+        local k=math.min(w*0.9/354,h/1080)
+        zone(ui,ride,hint,(w-354*k)/2,h*0.12,k)
+    end
+end
+
+function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any): boolean?
+    local w,h = ui.viewport_size()
+    if not (w > 0 and h > 0) then return nil end
+    local x,y,k = UI.layout(w,h,rx,ry,rw,rh)
+    local function image(name:string, left:number, top:number, width:number, height:number): boolean
+        return ui.draw_image(root .. name .. ".png", x+left*k, y+top*k, width*k, height*k, 1,1,1,1)
+    end
+    local function label(value:string, cx:number, cy:number, size:number, white:boolean?)
+        numberLabel(ui,x,y,k,value,cx,cy,size,white)
+    end
+
+    local function place(id:number,left:number,top:number,width:number)
+        local height = width*36/320
+        ui.push_clip_rect(x+left*k,y+top*k,width*k,height*k)
+        local ok = image("r_places",left-(id%6)*width,top-math.floor(id/6)*height,width*6,height*56)
+        ui.pop_clip_rect()
+        if not ok then error("missing address atlas") end
+    end
+
+    local function clock(seconds:number)
+        local total = math.clamp(math.floor(seconds+1e-6),0,5999)
+        label(string.format("%02d",math.floor(total/60)),128,333,37)
+        label(string.format("%02d",total%60),181,333,37)
+        for _,dy in {-6,6} do
+            ui.draw_rect(x+152*k,y+(331+dy)*k,5*k,5*k,0.11,0.11,0.12,1,2*k)
+        end
+    end
+
+    local function range(meters:number):string
+        if meters<100 then return tostring(math.round(meters)).." m" end
+        return string.format("%.1f km",meters/1000)
+    end
+    local phase = ride.phase
+    local page = ride.tab or phase
+    local prompt,base = "",380
+    if page=="home" or page=="checking" then
+        local searching = page=="checking"
+        if not image(if searching then "v2_search" else "v2_home",0,0,410,838) then return false end
+        label("$"..ride.income,248,105,28)
+        if searching then
+            prompt,base = "v2_search",415
+            if not image(if ride.meters then "v2_waiting" else "state_checking",30,462,350,104) then return false end
+        else
+            prompt,base = "v2_home",660
+            if ride.reason then
+                local name = if ride.reason=="cancelled" then "v2_cancelled" else "state_"..ride.reason
+                if not image(name,30,395,350,104) then return false end
+            end
+            if not image("online",103,535,204,74) then return false end
+        end
+    elseif page=="profile" then
+        if not image("e04_profile",0,0,410,838) then return false end
+        if ride.rating then
+            if not image("e04_rating",111,171,272,28) or not image("e04_star",246,171,26,28) then return false end
+            label(string.format("%.2f",ride.rating):gsub("%.",","),215,185,24)
+        elseif not image("e04_new",111,171,272,28) then return false end
+        if not image(if ride.economy then "v2_economy" else "v2_comfort",44,300,322,49) then return false end
+        if not image(if ride.sound then "v2_on" else "v2_off",306,517,54,32) then return false end
+        prompt,base = "v2_profile",680
+    elseif page=="income" then
+        if not image("v2_income",0,0,410,838) then return false end
+        label("$"..ride.income,117,221,49)
+        label(tostring(ride.count),332,269,25)
+        if #ride.history == 0 then
+            if not image("v2_empty",30,395,350,95) then return false end
+            prompt,base = "v2_back",215
+        else
+            local first = math.floor((ride.cursor-1)/3)*3+1
+            for i=first,math.min(first+2,#ride.history) do
+                local row = ride.history[i]
+                local top = 388+(i-first)*97
+                if i==ride.cursor then ui.draw_rect(x+25*k,y+(top-4)*k,360*k,94*k,1,0.83,0.04,1,23*k) end
+                if not image("r_row",29,top,352,86) then return false end
+                place(row.from,76,top+16,220)
+                place(row.to,76,top+45,220)
+                label("$"..row.amount,333,top+43,26)
+            end
+            prompt,base = "v2_income",565
+        end
+    elseif page=="receipt" or page=="record" then
+        local receipt = if page=="record" then ride.history[ride.cursor] else ride.receipt
+        if not image("r_bill",0,0,410,838) then return false end
+        if not image("r_ab",39,654,26,56) then return false end
+        place(receipt.from,73,652,259)
+        place(receipt.to,73,681,259)
+        if receipt.why and not image("r_"..receipt.why,153,526,136,32) then return false end
+        label("$"..receipt.amount,205,201,61)
+        if not image("state_"..receipt.result,30,252,350,104) then return false end
+        label("$"..receipt.base,341,410,25)
+        label("$"..receipt.tip,341,476,25)
+        if receipt.stars then
+            label(tostring(receipt.stars),329,542,25)
+            if not image("e04_star",338,528,26,28) then return false end
+        elseif not image("e04_unrated",266,528,107,28) then return false end
+        local income = "$"..receipt.income
+        local size = math.min(25,240/#income)
+        label(income,362-#income*size*0.275,608,size)
+        if page=="record" then
+            prompt,base = "v2_back",215
+        elseif ride.last then
+            prompt,base = "receipt",380
+        else
+            prompt,base = "v2_again",610
+        end
+    elseif page=="offer" then
+        prompt,base = "offer",510
+        if not image("r_offer",0,0,410,838) then return false end
+        place(ride.from,33,460,332)
+        place(ride.to,33,561,332)
+        if ride.economy and not image("v2_eco",256,637,118,49) then return false end
+        local distance = range(ride.meters)
+        label(if ride.estimate then "~"..distance else distance,205,294,34)
+        label("$"..ride.amount,66,645,33)
+        local left, top, width, height = x+24*k, y+722*k, 362*k, 70*k
+        ui.draw_rect(left,top,width,height,0.125,0.125,0.125,1,19*k)
+        local fraction = math.clamp(ride.remaining/15,0,1)
+        if fraction > 0 then
+            ui.push_clip_rect(left,top,width*fraction,height)
+            ui.draw_rect(left,top,width,height,0,0.537,0.33,1,19*k)
+            ui.pop_clip_rect()
+        end
+        label(tostring(math.ceil(ride.remaining)).." c",346,757,23,true)
+        if not image("accept",115,722,180,70) then return false end
+    elseif page=="cancel" then
+        if not image("v2_search",0,0,410,838) then return false end
+        label("$"..ride.income,248,105,28)
+        if not image("state_cancel",30,462,350,104) then return false end
+        prompt,base = "trip",210
+    else
+        local sheet = if page=="pickup" then "pickup" elseif page=="board" then "board" else "drive"
+        if not image("r_"..sheet,0,0,410,838) then return false end
+        place(ride.from,31,432,320)
+        place(ride.to,31,504,320)
+        if sheet=="pickup" then
+            label("~"..range(ride.distance),178,333,31)
+        elseif sheet=="drive" then
+            clock(if page=="exit" then ride.duration else ride.elapsed)
+        end
+        label("$"..ride.amount,346,583,28)
+        if ride.last and not image("v2_on",324,627,54,32) then return false end
+        local status = if ride.reason=="move" then "move"
+            elseif page=="board" or page=="exit" then page else nil
+        local hint = UI.hint(ride)
+        if hint and (hint=="stop" or sheet=="drive") and not status then
+            if not zone(ui,ride,hint,x+28*k,y+683*k,k) then return false end
+        elseif status and not image("v2_"..status,28,683,354,60) then return false end
+        prompt,base = "v2_trip",605
+        if page=="exit" then
+            ui.draw_rect(x+22*k,y+603*k,366*k,75*k,1,1,1,1,0)
+            ui.draw_rect(x+30*k,y+752*k,350*k,47*k,1,1,1,1,0)
+            prompt,base = "trip",210
+        elseif ride.confirm then
+            ui.draw_rect(x+10*k,y+11*k,390*k,815*k,0,0,0,0.45,46*k)
+            if not image("v2_confirm",28,368,354,112) then return false end
+            prompt,base = "v2_confirm",420
+        end
+    end
+
+    -- Keep prompts legible independently of the calibrated device size.
+    local device = if pad == "dualshock" or pad == "dualsense" then "ps"
+        elseif pad == "none" then "kb" else "xbox"
+    local hint = if prompt:sub(1,3)=="v2_" then "v2_"..device.."_"..prompt:sub(4) else device.."_"..prompt
+    local scale = math.min(math.max(h/1080,0.8),w*0.98/base,h/60)
+    local pw,ph = base*scale,48*scale
+    local px = math.clamp(x+205*k-pw/2,0,w-pw)
+    local py = y+838*k+8*scale
+    if py+ph > h then
+        py = y-ph-8*scale
+        if py < 0 then py = math.clamp(y+78*k,0,h-ph) end
+    end
+    return ui.draw_image(root..hint..".png",px,py,pw,ph,1,1,1,1)
+end
+
+return UI

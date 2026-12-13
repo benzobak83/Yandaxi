@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.png binary
+*.ttf binary
+*.wav binary
+*.zip binary
+*.luau text eol=lf
+*.py text eol=lf
+*.txt -text
+scripts/media/yandaxi/OFL.txt -whitespace

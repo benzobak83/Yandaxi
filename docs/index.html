@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f8f7f2">
+<title>Yandaxi · Пробная поездка в GTA VI</title>
+<meta name="description" content="Попробуйте работу таксистом в GTA VI прямо в браузере. Примите заказ, заберите пассажира и посмотрите чек.">
+<link rel="icon" href="img/icon.png">
+<link rel="stylesheet" href="demo.css">
+<script src="demo.js" defer></script>
+</head>
+<body>
+<header>
+  <a class="brand" href="./"><img src="img/icon.png" width="38" height="38" alt="">Yandaxi</a>
+  <nav><a href="https://github.com/benzobak83/Yandaxi#readme">Установка</a><a class="get" href="https://github.com/benzobak83/Yandaxi/releases/download/v0.4.4-beta.1/Yandaxi-0.4.4-beta.1.zip">Скачать мод ↓</a></nav>
+</header>
+<main>
+  <section class="intro">
+    <div class="tag"><i></i> Демо <span>·</span> GTA VI на ПК</div>
+    <div aria-live="polite"><h1 id="title">Первая поездка</h1>
+    <p id="copy">Нажмите «На линию» на телефоне. Пройдите путь от первого заказа до чаевых прямо в браузере.</p></div>
+    <div class="actions">
+      <button id="prev" aria-label="Предыдущий экран">←</button>
+      <button id="next">На линию →</button>
+      <button id="audio" aria-label="Выключить звук" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path id="mute" d="m16 9 6 6m-6 0 6-6"/></svg></button>
+    </div>
+    <div class="steps" aria-label="Экраны приложения"></div>
+  </section>
+  <section class="stage" aria-label="Телефон Yandaxi">
+    <div class="phone">
+      <img id="screen" src="img/home.png" alt="Главная страница приложения" width="615" height="1257">
+      <div id="zones"></div>
+    </div>
+  </section>
+</main>
+<footer><span>Тестовая поездка · Прогресс в игре не меняется</span><a href="https://github.com/benzobak83/Yandaxi">GitHub ↗</a></footer>
+<audio id="bell" preload="auto" src="order.wav"></audio>
+<noscript>Включите JavaScript для перехода между экранами.</noscript>
+</body>
+</html>

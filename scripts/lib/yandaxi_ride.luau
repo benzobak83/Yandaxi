@@ -1,0 +1,336 @@
+-- One invitation and at most one passenger. Time is active game time in seconds.
+local Ride = {}
+local OFFER, STALL = 15, 30
+local SEARCH_SECONDS = 1.6
+local EPSILON = 1e-6
+local TIP = 2
+local quality = {
+    {loss=0.20, stars=1, chance=0},
+    {loss=0.10, stars=2, chance=5},
+    {loss=0.03, stars=3, chance=15},
+    {loss=0.00, stars=4, chance=30},
+}
+
+-- One digit per assessed ride, oldest first. Independent of session receipts.
+local function average(ratings)
+    if #ratings == 0 then return nil end
+    local sum = 0
+    for i=1,#ratings do sum += string.byte(ratings,i)-48 end
+    return sum/#ratings
+end
+
+function Ride.new(world, ratings, saveRatings, random)
+    ratings = ratings or ""
+    return {world=world, phase="home", id=0, income=0, amount=32, remaining=0,
+        ratings=ratings, rating=average(ratings), saveRatings=saveRatings, random=random or math.random,
+        history={}, count=0, cursor=1, sound=true, economy=false}
+end
+
+function Ride.active(r)
+    return r.phase ~= "home" and r.phase ~= "receipt"
+end
+
+local function finish(r, reason)
+    r.confirm, r.last, r.tab = nil, false, nil
+    r.phase, r.reason, r.passenger = "home", reason, false
+    r.seat, r.entering, r.remaining = nil, false, 0
+    r.health = nil
+    r.world.release()
+end
+
+-- Losing the driver's seat while moving is a cancellation, never a drop-off.
+-- Wait for a stop before requesting exit, and never settle this order.
+local function cancel(r, reason)
+    r.confirm = nil
+    r.world.clearRoutes()
+    if r.passenger then
+        r.phase, r.cancelReason, r.retry, r.reason = "cancel", reason, 0, nil
+        if r.world.inCab() then return end
+    end
+    finish(r, reason)
+end
+
+function Ride.reset(r, stale)
+    if stale then
+        r.world.forget()
+    else
+        if r.passenger then pcall(r.world.leave) end
+        r.world.release()
+    end
+    local fresh = Ride.new(r.world,r.ratings,r.saveRatings,r.random)
+    table.clear(r)
+    for k,v in fresh do r[k] = v end
+end
+
+-- Motion samples at ~5 Hz. Require sustained lateral force or a slide,
+-- not one noisy frame. Straight-line braking never counts as a turn.
+local function comfort(r,dt)
+    local m = r.motion
+    m.time += dt
+    if m.time+EPSILON<0.2 or m.strikes>=2 then return end
+    local t = m.time
+    m.time=0
+    local ok,x,y,side = pcall(r.world.motion)
+    if not ok or not x or t>0.5 then
+        m.x,m.fast,m.turn=nil,0,0
+        return
+    end
+    local speed = math.sqrt(x*x+y*y)
+    local lateral = if m.x and speed>0 then math.abs(x*m.y-y*m.x)/(speed*t) else 0
+    m.x,m.y=x,y
+    m.cooldown=math.max(0,m.cooldown-t)
+    if m.cooldown>0 then return end
+    m.fast = if speed>120/3.6 then m.fast+t else 0
+    m.turn = if speed>10 and (side>=6 or lateral>=8) then m.turn+t else 0
+    if m.fast+EPSILON>=3 or m.turn+EPSILON>=0.6 then
+        m.reason = if m.fast+EPSILON>=3 then "speed" else "turn"
+        m.strikes+=1
+        m.fast,m.turn,m.cooldown=0,0,4
+    end
+end
+
+local function assess(r)
+    local start, stop = r.health, r.world.health()
+    if not start or not stop then return nil, 0, nil end
+    local loss = math.max(0,start.body-stop.body) + math.max(0,start.engine-stop.engine)
+    local stars = 5
+    if loss > 0 then
+        for _,band in quality do
+            if loss + EPSILON >= band.loss then
+                stars = band.stars
+                break
+            end
+        end
+    end
+    stars = math.max(1,stars-r.motion.strikes)
+    local chance = if stars==5 then 50 else quality[stars].chance
+    local why = r.motion.reason
+    if loss>0 then why = if why then "damage_"..why else "damage" end
+    return stars, if r.random(1,100) <= chance then TIP else 0, why
+end
+
+local function settle(r)
+    local stars, tip, why = assess(r)
+    local receipt = {id=r.id, from=r.from, to=r.to, why=why, result="unknown", income=r.income,
+        base=r.amount, tip=tip, stars=stars, amount=r.amount+tip}
+    -- Commit terminal state before calling the external API. Even an exception
+    -- after a real write cannot trigger another attempt on a future frame.
+    r.phase, r.receipt, r.passenger = "receipt", receipt, false
+    r.world.remember(true)
+    local ok, result = pcall(r.world.credit,receipt.amount)
+    if ok and (result == "bank" or result == "wallet") then
+        receipt.result = result
+        r.income += receipt.amount
+        receipt.income = r.income
+        r.count += 1
+        table.insert(r.history,1,receipt)
+        if #r.history > 30 then table.remove(r.history) end
+    end
+    if stars then
+        r.ratings = string.sub(r.ratings..stars,-100)
+        r.rating = average(r.ratings)
+        if r.saveRatings then pcall(r.saveRatings,r.ratings) end
+    end
+    r.world.release()
+end
+
+local function board(r, dt)
+    local w = r.world
+    if w.seated(r.seat) then
+        if not w.route(true) then return cancel(r,"road") end
+        r.health = w.health()
+        r.motion = {time=0,fast=0,turn=0,cooldown=0,strikes=0}
+        if not r.greeted then pcall(w.greet) end
+        r.distance = w.range(true)
+        r.phase, r.reason, r.unseated = "drive", nil, 0
+        r.elapsed = 0
+        return
+    end
+    r.stalled += dt
+    r.attempt += dt
+    if r.stalled >= STALL then return cancel(r,"blocked") end
+    if not w.stopped() or w.range(false) > w.radius then
+        r.reason = "move"
+        if not r.entering then r.seat = nil end
+        return
+    end
+    if r.seat==nil or r.attempt >= 10 then
+        local seat = w.choose(r.seat)
+        if seat==nil then
+            r.reason = "move"
+            return
+        end
+        r.seat, r.entering, r.attempt = seat, false, 0
+        -- A retry is not progress. Only physical movement towards a door is.
+        w.approach(seat)
+        r.best[seat] = math.min(r.best[seat], w.gap(seat))
+    end
+    local gap = w.gap(r.seat)
+    if gap + 0.6 < r.best[r.seat] then
+        r.stalled, r.attempt, r.best[r.seat] = 0, 0, gap
+    end
+    if not r.entering and gap <= 1.6 then
+        r.entering = w.enter(r.seat)
+    end
+    r.reason = if r.stalled >= 8 then "move" else nil
+    return
+end
+
+local function account(r, command)
+    if command == "back" then
+        if r.tab == "record" then r.tab = "income" else r.tab = nil end
+    elseif r.tab == "profile" then
+        if command == "accept" then
+            r.sound = not r.sound
+        elseif command == "skip" then
+            return "listen"
+        elseif command == "left" or command == "right" then
+            r.economy = not r.economy
+        end
+    elseif r.tab == "record" and command == "accept" then
+        r.tab = nil
+    elseif r.tab == "income" and #r.history > 0 then
+        if command == "accept" then r.tab = "record"
+        elseif command == "left" then r.cursor = (r.cursor-2) % #r.history + 1
+        elseif command == "right" then r.cursor = r.cursor % #r.history + 1 end
+    end
+    return nil
+end
+
+local function update(r, player, dt, command)
+    local w, phase = r.world, r.phase
+    if phase == "receipt" and command == "skip" and not r.last then
+        phase, r.phase, command = "home", "home", "accept"
+    end
+    if phase == "home" then
+        if r.tab then return account(r,command) end
+        if command == "left" then
+            r.tab, r.cursor = "income", 1
+            return
+        end
+        if command == "right" then
+            r.tab = "profile"
+            return
+        end
+        if command ~= "accept" then return end
+        r.reason, r.receipt, r.meters, r.last = nil, nil, nil, false
+        r.amount = if r.economy then 24 else 32
+        local why = w.prepare(player,r.amount+TIP)
+        if why then return finish(r,why) end
+        r.phase, r.elapsed, r.replanned = "checking", 0, false
+    elseif phase == "receipt" then
+        if command == "accept" then r.phase = "home" end
+        return
+    elseif phase == "cancel" then
+        if not w.inCab() then return finish(r,r.cancelReason) end
+        r.retry -= dt
+        if r.retry <= 0 and w.leave() then r.retry = 8 end
+        return
+    else
+        local why = w.check(player, phase == "offer" or phase == "checking" or phase == "pickup")
+        if why then return cancel(r,why) end
+        if r.passenger and not w.alive() then return cancel(r,"lost") end
+        if phase=="pickup" or phase=="board" or phase=="drive" then
+            if command=="skip" then
+                if r.confirm then return cancel(r,"cancelled") end
+                r.confirm = true
+            elseif r.confirm and (command=="accept" or command=="back") then
+                r.confirm = nil
+            elseif not r.confirm and command=="right" then
+                r.last = not r.last
+            end
+        end
+    end
+
+    if r.phase == "checking" then
+        if phase == "checking" then r.elapsed += dt end
+        if command=="skip" then return finish(r,nil) end
+        if not r.meters then
+            r.meters, r.estimate = w.roads(r.elapsed)
+            if r.meters == false then
+                -- One alternative before showing an error. Never reroute
+                -- an offer the driver has already seen.
+                if r.replanned or r.elapsed>=5 or not w.plan(nil) then return finish(r,"road") end
+                r.replanned, r.elapsed, r.meters = true, 0, nil
+                return
+            end
+        end
+        if r.meters and r.elapsed+1e-6 >= SEARCH_SECONDS then
+            r.phase, r.remaining = "offer", OFFER
+            r.from,r.to = w.from,w.to
+            w.remember(false)
+            return "alert"
+        end
+        if r.elapsed >= 5 then finish(r,"road") end
+    elseif phase == "offer" then
+        r.remaining -= dt
+        local expired = r.remaining < 1e-6
+        if expired or command == "skip" then
+            finish(r, if expired then "expired" else "skipped")
+        elseif command == "accept" then
+            if not w.route(false) then return cancel(r,"road") end
+            r.id += 1
+            r.phase, r.scan, r.signalled, r.greeted = "pickup", 0, false, false
+            r.distance = w.range(false)
+        end
+    elseif phase == "pickup" then
+        local range = w.range(false)
+        r.distance = range
+        local stopped = range <= w.radius and w.stopped()
+        -- Reserve a pedestrian before arrival. On stopping, bypass the
+        -- rescan throttle and include the next stretch of pavement.
+        r.scan -= dt
+        if not r.passenger and (stopped or (range <= 100 and r.scan <= 0)) then
+            r.scan = 1
+            r.passenger = w.find(player, if stopped then 32 elseif range <= 45 then 24 else 16)
+        end
+        if stopped then
+            if not r.passenger then return finish(r,"lost") end
+            r.phase, r.reason = "board", nil
+            r.stalled, r.attempt, r.seat = 0, 0, nil
+            r.best = {[0]=math.huge,math.huge,math.huge}
+            board(r,0)
+        elseif r.passenger and not r.signalled and range<=32 then
+            r.signalled = true
+            local ok,said = pcall(w.greet)
+            r.greeted = ok and said==true
+        end
+    elseif phase == "board" then
+        board(r,dt)
+    elseif phase == "drive" then
+        r.elapsed += dt
+        -- A bump can make the game report an empty seat for one frame.
+        if not w.seated(r.seat) then
+            r.unseated += dt
+            if r.unseated >= 2 then cancel(r,"lost") end
+            return
+        end
+        r.unseated = 0
+        comfort(r,dt)
+        r.distance = w.range(true)
+        if r.distance <= w.radius and w.stopped() and w.leave() then
+            r.phase, r.elapsed, r.retry, r.duration, r.confirm = "exit", 0, 8, r.elapsed, nil
+        end
+    elseif phase == "exit" then
+        r.elapsed += dt
+        local ready = w.stopped() and w.range(true) <= w.radius
+        if r.elapsed >= STALL then
+            cancel(r,"blocked")
+        elseif w.outside() then
+            if ready then settle(r) else cancel(r,"blocked") end
+        elseif r.elapsed >= r.retry then
+            r.reason = "move"
+            if ready and w.leave() then r.retry = r.elapsed + 8 end
+        end
+    end
+    return nil
+end
+
+function Ride.step(r, player, dt, command)
+    local ok, event = pcall(update,r,player,dt,command)
+    if ok then return event end
+    if r.phase ~= "receipt" and r.phase ~= "cancel" then pcall(cancel,r,"offline") end
+    return "error", event
+end
+
+return Ride

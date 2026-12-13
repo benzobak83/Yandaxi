@@ -1,0 +1,41 @@
+YANDAXI 0.4.4 beta 1  •  УСТАНОВКА
+
+Попробовать без игры     https://benzobak83.github.io/Yandaxi/
+Помощь и обновления      https://github.com/benzobak83/Yandaxi
+VISE 0.5.0               https://github.com/letilav0/VISE/releases/tag/v0.5.0
+
+Подходит для одиночной игры GTA VI 1.0.2.1, Windows x64, VODKA 0.7.0.
+Мод начисляет деньги персонажу. Сделайте отдельное сохранение.
+
+1. Закройте игру. Найдите папку с vodka.exe.
+2. Установите VISE с модулем Luau, если его ещё нет. В файле vise.ini
+   в секции [vise] задайте enable_overlay = true.
+3. Скопируйте папку scripts из этого архива в папку с vodka.exe.
+   Объедините папки. При обновлении заменяйте только файлы Yandaxi.
+4. Проверьте расположение файлов.
+
+   Папка игры
+     vodka.exe
+     vise.ini
+     vise_core.dll
+     plugins/vise-luau.asi
+     scripts/yandaxi.luau
+     scripts/lib/yandaxi_game.luau и ещё четыре модуля Yandaxi
+     scripts/media/yandaxi/
+
+5. В свободной игре сядьте за руль машины со свободным пассажирским
+   местом. Откройте Yandaxi в телефоне и нажмите «На линию».
+
+Клавиатура / Xbox / PlayStation
+  Enter / A / ×            Принять или подтвердить
+  Backspace / B / ○        Свернуть или вернуться
+  Delete / X / □           Пропустить, на чеке взять ещё заказ
+  Q и E / крестовина       Доход и профиль, смена тарифа
+  Delete / X / □ дважды    Отменить принятую поездку
+
+Следуйте по GPS. Остановитесь у зелёной подсказки «Остановитесь здесь».
+Дайте пассажиру сесть. У цели дождитесь выхода и откройте приложение.
+
+Для удаления закройте игру и уберите только scripts/yandaxi.luau,
+пять файлов scripts/lib/yandaxi_*.luau и папку scripts/media/yandaxi/.
+Рейтинг останется в scripts/.data/yandaxi.json. Не удаляйте всю папку scripts.

@@ -1,0 +1,218 @@
+-- Exercise the real native adapter including handle ownership and exact cash writes.
+local function create()
+    local player, cab, fare = "player", "cab", "local walker    "
+    local sim: any = {
+        player=player, cab=cab, fare=fare, driver=player, vehicle=cab, doors=6, seats=3,
+        wanted=0, speed=0, drivable=true, occupied={}, warp={}, balance=100, writes=0, reads=0,
+        scans=0, claims=0, releases=0, leaves=0, deleted=0, stopped=0, entered={}, routes={},
+        paths={}, active={}, x=1320, y=211, z=2.1, fx=1717, fy=174, fz=2.1,
+        ready=true, walking=true, load=1, api=true, body=1, engine=1, healthReads=0,
+        rolls={}, draws=0,
+    }
+    -- Fixed known kerbs for the lifecycle tests. Production dispatch has
+    -- its own tests using the complete map.
+    function sim.dispatch(here)
+        if here.y < -4000 then
+            return {x=-2700.6,y=-6161.9,z=3.5,label=91},{x=-2101.3,y=-5675.1,z=4.2,label=185}
+        end
+        return {x=1715.5,y=174.1,z=2.1,label=45},{x=1744.4,y=1317.8,z=2.9,label=164}
+    end
+    function sim.random(low,high)
+        sim.draws += 1
+        local value = sim.rolls[sim.draws] or 80 -- no tip
+        assert(low <= value and value <= high)
+        return value
+    end
+    function sim.at(index)
+        local p = sim.routes[index]
+        sim.x,sim.y,sim.z = p.x,p.y,p.z
+    end
+    function sim.resolve(name)
+        return name ~= sim.missing
+    end
+    function sim.call(name,sig,a:any,b,c,d,e,f,g)
+        if sim.stale and (a == fare or a == cab or b == cab or name == "PATH::_SIMULATED_ROUTE_DELETE") then
+            sim.invalid = true
+            error("stale handle")
+        end
+        if name == "ENTITY::GET_ENTITY_MODEL" then return if a == player then "hero" else "model" end
+        if name == "ENTITY::DOES_ENTITY_EXIST" then return a ~= nil and a ~= sim.gone end
+        if name == "ENTITY::IS_ENTITY_DEAD" then return sim.dead == a end
+        if name == "PED::IS_PED_DEAD_OR_DYING" then return sim.dead == a end
+        if name == "PLAYER::GET_PLAYER_WANTED_LEVEL" then return sim.wanted end
+        if name == "PED::GET_VEHICLE_PED_IS_USING" then return sim.vehicle end
+        if name == "VEHICLE::GET_PED_IN_VEHICLE_SEAT" then
+            if b == -1 then return sim.driver end
+            assert(b>=0 and b<sim.seats,"nonexistent passenger seat")
+            return if sim.sitting == b then fare else nil
+        end
+        if name == "VEHICLE::IS_THIS_MODEL_A_CAR" then return not sim.notCar end
+        if name == "VEHICLE::GET_NUMBER_OF_VEHICLE_DOORS" then
+            if sim.missing==name then error("door count unavailable") end
+            return sim.doors
+        end
+        if name == "VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS" then return sim.seats end
+        if name == "VEHICLE::IS_VEHICLE_DRIVEABLE" then return sim.drivable end
+        if name == "VEHICLE::GET_VEHICLE_BODY_HEALTH" or name == "VEHICLE::GET_VEHICLE_ENGINE_HEALTH" then
+            assert(a == cab and sig == "h->f32")
+            sim.healthReads += 1
+            if name == sim.missing then error("missing health native") end
+            return if name == "VEHICLE::GET_VEHICLE_BODY_HEALTH" then sim.body else sim.engine
+        end
+        if name == "VEHICLE::IS_VEHICLE_SEAT_FREE" then
+            assert(b>=0 and b<sim.seats,"nonexistent seat lookup")
+            return not sim.occupied[b]
+        end
+        if name == "VEHICLE::IS_SEAT_WARP_ONLY" then return sim.warp[b] == true end
+        if name == "ENTITY::GET_ENTITY_COORDS" then
+            if a == "fenced" then return 1715.6,174.1,2.1 end
+            if a == fare then return sim.fx,sim.fy,sim.fz end
+            return sim.x,sim.y,sim.z
+        end
+        if name=="TASK::TASK_TURN_PED_TO_FACE_ENTITY" then
+            sim.facing = a==fare and b==player and c==-1 and sig=="h,h,i32,f32,f32,f32->"
+            if sim.noTurn then error("turn unavailable") end
+            return
+        end
+        if name == "AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE" then
+            sim.greeted = (sim.greeted or 0)+1
+            sim.onFootGreeting = not sim.inside
+            sim.validGreeting = a==fare and sim.claimed and sig=="h,sbuf->b" and buffer.readu32(b,0x10)==0xDA68DAB1
+                and buffer.readu32(b,0x1C)==0xA7D938A5 and buffer.readu8(b,0x46)==1
+            if sim.mute then error("missing audio") end
+            if sim.refuse and not sim.inside then return false end
+            return true
+        end
+        if name=="ENTITY::GET_ENTITY_VELOCITY" then
+            assert(sig=="h,i32->v3" and a==cab and b==-1)
+            if sim.noVelocity then error("missing channel") end
+            return sim.vx or 0,sim.speed,0
+        end
+        if name == "ENTITY::GET_ENTITY_SPEED" then return sim.speed end
+        if name == "ENTITY::GET_ENTITY_FORWARD_VECTOR" then return 0,1,0 end
+        if name == "VISE::_ADD_CASH" then
+            assert(sig == "u32,i64->i64")
+            if b == 0 then
+                sim.reads += 1
+                if sim.noBank and a == 0x545AA73A then return -1 end
+                return sim.balance
+            end
+            sim.writes += 1
+            sim.bucket = a
+            sim.balance += b
+            if sim.throw then error("lost acknowledgement") end
+            return if sim.uncertain then -1 else sim.balance
+        end
+        if name == "PATH::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING" then
+            assert(sig == "v3,buf,buf,i32->b" and f == 1)
+            if not sim.nodes then return false end
+            if sim.parking and math.abs(a-sim.x)<5 and math.abs(b-sim.y)<5 then return false end
+            buffer.writef32(d,0,a)
+            buffer.writef32(d,4,b)
+            buffer.writef32(d,8,c)
+            return true
+        end
+        if name == "PATH::_SIMULATED_ROUTE_CREATE" then
+            local id = #sim.paths+1
+            if sim.badPath == id then return -1 end
+            sim.paths[id] = {{a,b,c},{d,e,f}}
+            sim.active[id] = true
+            return id
+        end
+        if name == "PATH::SIMULATED_ROUTE_IS_LOADED" then return sim.ready end
+        if name == "PATH::SIMULATED_ROUTE_GET_ETA" then return if sim.empty == a then 0 else 1234 end
+        if name == "PATH::_SIMULATED_ROUTE_GET_COORD_AND_DIRECTION" then
+            local path = sim.paths[a]
+            if sim.blank == a or sim.stuck == a then return end
+            for i = 1,3 do
+                local t = if sim.reverse then 1-b else b
+                buffer.writef32(c,(i-1)*4,path[1][i]*(1-t)+path[2][i]*t+(if sim.off == a then 100 else 0))
+            end
+            return
+        end
+        if name == "PATH::_SIMULATED_ROUTE_DELETE" then
+            assert(sim.active[a])
+            sim.active[a] = nil
+            sim.deleted += 1
+            return
+        end
+        if name == "VISE::_START_GPS_ROUTE" then
+            assert(a == 3 and g == string.rep("\0",16))
+            table.insert(sim.routes,{x=d,y=e,z=f})
+            return if sim.failRoute == #sim.routes then 0 else 1
+        end
+        if name == "PATH::_STOP_ROUTE_IN_GPS_SLOT" then
+            assert(a == 3)
+            sim.stopped += 1
+            return
+        end
+        if name == "ITEMSETS::CREATE_ITEMSET" then
+            assert(not sim.set)
+            sim.set = true
+            sim.scans += 1
+            return 19
+        end
+        if name == "ITEMSETS::GET_ITEMSET_SIZE" then return if sim.fenced then 3 else 2 end
+        if name == "ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET" then return a end
+        if name == "MISC::_GET_PED_FROM_INDEXED_ITEM" then return if a == 0 then "mission" elseif a == 2 then "fenced" else fare end
+        if name == "PATH::GET_SAFE_COORD_FOR_PED" then
+            assert(d == true and f == 13)
+            buffer.writef32(e,0,if a == 1715.6 then a+7 else a)
+            buffer.writef32(e,4,b)
+            buffer.writef32(e,8,c)
+            return not sim.noPavement
+        end
+        if name == "ITEMSETS::DESTROY_ITEMSET" then
+            sim.set = false
+            return
+        end
+        if name == "ENTITY::_GET_ENTITIES_NEAR_POINT" then
+            sim.radius=d
+            return 2
+        end
+        if name == "ENTITY::IS_ENTITY_A_MISSION_ENTITY" then return a == "mission" or sim.claimed == true or sim.busy == true end
+        if name == "ENTITY::IS_ENTITY_A_PED" or name == "PED::IS_PED_HUMAN" or name == "ENTITY::IS_ENTITY_VISIBLE" then return true end
+        if name == "PED::IS_PED_A_PLAYER" or name == "PATH::IS_POINT_ON_ROAD" then return false end
+        if name == "ENTITY::SET_ENTITY_AS_MISSION_ENTITY" then
+            assert(a == fare and not sim.claimed and not c)
+            sim.claims += 1
+            sim.claimed = true
+            return
+        end
+        if name == "PED::IS_PED_ON_FOOT" then return sim.walking end
+        if name == "PED::IS_PED_SITTING_IN_VEHICLE" then return not sim.bump and sim.inside == true and b == cab end
+        if name == "PED::IS_PED_IN_VEHICLE" or name == "PED::IS_PED_IN_ANY_VEHICLE" then return sim.inside == true end
+        if name == "TASK::TASK_ENTER_VEHICLE" then
+            assert(b == cab and d>=0 and d<sim.seats and not sim.occupied[d] and not sim.warp[d] and f == 0)
+            table.insert(sim.entered,d)
+            return
+        end
+        if name == "TASK::TASK_LEAVE_VEHICLE" then
+            assert(sim.speed == 0 and b == cab)
+            sim.leaves += 1
+            return
+        end
+        if name == "TASK::TASK_FOLLOW_NAV_MESH_TO_COORD" then
+            sim.target = buffer.readf32(b,8)
+            sim.targetY = buffer.readf32(b,12)
+            return
+        end
+        if name == "ENTITY::SET_PED_AS_NO_LONGER_NEEDED" then
+            assert(sim.claimed and buffer.readstring(a :: any,0,16) == fare)
+            sim.claimed = false
+            sim.releases += 1
+            if sim.releaseError then error("lost release response") end
+            return
+        end
+        if name == "PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS" or name == "TASK::CLEAR_PED_TASKS"
+            or name == "TASK::TASK_STAND_STILL" then
+            assert(a == fare)
+            return
+        end
+        error("unexpected native " .. name)
+    end
+    sim.host = {native={call=sim.call,resolve=sim.resolve,handle_valid=function(h) return h ~= nil end},
+        log=function(message) sim.log = message end}
+    return sim
+end
+return create

@@ -1,0 +1,881 @@
+-- Run with the standalone Luau CLI from the repository root.
+local Game = require("../scripts/lib/yandaxi_game")
+local Ride = require("../scripts/lib/yandaxi_ride")
+local create = require("./fake_world")
+local Phone = require("../scripts/lib/yandaxi_phone")
+local UI = require("../scripts/lib/yandaxi_ui")
+local install = require("../scripts/yandaxi")
+local CHANNEL, ACTION, CLOSE, BACK = 0xC44A10D7, 0xB841988C, 0xDE4D21CB, 0x728E4B44
+local function yes() return true end
+local function noop() end
+
+local function rig()
+    local sim = create()
+    local r: any = {
+        sim = sim, pad = "xbox",
+        ms = 0, home = true, task = true, ped = "player", width = 1920, height = 1080,
+        overlay = true, calls = 0, masks = 0, cancels = 0, plays = 0, stops = 0,
+        images = {}, logs = {}, tiles = 0, releases = 0, draws = 0, clip = 0,
+        keys = {}, buttons = {}, ringing = false, mission = false, paused = false,
+        loading = false, switched = false, camera = true, fadedIn = true,
+    }
+    local function onScreen(x,y,w,h)
+        assert(x >= 0 and y >= 0 and x+w <= r.width and y+h <= r.height, "outside viewport")
+    end
+    local game = {
+        update = function()
+            if r.launch then r.open(r.launch) end
+            r.launch = nil
+        end,
+        close_all = function()
+            assert(r.tiles == 1)
+            r.tiles -= 1
+            r.open = nil
+        end,
+    }
+    local app = {register_home = function(opts)
+        assert(opts.id == "yandaxi" and opts.icon_key == "key" and r.tiles == 0)
+        if r.full then return nil, "grid full" end
+        r.tiles += 1
+        r.open = opts.on_open
+        return 42
+    end}
+    local host = {
+        on_tick = function(cb) r.tick = cb end,
+        on_unload = function(cb) r.unload = cb end,
+        joaat = function(name) return name end,
+        stats = function() return {uptime_ms = r.ms} end,
+        log = function(line) table.insert(r.logs, line) end,
+        gameui = {
+            available = yes,
+            save_get = function() return sim.load end,
+            mission_flag = function() return r.mission end,
+            status = function()
+                return "phone=ready; phone_call_screen=ready; phone_app_events=" .. (r.offline and "offline" or "ready")
+            end,
+            picture_load = function(path)
+                assert(path == "media/yandaxi/icon.png")
+                return "key"
+            end,
+            picture_release = function() r.releases += 1 end,
+            phone = {
+                screen_rect = function() return 0.775,0.445,0.175,0.485 end,
+                app_add = noop, app_remove = noop, app_poll = noop,
+                is_open = function() return r.home end,
+                call_state = function()
+                    return {state = if r.ringing then "ringing" else "idle",
+                        screen_registered = r.ringing, is_on_call = false}
+                end,
+            },
+        },
+        input = {
+            pad_type = function() return r.pad end,
+            is_down = function(key) return r.keys[key] == true end,
+            pad_is_down = function(key) return r.buttons[key] == true end,
+        },
+        audio = {
+            play_at = function(path)
+                assert(path == "media/yandaxi/order.wav")
+                r.plays += 1
+                if r.silent then return nil end
+                return 8
+            end,
+            stop = function(id)
+                assert(id == 8)
+                r.stops += 1
+            end,
+        },
+        native = {
+            available = yes, resolve = sim.resolve, handle_valid = yes,
+            call = function(name, sig, a, b, ...)
+                assert(not r.rendering, "native called from HUD")
+                r.calls += 1
+                if name == "MISC::_GET_PAUSE_STATE_FLAGS" then return r.paused end
+                if name == "CAMERA::IS_SCREEN_FADED_IN" then return r.fadedIn end
+                if name == "CAMERA::IS_GAMEPLAY_CAM_RENDERING" then return r.camera end
+                if name == "STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS" then return r.switched end
+                if name == "DLC::GET_IS_LOADING_SCREEN_ACTIVE" then return r.loading end
+                if name == "PLAYER::PLAYER_PED_ID" then return r.ped end
+                if name == "PED::IS_PED_RUNNING_MOBILE_PHONE_TASK" then return r.task end
+                if name == "UIEVENTS::EVENTS_UI_IS_PENDING" then
+                    assert(a == CHANNEL)
+                    return r.event ~= nil
+                end
+                if name == "UIEVENTS::EVENTS_UI_PEEK_MESSAGE" then
+                    assert(a == CHANNEL and sig == "u32,buf->b")
+                    buffer.writeu32(b, 0, r.kind or ACTION)
+                    buffer.writeu32(b, 8, r.event)
+                    return true
+                end
+                if name == "PAD::IS_CONTROL_PRESSED" then return r.holding == true end
+                if name == "PAD::SET_CONTROL_VALUE_NEXT_FRAME" then
+                    assert(a == 0 and b == "INPUT_GAME_MENU_CANCEL" and r.home)
+                    r.cancels += 1
+                    return not r.refused
+                end
+                if name == "PAD::DISABLE_CONTROL_ACTION" then
+                    r.masks += 1
+                    return
+                end
+                return sim.call(name,sig,a,b,...)
+            end,
+        },
+        ui = {
+            on_hud = function(cb) r.hud = cb end,
+            available = function() return r.overlay end,
+            viewport_size = function() return r.width, r.height end,
+            draw_image = function(path, x, y, w, h)
+                if path == "media/yandaxi/digits.png" then
+                    assert(r.clip == 1 and math.abs(w/r.clipWidth - 17) < 0.001)
+                    assert(x <= r.clipLeft+0.001 and x+w >= r.clipLeft+r.clipWidth-0.001)
+                    r.draws += 1
+                    local index = math.round((r.clipLeft-x)/r.clipWidth)+1
+                    r.digits ..= ("0123456789$.,kmc~"):sub(index,index)
+                elseif path=="media/yandaxi/r_places.png" then
+                    assert(r.clip==1 and math.abs(w/r.clipWidth-6)<0.001)
+                    local col = math.round((r.clipLeft-x)/r.clipWidth)
+                    local row = math.round((r.clipTop-y)*56/h)
+                    assert(col>=0 and col<6 and row>=0 and row<56)
+                    table.insert(r.labels,row*6+col)
+                else
+                    onScreen(x, y, w, h)
+                end
+                table.insert(r.images, path)
+                return not r.missing
+            end,
+            draw_rect = onScreen,
+            push_clip_rect = function(x, y, w, h)
+                onScreen(x, y, w, h)
+                r.clip += 1
+                r.clipLeft,r.clipWidth,r.clipTop = x,w,y
+                if math.abs(h-1.5*w)>0.001 then r.bar = w end
+            end,
+            pop_clip_rect = function() r.clip -= 1 end,
+        },
+    }
+    function r.render()
+        table.clear(r.images)
+        r.digits,r.labels = "",{}
+        r.rendering = true
+        r.hud()
+        r.rendering = false
+        assert(r.clip == 0)
+        return r.images[1]
+    end
+    function r.step(ms)
+        -- Long timer tests still represent a running simulation and renderer.
+        while ms and ms > 200 do
+            r.ms += 200
+            r.tick(0.2)
+            r.render()
+            ms -= 200
+        end
+        r.ms += ms or 16
+        r.tick((ms or 16)/1000)
+        r.event = nil
+        return r.render()
+    end
+    function r.init()
+        install(host, game, app, Phone, UI, Ride, Game, sim.random, sim.dispatch)
+        r.render()
+        r.step()
+    end
+    function r.begin()
+        r.home, r.task, r.launch = true, true, 42
+        assert(r.step() == nil)
+    end
+    function r.finish()
+        r.event, r.home, r.task = CLOSE, false, false
+        return r.step()
+    end
+    r.host = host
+    return r
+end
+
+local home, offer = "media/yandaxi/v2_home.png", "media/yandaxi/r_offer.png"
+local r = rig()
+r.init()
+r.launch = 43
+assert(r.step() == nil and r.calls == 0)
+for i = 1, 10 do
+    local pad = i % 2 == 0
+    r.buttons.A, r.keys.ENTER = pad, not pad
+    r.begin()
+    r.launch = 42
+    assert(r.step() == nil and r.cancels == i)
+    r.home, r.task = false, false
+    assert(r.step() == nil) -- grid disappearance alone
+    assert(r.finish() == home)
+    assert(r.step() == home and r.plays == i-1)
+    r.buttons.A, r.keys.ENTER = false, false
+    assert(r.step() == home)
+    r.buttons.A, r.keys.ENTER = pad, not pad
+    assert(r.step() == "media/yandaxi/v2_search.png" and r.plays == i-1)
+    assert(r.step(1600) == offer and r.plays == i)
+    local full = r.bar
+    assert(r.step(7500) == offer and math.abs(r.bar * 2 - full) < 0.001)
+    assert(r.plays == i)
+    r.buttons.A, r.keys.ENTER = false, false
+    r.step()
+    r.buttons.X, r.keys.DELETE = pad, not pad
+    assert(r.step() == home)
+    assert(r.step() == home and #r.sim.routes == 0)
+    r.buttons.X, r.keys.DELETE = false, false
+    r.buttons.B, r.keys.BACKSPACE = pad, not pad
+    local masks = r.masks
+    assert(r.step() == nil and r.masks > masks and r.stops == i)
+    masks = r.masks
+    assert(r.step() == nil and r.masks > masks)
+    r.buttons.B, r.keys.BACKSPACE = false, false
+    masks = r.masks
+    assert(r.step() == nil and r.masks == masks)
+    local calls = r.calls
+    assert(r.step() == nil and r.calls == calls)
+end
+assert(r.tiles == 1 and #r.logs == 11)
+for i=2,11 do assert(string.find(r.logs[i],"route 45->164",1,true)) end
+print("PASS 10 keyboard/gamepad cycles, release gating, one alert per offer, idle fast path")
+
+for _, key in {"paused", "mission", "ringing", "switched", "loading", "camera", "fadedIn", "overlay"} do
+    for stage = 1, 4 do
+        local t = rig()
+        t.init()
+        if stage > 1 then t.begin() end
+        if stage > 2 then assert(t.finish() == home) end
+        if stage == 4 then
+            t.buttons.B = true
+            assert(t.step() == nil)
+        end
+        t[key] = not t[key]
+        t.launch, t.keys.ENTER = 42, true
+        local masks, cancels = t.masks, t.cancels
+        assert(t.step() == nil and t.plays == 0 and t.masks == masks and t.cancels == cancels)
+        t[key] = not t[key]
+        assert(t.finish() == nil)
+    end
+end
+for _, value in {BACK, 0xE15DE0A1, 0x1234} do
+    r.begin()
+    r.event = value
+    assert(r.step() == nil and r.finish() == nil)
+end
+r.begin()
+assert(r.step(2984) == nil)
+assert(r.finish() == nil and string.find(r.logs[#r.logs], "3s"))
+assert(r.finish() == nil)
+r.event = CLOSE
+r.begin()
+assert(r.finish() == nil)
+r.begin()
+r.event = CLOSE
+assert(r.step() == nil)
+r.home = false
+assert(r.step() == nil)
+r.task = false
+assert(r.step() == home)
+r.ped = "new character"
+assert(r.step() == nil)
+r.refused = true
+r.begin()
+assert(r.finish() == nil)
+print("PASS context priority, stale/late close, foreign events, timeout, ped and grid checks")
+
+local h = rig()
+h.init()
+h.ms += 500 -- no HUD frames despite ui.available()
+h.begin()
+assert(h.cancels == 0)
+h.begin()
+assert(h.finish() == home)
+h.width, h.height = 0, 0
+assert(h.render() == nil)
+local masks = h.masks
+assert(h.step(600) == nil and h.masks == masks and h.tiles == 1)
+h.width, h.height = 2560, 1440
+assert(h.render() == home and h.step() == home)
+h.keys.ENTER = true
+h.step()
+assert(h.step(1600) == offer)
+masks = h.masks
+h.ms += 500
+assert(h.step() == nil and h.masks == masks and h.stops == 1)
+assert(h.step() == nil and h.tiles == 1)
+h.begin()
+assert(h.finish() == offer) -- dismissing the overlay preserved the active invitation
+print("PASS stale HUD at launch and display, zero-size viewport and recovery")
+
+for _, key in {"full", "offline", "overlay"} do
+    local t = rig()
+    t[key] = not t[key]
+    t.init()
+    t.step(11000)
+    t.step()
+    assert(t.tiles == 0 and #t.logs == 1 and t.cancels == 0)
+end
+local t = rig()
+t.silent = true
+t.init()
+t.begin()
+assert(t.finish() == home)
+for _, size in {{1280,720}, {1920,1080}, {3440,1440}, {3840,2160}, {640,480}, {360,800}} do
+    t.width, t.height = size[1], size[2]
+    t.keys.ENTER = false
+    assert(t.step() == home)
+    t.keys.ENTER = true
+    t.step()
+    assert(t.step(1600) == offer)
+    assert(t.step(15000) == home)
+end
+assert(t.plays == 1 and t.draws > 0)
+t.unload("reload")
+assert(t.tiles == 0 and t.releases == 1)
+t.init()
+t.begin()
+assert(t.finish() == home and t.tiles == 1)
+t.ms += 500
+assert(t.render() == nil and t.step() == nil)
+t.begin()
+assert(t.finish() == home)
+t.missing = true
+t.step()
+t.step()
+assert(t.tiles == 0)
+local u = rig()
+u.init()
+u.begin()
+assert(u.finish() == home)
+local before = u.calls
+u.unload("shutdown")
+assert(u.calls == before and u.releases == 0 and u.render() == nil)
+print("PASS unavailable grid/UI/media, timer expiry, resize, reload, paused tick and shutdown")
+
+local trip, receipt = "media/yandaxi/r_pickup.png", "media/yandaxi/r_bill.png"
+local function shows(t, name)
+    return table.find(t.images,"media/yandaxi/" .. name .. ".png") ~= nil
+end
+local x,y,k = UI.layout(1920,1080,nil,nil,nil,nil)
+assert(math.abs(410*k-256) < 1 and math.abs(838*k-524) < 1)
+assert(math.abs(x+205*k-1656)<0.01 and y>480)
+for _, bad in {{0,0,0,1},{0/0,0,1,1},{0,0,1,1.1},{-0.1,0,0.2,0.5}} do
+    local left,top,scale = UI.layout(1920,1080,table.unpack(bad))
+    assert(left == x and top == y and scale == k)
+end
+local a = rig()
+a.init()
+a.begin()
+assert(a.finish() == home and shows(a,"v2_xbox_home"))
+a.pad, a.buttons.A = "dualshock",true
+assert(a.step() == home and shows(a,"v2_ps_home"))
+a.buttons.A = false
+a.step()
+a.buttons.A = true
+a.step()
+assert(a.step(1600) == offer and shows(a,"ps_offer"))
+a.pad, a.buttons.A = "none",false
+assert(a.step() == offer and shows(a,"kb_offer"))
+a.pad, a.buttons.A = "dualsense",true
+assert(a.step() == offer and shows(a,"ps_offer"))
+a.buttons.A = false
+a.step()
+local bar = a.bar
+a.paused = true
+assert(a.step(20000) == nil)
+a.paused = false
+a.begin()
+assert(a.finish() == offer and a.bar > bar*0.99)
+a.buttons.A = true
+assert(a.step() == trip and #a.sim.routes == 1 and shows(a,"v2_ps_trip"))
+a.buttons.A,a.buttons.B = false,true
+assert(a.step() == nil)
+a.buttons.B = false
+local unlocked = a.masks
+a.sim.at(1)
+a.step(4300)
+assert(a.sim.claims == 1 and a.masks == unlocked and #a.sim.entered == 1)
+a.sim.inside,a.sim.sitting,a.sim.walking = true,2,false
+a.ringing = true
+a.step()
+assert(#a.sim.routes == 2 and a.masks == unlocked)
+a.ringing = false
+a.sim.at(2)
+a.step()
+a.sim.inside,a.sim.walking = false,true
+a.step()
+assert(a.sim.writes == 1 and a.sim.balance == 132)
+for _ = 1,3 do
+    a.begin()
+    assert(a.finish() == receipt and shows(a,"state_bank"))
+    a.buttons.B = true
+    assert(a.step() == nil)
+    a.buttons.B = false
+    a.step()
+end
+assert(a.sim.writes == 1 and a.sim.releases == 1)
+print("PASS calibration, controller switch, paused offer, hidden GPS and receipt replay")
+
+for _, mode in {"mission","loading","switched","generation","reload","shutdown"} do
+    local b = rig()
+    b.init()
+    b.begin()
+    b.finish()
+    b.keys.ENTER = true
+    b.step()
+    b.keys.ENTER = false
+    b.step(1600)
+    b.keys.ENTER = true
+    assert(b.step() == trip)
+    b.sim.at(1)
+    b.step()
+    assert(b.sim.claimed)
+    local n = b.calls
+    if mode == "reload" or mode == "shutdown" then
+        b.unload(mode)
+    else
+        if mode == "generation" then
+            b.sim.stale,b.sim.load = true,2
+        else
+            b[mode] = true
+        end
+        assert(b.step() == nil)
+    end
+    if mode == "shutdown" then
+        assert(n == b.calls)
+    elseif mode == "generation" then
+        assert(not b.sim.invalid and b.sim.releases == 0 and b.sim.stopped == 1)
+    else
+        assert(b.sim.releases == 1 and b.sim.stopped == 1)
+    end
+    assert(b.sim.writes == 0)
+end
+local off = rig()
+off.sim.missing = "VISE::_ADD_CASH"
+off.init()
+off.begin()
+assert(off.finish() == home)
+off.keys.ENTER = true
+assert(off.step() == home and shows(off,"state_money") and off.plays == 0)
+print("PASS interruption cleanup, no stale handles and phone independent of ride API")
+local customX,customY,customScale = UI.layout(1600,900,0.2,0.1,0.2,0.66)
+assert(math.abs(customX+205*customScale-480)<0.001 and math.abs(customY+419*customScale-387)<0.001)
+local reuse = rig()
+reuse.init()
+reuse.begin()
+reuse.finish()
+for i = 1,3 do
+    local sim = reuse.sim
+    reuse.keys.ENTER = true
+    reuse.step()
+    assert(reuse.step(1600) == offer)
+    reuse.keys.ENTER = false
+    reuse.step()
+    reuse.keys.ENTER = true
+    assert(reuse.step() == trip)
+    reuse.keys.ENTER = false
+    sim.at(i*2-1)
+    reuse.step(4300)
+    sim.inside,sim.walking,sim.sitting = true,false,2
+    reuse.step()
+    sim.at(i*2)
+    reuse.step()
+    sim.inside,sim.walking,sim.sitting = false,true,nil
+    assert(reuse.step() == receipt)
+    reuse.keys.ENTER = true
+    assert(reuse.step() == home and sim.balance == 100+32*i and sim.writes == i)
+    reuse.keys.ENTER = false
+    reuse.step()
+    assert(sim.releases == i and sim.stopped == 2*i and sim.deleted == 2*i)
+end
+print("PASS custom calibration and three consecutive manually requested rides")
+
+do
+    local p=rig()
+    local s=p.sim
+    s.x,s.y,s.z=-2647.9,-6156.8,3.5
+    s.fx,s.fy,s.fz=-2699,-6162,3.5
+    p.init()
+    p.begin()
+    assert(p.finish()==home and shows(p,"digits"))
+    p.buttons.A=true
+    p.step()
+    p.step(1600)
+    assert(shows(p,"r_offer") and p.labels[1]==91 and p.labels[2]==185)
+    p.buttons.A=false
+    p.step()
+    p.buttons.A=true
+    p.step()
+    assert(shows(p,"r_pickup"))
+    assert(s.routes[1].x==-2700.6 and s.routes[1].y==-6161.9)
+    p.buttons.A=false
+    s.at(1)
+    p.step(4300)
+    s.inside,s.walking,s.sitting=true,false,2
+    p.step()
+    assert(shows(p,"r_drive") and s.routes[2].x==-2101.3 and s.routes[2].y==-5675.1)
+    s.at(2)
+    p.step()
+    s.inside,s.walking,s.sitting=false,true,nil
+    p.step()
+    assert(shows(p,"r_bill") and s.writes==1 and s.balance==132)
+end
+print("PASS nearby Fleeca pickup, matching art, both GPS targets, single receipt")
+
+local function activeRig(checking, moving)
+    local p = rig()
+    p.init()
+    p.begin()
+    p.finish()
+    p.sim.ready = not checking
+    p.keys.ENTER = true
+    p.step()
+    p.keys.ENTER = false
+    p.step()
+    if not checking then
+        p.step(1600)
+        p.keys.ENTER = true
+        assert(p.step() == trip)
+        p.keys.ENTER = false
+        p.sim.at(1)
+        if moving then p.sim.speed=6 end
+        p.step()
+        assert(p.sim.claimed)
+    end
+    return p
+end
+for _, checking in {true,false} do
+    for _, mode in {"gameui","native","session","stale"} do
+        local p = activeRig(checking)
+        local sim = p.sim
+        local priorMasks = p.masks
+        if mode == "session" or mode == "stale" then
+            sim.load = nil
+        else
+            p.host[mode].available = function() return false end
+        end
+        assert(p.step(400) == nil and p.masks == priorMasks)
+        assert(if checking then sim.deleted == 0 else sim.claimed and sim.stopped == 0)
+        p.host.gameui.available,p.host.native.available = yes,yes
+        sim.stale = mode == "stale"
+        sim.load = if sim.stale then 2 else 1
+        p.step()
+        if sim.stale then
+            assert(not sim.invalid and sim.releases == 0)
+        elseif checking then
+            assert(sim.deleted == 2)
+        else
+            assert(sim.releases == 1 and sim.stopped == 1)
+        end
+        assert(sim.writes == 0)
+    end
+end
+do
+    local p = activeRig(true)
+    assert(shows(p,"v2_search") and shows(p,"state_checking") and shows(p,"v2_xbox_search"))
+    assert(not shows(p,"state_road") and not shows(p,"trip") and not shows(p,"online"))
+    p.step(1600)
+    p.buttons.B,p.sim.ready = true,true
+    assert(p.step() == nil and p.plays == 1 and p.stops == 0)
+    p.step(500)
+    assert(p.stops == 0)
+    p.ringing = true
+    p.step()
+    assert(p.stops == 1)
+end
+do
+    local p = activeRig(false)
+    p.buttons.B = true
+    p.step()
+    p.buttons.B = false
+    local n = p.masks
+    local hint = "media/yandaxi/r_zone_move.png"
+    assert(p.step(12900) == hint and #p.images == 1 and p.masks == n)
+    for _, value in {"home","task","ringing","paused","camera","overlay"} do
+        p[value] = not p[value]
+        assert(p.step() == nil,value)
+        p[value] = not p[value]
+        assert(p.step() == hint and p.masks == n)
+    end
+    p.ms += 500
+    assert(p.render() == nil)
+end
+print("PASS deferred cleanup, delayed alert during Back and folded move prompt")
+
+-- Each controller command must require a fresh press and the prompt must
+-- name a command that the current state can actually handle.
+local function press(p, button)
+    p.buttons[button] = true
+    p.step()
+    p.buttons[button] = false
+    p.step()
+end
+local function launch()
+    local p=rig()
+    p.init()
+    p.begin()
+    assert(p.finish()==home)
+    return p
+end
+do
+    local p = launch()
+    press(p,"DPAD_LEFT")
+    assert(shows(p,"v2_income") and shows(p,"v2_empty") and shows(p,"v2_xbox_back"))
+    p.buttons.B=true
+    assert(p.step()==home and p.step(500)==home)
+    p.buttons.B=false
+    p.step()
+    press(p,"DPAD_RIGHT")
+    assert(shows(p,"e04_profile") and shows(p,"v2_comfort") and shows(p,"v2_on"))
+    p.buttons.DPAD_LEFT=true
+    p.step(500)
+    assert(shows(p,"v2_economy"))
+    p.buttons.DPAD_LEFT=false
+    p.step()
+    press(p,"A")
+    assert(shows(p,"v2_off"))
+    press(p,"X")
+    assert(p.plays==1)
+    press(p,"B")
+    assert(p.render()==home and p.stops==1)
+    press(p,"A")
+    assert(shows(p,"v2_search") and shows(p,"v2_waiting") and p.plays==1)
+    p.step(1600)
+    assert(shows(p,"r_offer") and shows(p,"v2_eco") and p.plays==1)
+    press(p,"A")
+    local s=p.sim
+    s.at(1)
+    p.step()
+    assert(shows(p,"r_board") and shows(p,"v2_board") and #s.entered==1)
+    p.paused=true
+    p.step(20000)
+    p.paused=false
+    p.begin()
+    p.finish()
+    assert(shows(p,"r_board") and #s.entered==1)
+    p.step()
+    assert(shows(p,"v2_board") and #s.entered==1)
+    s.inside,s.walking,s.sitting = true,false,2
+    p.step()
+    assert(shows(p,"r_drive") and not shows(p,"r_board"))
+    press(p,"DPAD_RIGHT")
+    assert(shows(p,"v2_on"))
+    s.at(2)
+    p.step()
+    assert(shows(p,"v2_exit") and s.writes==0)
+    s.inside,s.walking,s.sitting = false,true,nil
+    p.step()
+    assert(shows(p,"r_bill") and not shows(p,"v2_xbox_again") and s.balance==124)
+    press(p,"X")
+    assert(shows(p,"r_bill"))
+    press(p,"A")
+    press(p,"DPAD_LEFT")
+    assert(shows(p,"r_row") and shows(p,"v2_income"))
+    press(p,"A")
+    assert(shows(p,"r_bill") and shows(p,"v2_xbox_back"))
+    press(p,"B")
+    assert(shows(p,"v2_income") and s.writes==1 and s.balance==124)
+end
+do
+    local p=launch()
+    press(p,"A")
+    press(p,"X")
+    assert(p.render()==home and #p.sim.routes==0)
+    press(p,"A")
+    p.step(1600)
+    press(p,"A")
+    p.buttons.X=true
+    p.step(450)
+    assert(shows(p,"v2_confirm") and p.sim.stopped==0)
+    p.buttons.X=false
+    p.step()
+    press(p,"A")
+    assert(shows(p,"r_pickup") and not shows(p,"v2_confirm"))
+    press(p,"X")
+    press(p,"X")
+    assert(p.render()==home and shows(p,"v2_cancelled") and p.sim.stopped==1 and p.sim.writes==0)
+    p.pad="none"
+    p.step()
+    p.keys.E=true
+    p.step()
+    assert(shows(p,"v2_kb_profile"))
+    p.keys.E=false
+    p.step()
+    p.keys.BACKSPACE=true
+    assert(p.step()==home)
+end
+print("PASS search, immediate boarding, ride, last order, manual cancel, income, tariff and sound controls")
+
+for _,keys in {false,true} do
+    local p=rig()
+    local s=p.sim
+    local value,saves="34",0
+    p.host.storage={
+        get=function(key)
+            assert(key=="driver_ratings_v1")
+            return value
+        end,
+        set=function(key,data)
+            assert(key=="driver_ratings_v1" and not p.rendering and s.writes==1)
+            saves+=1
+            if keys then error("storage full") end
+            value=data
+        end,
+    }
+    if keys then
+        s.x,s.y,s.z=-2647.9,-6156.8,3.5
+        s.fx,s.fy,s.fz=-2699,-6162,3.5
+    end
+    s.rolls={1}
+    p.init()
+    p.begin()
+    p.finish()
+    press(p,"DPAD_RIGHT")
+    assert(shows(p,"e04_rating") and p.digits=="3,50")
+    press(p,"B")
+    press(p,"A")
+    p.step(1600)
+    press(p,"A")
+    s.at(1)
+    p.step()
+    assert(shows(p,"r_board") and shows(p,"v2_board") and p.digits=="$32" and #s.entered==1)
+    p.paused=true
+    p.step(60000)
+    p.paused=false
+    p.begin()
+    p.finish()
+    assert(shows(p,"r_board") and not shows(p,"r_wait") and #s.entered==1)
+    s.inside,s.walking,s.sitting=true,false,2
+    p.step()
+    s.at(2)
+    p.step()
+    s.inside,s.walking,s.sitting=false,true,nil
+    p.step()
+    local art="r_bill"
+    local digits=p.digits
+    assert(shows(p,art) and shows(p,"e04_star") and digits=="$34$32$25$34")
+    assert(saves==1 and value==(if keys then "34" else "345"))
+    press(p,"A")
+    press(p,"DPAD_LEFT")
+    press(p,"A")
+    assert(shows(p,art) and p.digits==digits and shows(p,"v2_xbox_back"))
+    press(p,"B")
+    press(p,"B")
+    press(p,"DPAD_RIGHT")
+    assert(shows(p,"e04_rating") and p.digits=="4,00")
+    p.unload("reload")
+    p.init()
+    p.begin()
+    p.finish()
+    assert(p.digits=="$0")
+    press(p,"DPAD_LEFT")
+    assert(shows(p,"v2_empty"))
+    press(p,"B")
+    press(p,"DPAD_RIGHT")
+    assert(p.digits==(if keys then "3,50" else "4,00"))
+    assert(saves==1 and s.writes==1 and s.balance==134 and s.draws==1)
+end
+for _,invalid in {false,5,{}, "0","15x",string.rep("1",101),"error"} do
+    local p=rig()
+    p.host.storage={get=function()
+        if invalid=="error" then error("storage unavailable") end
+        return invalid
+    end}
+    p.init()
+    p.begin()
+    p.finish()
+    press(p,"DPAD_RIGHT")
+    assert(shows(p,"e04_new") and not shows(p,"e04_rating") and p.sim.writes==0)
+end
+print("PASS E04.3 immediate boarding, both live and archived receipts, validated shared rating, storage failure and reload")
+
+for _,failed in {false,true} do
+    local p=rig()
+    local s,saved=p.sim,nil
+    p.host.storage={
+        get=function()
+            if failed then error("read failed") end
+            return nil
+        end,
+        set=function(_,value) saved=value end,
+    }
+    p.init()
+    p.begin()
+    p.finish()
+    press(p,"A")
+    p.step(1600)
+    press(p,"A")
+    s.at(1)
+    p.step(4300)
+    s.inside,s.walking,s.sitting=true,false,2
+    p.step()
+    s.at(2)
+    p.step()
+    s.inside,s.walking,s.sitting=false,true,nil
+    p.step()
+    press(p,"A")
+    press(p,"DPAD_RIGHT")
+    assert(shows(p,"e04_rating") and p.digits=="5,00" and s.writes==1 and s.balance==132)
+    assert(saved==(if failed then nil else "5"))
+end
+print("PASS failed profile read prevents writes, first-use nil allows saving")
+
+do
+    local p=activeRig(false,true)
+    local s=p.sim
+    s.x+=51
+    p.step()
+    assert(shows(p,"r_pickup") and p.labels[1]==45 and p.labels[2]==164)
+    p.buttons.B=true
+    p.step()
+    p.buttons.B=false
+    assert(p.step()=="media/yandaxi/r_zone_pickup.png" and p.digits=="35m")
+    s.at(1)
+    s.x+=15.5
+    assert(p.step()=="media/yandaxi/r_zone_stop.png")
+    s.speed=0
+    assert(p.step()=="media/yandaxi/r_zone_board.png")
+    s.at(1)
+    assert(p.step(4100)=="media/yandaxi/r_zone_board.png")
+    s.inside,s.walking,s.sitting=true,false,2
+    assert(p.step()==nil)
+    s.speed=36
+    p.step(3600)
+    s.at(2)
+    s.x+=50
+    assert(p.step()=="media/yandaxi/r_zone_drive.png" and p.digits=="34m")
+    s.at(2)
+    assert(p.step()=="media/yandaxi/r_zone_stop.png")
+    s.speed=0
+    assert(p.step()=="media/yandaxi/r_zone_exit.png")
+    s.inside,s.walking=false,true
+    assert(p.step()==nil)
+    p.begin()
+    assert(p.finish()==receipt and shows(p,"r_speed") and p.labels[1]==45 and p.labels[2]==164)
+end
+print("PASS folded and open arrival HUD, route labels, speed reason on receipt")
+
+do
+    local p=launch()
+    local s=p.sim
+    s.doors,s.seats=2,0
+    press(p,"A")
+    assert(shows(p,"state_vehicle"))
+    s.seats,s.occupied[0]=1,true
+    press(p,"A")
+    assert(shows(p,"state_full"))
+    s.occupied[0]=false
+    press(p,"A")
+    p.step(1600)
+    assert(shows(p,"r_offer"))
+    press(p,"A")
+    s.at(1)
+    p.step()
+    assert(shows(p,"r_board") and s.entered[1]==0)
+    s.inside,s.walking,s.sitting=true,false,0
+    p.step()
+    assert(shows(p,"r_drive"))
+    s.at(2)
+    p.step()
+    s.inside,s.walking,s.sitting=false,true,nil
+    p.step()
+    assert(shows(p,"r_bill") and s.writes==1)
+end
+print("PASS two-seat vehicle messages and front passenger trip via gamepad")

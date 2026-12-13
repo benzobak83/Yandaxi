@@ -1,0 +1,570 @@
+-- VISE 0.5.0, build 1.0.2.1. Called on the script thread only.
+-- Adapted from Ober Driver 0daacc6 (MIT, see media/yandaxi/Ober-LICENSE.txt).
+local Game = {}
+local STOP_RADIUS = 16
+local SLOT, NO_ENTITY = 3, string.rep("\0", 16)
+local BANK, WALLET, LIMIT = 0x545AA73A, 0x96F2DE61, 999999999
+local protagonists = {
+    ["0x6B13B6B43F959856"] = true, -- vise-validate: model-hash (player_story000_00)
+    ["0xFBF1DAE41545B75D"] = true, -- vise-validate: model-hash (player_story000_01)
+}
+local required = {
+    "ENTITY::DOES_ENTITY_EXIST", "ENTITY::IS_ENTITY_DEAD", "ENTITY::GET_ENTITY_SPEED",
+    "ENTITY::GET_ENTITY_COORDS", "ENTITY::GET_ENTITY_FORWARD_VECTOR", "ENTITY::GET_ENTITY_MODEL",
+    "ENTITY::IS_ENTITY_A_MISSION_ENTITY", "ENTITY::IS_ENTITY_VISIBLE", "ENTITY::IS_ENTITY_A_PED",
+    "ENTITY::SET_ENTITY_AS_MISSION_ENTITY", "ENTITY::SET_PED_AS_NO_LONGER_NEEDED",
+    "PLAYER::GET_PLAYER_WANTED_LEVEL", "PED::IS_PED_DEAD_OR_DYING", "PED::GET_VEHICLE_PED_IS_USING",
+    "PED::IS_PED_IN_ANY_VEHICLE", "PED::IS_PED_A_PLAYER", "PED::IS_PED_HUMAN", "PED::IS_PED_ON_FOOT",
+    "PED::IS_PED_IN_VEHICLE", "PED::IS_PED_SITTING_IN_VEHICLE", "PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS",
+    "VEHICLE::GET_PED_IN_VEHICLE_SEAT", "VEHICLE::IS_THIS_MODEL_A_CAR", "VEHICLE::IS_VEHICLE_DRIVEABLE",
+    "VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS",
+    "VEHICLE::IS_VEHICLE_SEAT_FREE", "VEHICLE::IS_SEAT_WARP_ONLY",
+    "PATH::_SIMULATED_ROUTE_CREATE", "PATH::_SIMULATED_ROUTE_DELETE", "PATH::SIMULATED_ROUTE_IS_LOADED",
+    "PATH::_SIMULATED_ROUTE_GET_COORD_AND_DIRECTION", "PATH::SIMULATED_ROUTE_GET_ETA",
+    "VISE::_START_GPS_ROUTE", "PATH::_STOP_ROUTE_IN_GPS_SLOT",
+    "ITEMSETS::CREATE_ITEMSET", "ITEMSETS::DESTROY_ITEMSET", "ITEMSETS::GET_ITEMSET_SIZE",
+    "ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET", "ENTITY::_GET_ENTITIES_NEAR_POINT",
+    "MISC::_GET_PED_FROM_INDEXED_ITEM", "PATH::IS_POINT_ON_ROAD", "PATH::GET_SAFE_COORD_FOR_PED",
+    "TASK::TASK_STAND_STILL", "TASK::CLEAR_PED_TASKS", "TASK::TASK_ENTER_VEHICLE",
+    "TASK::TASK_LEAVE_VEHICLE", "TASK::TASK_FOLLOW_NAV_MESH_TO_COORD",
+}
+
+local function distance(a, b)
+    return math.sqrt((a.x-b.x)^2 + (a.y-b.y)^2 + (a.z-b.z)^2)
+end
+
+-- Compare the names shown on the phone, even for different branches of
+-- one chain. Going back between the same two places is also a repeat.
+local function samePair(route, a, b)
+    return (route.from==a and route.to==b) or (route.from==b and route.to==a)
+end
+
+function Game.dispatch(places)
+    return function(here, offers, completed, rejected)
+        local recent = {}
+        local function avoid(route, priority)
+            recent[route.from] = math.max(recent[route.from] or 0,priority)
+            recent[route.to] = math.max(recent[route.to] or 0,priority)
+        end
+        for i,route in offers do avoid(route,i) end
+        if rejected then avoid(rejected,5) end
+
+        local function blocked(a,b)
+            if rejected and samePair(rejected,a,b) then return true end
+            for _,route in offers do
+                if samePair(route,a,b) then return true end
+            end
+            for _,route in completed do
+                if samePair(route,a,b) then return true end
+            end
+            return false
+        end
+
+        -- Prefer fresh endpoints, then the least recent. Only the complete
+        -- pair is forbidden, so a street with a single kerb still works.
+        local function ranked(origin, trip)
+            local choices = {}
+            for _,p in places do
+                local d = distance(origin,p)
+                if not trip or (d>=400 and d<=1800 and p.label~=origin.label
+                    and (origin.area==3)==(p.area==3) and not blocked(origin.label,p.label)) then
+                    local score = d + (if trip and origin.area~=p.area then 450 else 0)
+                    table.insert(choices,{point=p,score=score,age=recent[p.label] or 0})
+                end
+            end
+            table.sort(choices,function(a,b) return a.score<b.score end)
+            return choices
+        end
+
+        local function sample(choices,limit,span)
+            local pool,age = {},math.huge
+            for i,choice in choices do
+                if span and choice.score>choices[1].score+span then break end
+                if choice.age<age then
+                    table.clear(pool)
+                    age = choice.age
+                end
+                if choice.age==age and #pool<limit then table.insert(pool,i) end
+                if age==0 and #pool==limit then break end
+            end
+            return pool[math.random(1,#pool)]
+        end
+
+        -- Expand past the local radius only if every closer pickup has
+        -- exhausted its eligible destinations. No native probes here.
+        local pickups = ranked(here,false)
+        while #pickups>0 do
+            local i = sample(pickups,6,850)
+            local start = pickups[i].point
+            local ends = ranked(start,true)
+            if #ends>0 then return start,ends[sample(ends,10,nil)].point end
+            table.remove(pickups,i)
+        end
+        return nil,nil
+    end
+end
+
+function Game.new(host, dispatch)
+    local native = host.native
+    local call = native.call
+    local world = {radius=STOP_RADIUS}
+    local probes: {{id:number?,name:string,origin:any,goal:any,target:any,start:any?,onRoad:boolean,
+        goalNode:boolean,status:string?,length:number?,gap:number?,estimate:boolean?,retried:boolean?}} = {}
+    local gps = false
+    local cab, fare, bucket
+    local capacity, frontFirst = 0, false
+    local pickup, destination
+    local offers, completed = {}, {}
+
+    -- Record actual offers and completed trips separately. Skipping several
+    -- offers cannot push the last completed ride out of its own window.
+    function world.remember(finished)
+        local history = if finished then completed else offers
+        table.insert(history,{from=world.from,to=world.to})
+        if #history>4 then table.remove(history,1) end
+    end
+
+    local function exists(h)
+        return h ~= nil and native.handle_valid(h) and call("ENTITY::DOES_ENTITY_EXIST", "h->b", h) == true
+    end
+
+    local function position(h)
+        local x,y,z = call("ENTITY::GET_ENTITY_COORDS", "h,b->v3", h, true)
+        return {x=x, y=y, z=z}
+    end
+
+    local function free(seat)
+        -- Missing seats can report as free. Seat 0 is the front passenger.
+        return seat>=0 and seat<capacity
+            and call("VEHICLE::IS_VEHICLE_SEAT_FREE", "h,i32->b", cab, seat) == true
+            and call("VEHICLE::IS_SEAT_WARP_ONLY", "h,i32->b", cab, seat) == false
+    end
+
+    local function balance(key)
+        return call("VISE::_ADD_CASH", "u32,i64->i64", key, 0)
+    end
+
+    function world.credit(amount)
+        local before = balance(bucket)
+        if type(before) ~= "number" or not (before >= 0 and before + amount <= LIMIT) then return "unknown" end
+        local after = call("VISE::_ADD_CASH", "u32,i64->i64", bucket, amount)
+        if after == before + amount and balance(bucket) == after then
+            return if bucket == BANK then "bank" else "wallet"
+        end
+        return "unknown"
+    end
+
+    -- Optional on this build. A missing or invalid channel invalidates the
+    -- sample, so it can never look like a pristine car or a collision.
+    function world.health()
+        local okBody, body = pcall(call,"VEHICLE::GET_VEHICLE_BODY_HEALTH","h->f32",cab)
+        local okEngine, engine = pcall(call,"VEHICLE::GET_VEHICLE_ENGINE_HEALTH","h->f32",cab)
+        if okBody and type(body) == "number" and body >= 0 and body <= 1
+            and okEngine and type(engine) == "number" and engine >= 0 and engine <= 1 then
+            return {body=body, engine=engine}
+        end
+        return nil
+    end
+
+    -- Root velocity, not bone 0. Optional on unsupported builds.
+    function world.motion()
+        local ok,x,y = pcall(call,"ENTITY::GET_ENTITY_VELOCITY","h,i32->v3",cab,-1)
+        if ok and type(x)=="number" and type(y)=="number" and x*x+y*y<150^2 then
+            local fx,fy = call("ENTITY::GET_ENTITY_FORWARD_VECTOR","h->v3",cab)
+            return x,y,math.abs(x*fy-y*fx)
+        end
+        return nil
+    end
+
+    -- Ober's FARE_GREET with default speech parameters. Some voices
+    -- pair this line with a raised hand when the speaker is on foot.
+    function world.greet()
+        local b = buffer.create(0x80)
+        buffer.writeu32(b,0x10,0xDA68DAB1)
+        buffer.writeu32(b,0x18,0xFFFFFFFF)
+        buffer.writeu32(b,0x1C,0xA7D938A5)
+        buffer.writeu32(b,0x24,4)
+        for _,offset in {0x28,0x3C,0x40} do buffer.writeu32(b,offset,2) end
+        for offset=0x44,0x46 do buffer.writeu8(b,offset,1) end
+        local said = call("AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE","h,sbuf->b",fare,b)
+        return said == true
+    end
+
+    function world.check(player, requireSeat)
+        if not exists(player) or call("PED::IS_PED_DEAD_OR_DYING", "h,b->b", player, true) ~= false then return "driver" end
+        if call("PLAYER::GET_PLAYER_WANTED_LEVEL", "h->i32", player) ~= 0 then return "wanted" end
+        local current = call("PED::GET_VEHICLE_PED_IS_USING", "h,b->h", player, false)
+        if not exists(current) or (cab and cab ~= current)
+            or call("VEHICLE::GET_PED_IN_VEHICLE_SEAT", "h,i32->h", current, -1) ~= player then return "driver" end
+        if call("ENTITY::IS_ENTITY_DEAD", "h->b", current) ~= false
+            or call("VEHICLE::IS_VEHICLE_DRIVEABLE", "h,b,b->b", current, false, false) ~= true then return "damage" end
+        if not cab then
+            local model = call("ENTITY::GET_ENTITY_MODEL", "h->u64", current)
+            if call("VEHICLE::IS_THIS_MODEL_A_CAR", "u64->b", model) ~= true then return "vehicle" end
+            local count:any = call("VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS", "h->i32", current)
+            if type(count)~="number" or count<1 then return "vehicle" end
+            capacity = math.min(count,3)
+            -- Door counts include the bonnet and boot. Treat this only as
+            -- a preference: some coupes advertise hard-to-reach rear seats.
+            local ok,doors = pcall(call,"VEHICLE::GET_NUMBER_OF_VEHICLE_DOORS","h->i32",current)
+            frontFirst = capacity==1 or (ok and type(doors)=="number" and doors<=4)
+            cab = current
+        end
+        if requireSeat and not free(1) and not free(2) and not free(0) then return "full" end
+        return nil
+    end
+
+    -- As in Ober, start the simulation on a road, not at a parked car.
+    -- Keep the real GPS targets and arrival radii at the original kerbs.
+    local function node(p, radius)
+        local pos, heading = buffer.create(16), buffer.create(4)
+        local best, gap = nil, math.huge
+        for i=0,(if radius == 0 then 0 else 7) do
+            local angle = i*math.pi/4
+            local ok, found = pcall(call,"PATH::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING","v3,buf,buf,i32->b",
+                p.x+radius*math.cos(angle),p.y+radius*math.sin(angle),p.z,pos,heading,1)
+            if not ok then break end
+            if found then
+                local q = {x=buffer.readf32(pos,0), y=buffer.readf32(pos,4), z=buffer.readf32(pos,8)}
+                local d = distance(p,q)
+                if d < gap and d <= radius+26 and math.abs(q.z-p.z) < 12 and (radius==0 or d >= 10) then
+                    best, gap = q, d
+                end
+            end
+        end
+        return best
+    end
+
+    local function deleteProbe(p)
+        if p.id then
+            pcall(call,"PATH::_SIMULATED_ROUTE_DELETE","i32->",p.id)
+            p.id = nil
+        end
+    end
+
+    local function start(p, origin)
+        deleteProbe(p)
+        p.start = origin
+        local b = p.target
+        local id = call("PATH::_SIMULATED_ROUTE_CREATE", "v3,v3->i32", origin.x,origin.y,origin.z,b.x,b.y,b.z)
+        if type(id) == "number" and id ~= -1 then p.id = id end
+        p.status = if p.id then "loading" else "no-id"
+    end
+
+    local function probe(name, a, b, nearA, nearB)
+        local p = {name=name, origin=a, goal=b, target=nearB or b, onRoad=nearA~=nil, goalNode=nearB~=nil}
+        table.insert(probes,p)
+        if name == "pickup" and distance(a,b) <= STOP_RADIUS then
+            p.length = 0
+            return
+        end
+        start(p,nearA or a)
+    end
+
+    function world.prepare(player, amount)
+        for _, name in required do
+            if not native.resolve(name) then
+                host.log("[Yandaxi] missing ride native " .. name)
+                return "offline"
+            end
+        end
+        local reason = world.check(player, true)
+        if reason then return reason end
+        if not native.resolve("VISE::_ADD_CASH") then return "money" end
+        bucket = BANK
+        local funds = balance(bucket)
+        if funds == -1 then
+            bucket = WALLET
+            funds = balance(bucket)
+        end
+        if type(funds) ~= "number" or funds < 0 or funds + amount > LIMIT then return "money" end
+        if not world.plan(position(cab)) then return "road" end
+        return nil
+    end
+
+    function world.plan(here)
+        local retry = here==nil
+        here = here or position(cab)
+        local rejected = if retry then {from=world.from,to=world.to} else nil
+        local fromPoint,toPoint = dispatch(here,offers,completed,rejected)
+        if not fromPoint or not toPoint or (rejected and samePair(rejected,fromPoint.label,toPoint.label)) then return false end
+        world.clearRoutes()
+        pickup,destination = fromPoint,toPoint
+        world.from,world.to = pickup.label,destination.label
+        local first = node(here,0) or node(here,40)
+        local from,to = node(pickup,0),node(destination,0)
+        probe("pickup",here,pickup,first,from)
+        probe("destination",pickup,destination,from,to)
+        return true
+    end
+
+    local function point(id, t)
+        local b = buffer.create(16)
+        call("PATH::_SIMULATED_ROUTE_GET_COORD_AND_DIRECTION", "i32,f32,buf,buf->", id,t,b,buffer.create(16))
+        return {x=buffer.readf32(b,0), y=buffer.readf32(b,4), z=buffer.readf32(b,8)}
+    end
+
+    local function measure(p)
+        if not p.id or not call("PATH::SIMULATED_ROUTE_IS_LOADED","i32->b",p.id) then return end
+        local a,b = point(p.id,0),point(p.id,1)
+        if (a.x==0 and a.y==0) or (b.x==0 and b.y==0) or distance(a,b)<0.1 then
+            p.status = "empty"
+            return
+        end
+        local gap = math.min(distance(a,p.goal),distance(b,p.goal))
+        if gap > 50 then
+            p.status = "off-target"
+            p.gap = gap
+            return
+        end
+        -- A complete path may have no ETA. Sample the curve in that case.
+        local length = call("PATH::SIMULATED_ROUTE_GET_ETA","i32->f32",p.id)
+        if not (type(length)=="number" and length > 0 and length < math.huge) then
+            length = 0
+            for i=1,12 do
+                local q = if i==12 then b else point(p.id,i/12)
+                if q.x~=0 or q.y~=0 then
+                    length += distance(a,q)
+                    a = q
+                end
+            end
+        end
+        if length > 0 and length < math.huge then
+            p.length = length + distance(p.origin,p.start)
+            p.estimate = distance(p.origin,p.start)>10
+            deleteProbe(p)
+        end
+    end
+
+    function world.roads(elapsed)
+        local pending = false
+        for _, p in probes do
+            if not p.length then
+                measure(p)
+                if not p.length and not p.retried and elapsed >= 1.5 and elapsed < 3 then
+                    p.retried = true
+                    local alt = node(p.origin,40)
+                    if alt and distance(alt,p.start)>8 then
+                        host.log("[Yandaxi] "..p.name.." "..p.status.." -> alternate road")
+                        p.onRoad = true
+                        start(p,alt)
+                    end
+                end
+                if not p.length and elapsed >= 3 then
+                    -- A silent planner is not a GPS failure. Only use the
+                    -- selected kerbs with independent road evidence.
+                    local fallback = p.status ~= "off-target" and not p.gap and p.onRoad and p.goalNode
+                    host.log(string.format("[Yandaxi] %s %s originNode=%s goalNode=%s gap=%.0f %s",
+                        p.name,p.status,tostring(p.onRoad),tostring(p.goalNode),p.gap or -1,
+                        if fallback then "estimate" else "rejected"))
+                    if not fallback then return false end
+                    p.length = distance(p.origin,p.goal)
+                    p.estimate = true
+                end
+                if not p.length then pending = true end
+            end
+        end
+        if pending then return nil end
+        local meters, estimate = assert(probes[1].length), probes[1].estimate
+        host.log("[Yandaxi] route "..world.from.."->"..world.to.." pickup="..
+            tostring(math.round(meters)).."m trip="..tostring(math.round(assert(probes[2].length))).."m")
+        world.clearRoutes()
+        return meters, estimate
+    end
+
+    function world.clearRoutes()
+        for _, p in probes do
+            deleteProbe(p)
+        end
+        table.clear(probes)
+        if gps then
+            pcall(call, "PATH::_STOP_ROUTE_IN_GPS_SLOT", "i32->", SLOT)
+            gps = false
+        end
+    end
+
+    function world.route(toDestination)
+        world.clearRoutes()
+        local p = if toDestination then destination else pickup
+        gps = call("VISE::_START_GPS_ROUTE", "i32,u32,u32,v3,h->i32", SLOT,0x0490DEB3,0,p.x,p.y,p.z,NO_ENTITY) == 1
+        if not gps then host.log("[Yandaxi] GPS start failed: "..(if toDestination then "destination" else "pickup")) end
+        return gps
+    end
+
+    function world.stopped()
+        local speed = call("ENTITY::GET_ENTITY_SPEED", "h->f32", cab)
+        return speed >= 0 and speed < 0.3
+    end
+
+    function world.range(toDestination)
+        return distance(position(cab), if toDestination then destination else pickup)
+    end
+
+    local function onPavement(p)
+        local b = buffer.create(16)
+        -- Pavement only, outdoors and out of water (ober_pick).
+        if call("PATH::GET_SAFE_COORD_FOR_PED", "v3,b,buf,i32->b", p.x,p.y,p.z,true,b,1+4+8) ~= true then return false end
+        local q = {x=buffer.readf32(b,0), y=buffer.readf32(b,4), z=buffer.readf32(b,8)}
+        return distance(p,q) <= 2 and call("PATH::IS_POINT_ON_ROAD", "v3->b", q.x,q.y,q.z) == false
+    end
+
+    local function walker(set, player, radius:number)
+        call("ENTITY::_GET_ENTITIES_NEAR_POINT", "v3,f32,i32,i32->i32", pickup.x,pickup.y,pickup.z,radius,set,1)
+        local best, nearest = nil, radius
+        local count = call("ITEMSETS::GET_ITEMSET_SIZE", "i32->i32", set)
+        for i = 0, math.min(32,count)-1 do
+            local item = call("ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET", "i32,i32->i32", i,set)
+            local ped = call("MISC::_GET_PED_FROM_INDEXED_ITEM", "i32->h", item)
+            if ped ~= player and exists(ped)
+                and call("ENTITY::IS_ENTITY_A_PED", "h->b", ped) == true
+                and call("PED::IS_PED_HUMAN", "h->b", ped) == true
+                and call("PED::IS_PED_A_PLAYER", "h->b", ped) == false
+                and call("ENTITY::IS_ENTITY_A_MISSION_ENTITY", "h->b", ped) == false
+                and call("ENTITY::IS_ENTITY_VISIBLE", "h->b", ped) == true
+                and call("PED::IS_PED_DEAD_OR_DYING", "h,b->b", ped,true) == false
+                and call("PED::IS_PED_ON_FOOT", "h->b", ped) == true then
+                local model = call("ENTITY::GET_ENTITY_MODEL", "h->u64", ped)
+                local p = position(ped)
+                local d = distance(p,pickup)
+                if model and not protagonists[model] and d < nearest and math.abs(p.z-pickup.z) < 2
+                    and call("PATH::IS_POINT_ON_ROAD", "v3->b", p.x,p.y,p.z) == false and onPavement(p) then
+                    best, nearest = ped, d
+                end
+            end
+        end
+        return best
+    end
+
+    function world.find(player, radius)
+        if fare then return true end
+        local set = call("ITEMSETS::CREATE_ITEMSET", "b->i32", true)
+        if type(set) ~= "number" or set < 0 then return false end
+        local ok, ped = pcall(walker,set,player,radius)
+        call("ITEMSETS::DESTROY_ITEMSET", "i32->", set)
+        if not ok then error(ped) end
+        if not ped or call("ENTITY::IS_ENTITY_A_MISSION_ENTITY", "h->b", ped) ~= false then return false end
+        call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", "h,b,b->", ped,true,false)
+        if call("ENTITY::IS_ENTITY_A_MISSION_ENTITY", "h->b", ped) ~= true then return false end
+        fare = ped
+        call("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", "h,b->", fare,true)
+        -- Face the approaching driver as in ober_fare. The approach task
+        -- replaces this immediately, even if the greeting is still playing.
+        local turned = pcall(call,"TASK::TASK_TURN_PED_TO_FACE_ENTITY","h,h,i32,f32,f32,f32->",
+            fare,player,-1,-1.0,-1.0,-1.0)
+        if not turned then call("TASK::TASK_STAND_STILL", "h,i32->", fare,-1) end
+        return true
+    end
+
+    function world.alive()
+        return exists(fare) and call("PED::IS_PED_DEAD_OR_DYING", "h,b->b", fare,true) == false
+    end
+
+    function world.seated(seat)
+        if seat==nil or seat<0 or seat>=capacity
+            or call("PED::IS_PED_SITTING_IN_VEHICLE", "h,h->b", fare,cab) ~= true then return false end
+        if call("VEHICLE::GET_PED_IN_VEHICLE_SEAT", "h,i32->h", cab,seat) == fare then return true end
+        -- A rear-door retry may finish on the original side.
+        return seat~=0 and capacity==3
+            and call("VEHICLE::GET_PED_IN_VEHICLE_SEAT", "h,i32->h", cab,3-seat) == fare
+    end
+
+    function world.outside()
+        return call("PED::IS_PED_IN_VEHICLE", "h,h,b->b", fare,cab,false) == false
+            and call("PED::IS_PED_IN_ANY_VEHICLE", "h,b,b,b->b", fare,false,false,false) == false
+            and call("PED::IS_PED_ON_FOOT", "h->b", fare) == true
+    end
+
+    local function side()
+        local a,b = position(cab), position(fare)
+        local fx,fy = call("ENTITY::GET_ENTITY_FORWARD_VECTOR", "h->v3", cab)
+        return if (b.x-a.x)*fy - (b.y-a.y)*fx < 0 then 1 else 2
+    end
+
+    function world.choose(previous)
+        local near = side()
+        local order = if frontFirst then {0,near,3-near} else {near,3-near,0}
+        for _,seat in order do
+            if seat~=previous and free(seat) then return seat end
+        end
+        if previous~=nil and free(previous) then return previous end
+        return nil
+    end
+
+    -- Approach the chosen passenger door on foot (including a change of side).
+    -- The VISE sbuf layout is the one used by ober_walk.nav on 1.0.2.1.
+    local function door(seat)
+        local c = position(cab)
+        local fx,fy = call("ENTITY::GET_ENTITY_FORWARD_VECTOR", "h->v3", cab)
+        local k = if seat == 1 then -1.9 else 1.9
+        local offset = if seat==0 then 0.6 else -0.7
+        return {x=c.x+fy*k+fx*offset, y=c.y-fx*k+fy*offset, z=c.z}
+    end
+
+    function world.approach(seat)
+        local p = door(seat)
+        local b = buffer.create(0x80)
+        buffer.writef32(b,0x08,p.x)
+        buffer.writef32(b,0x0C,p.y)
+        buffer.writef32(b,0x10,p.z)
+        buffer.writef32(b,0x18,1)
+        buffer.writei32(b,0x20,15000)
+        buffer.writef32(b,0x24,0.6)
+        buffer.writef32(b,0x2C,40000)
+        buffer.writef32(b,0x58,40000)
+        call("TASK::CLEAR_PED_TASKS", "h,b->", fare,false)
+        call("TASK::TASK_FOLLOW_NAV_MESH_TO_COORD", "h,sbuf->", fare,b)
+    end
+
+    function world.gap(seat)
+        return distance(position(fare),door(seat))
+    end
+
+    function world.enter(seat)
+        -- Never start front entry from the driver's side.
+        local entrySide = if seat==0 then 2 else seat
+        if not free(seat) or side()~=entrySide then return false end
+        call("TASK::CLEAR_PED_TASKS", "h,b->", fare,false)
+        call("TASK::TASK_ENTER_VEHICLE", "h,h,i32,i32,f32,i32->", fare,cab,15000,seat,1.0,0)
+        return true
+    end
+
+    function world.leave()
+        if exists(cab) and world.stopped() and call("PED::IS_PED_IN_VEHICLE", "h,h,b->b", fare,cab,false) == true then
+            call("TASK::TASK_LEAVE_VEHICLE", "h,h,i32,u64,u64,u64,i32->", fare,cab,0,0,0,0,0)
+            return true
+        end
+        return false
+    end
+
+    function world.inCab()
+        return exists(cab) and world.alive() and not world.outside()
+    end
+
+    function world.release()
+        local ped = fare
+        cab, fare, bucket = nil, nil, nil
+        world.clearRoutes()
+        if ped and exists(ped) then
+            local ok, walking = pcall(call, "PED::IS_PED_ON_FOOT", "h->b", ped)
+            if ok and walking == true then
+                pcall(call, "TASK::CLEAR_PED_TASKS", "h,b->", ped,false)
+            end
+            pcall(call, "PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", "h,b->", ped,false)
+            local h = buffer.create(16)
+            buffer.writestring(h,0,ped)
+            local released, err = pcall(call, "ENTITY::SET_PED_AS_NO_LONGER_NEEDED", "buf->", h)
+            if not released then host.log("[Yandaxi] release: " .. tostring(err)) end
+        end
+    end
+
+    -- Once a save has changed, handles (including simulated path IDs) may have
+    -- been reassigned. Only our reserved GPS slot is independent of the world.
+    function world.forget()
+        table.clear(probes)
+        cab, fare, bucket = nil, nil, nil
+        world.clearRoutes()
+    end
+    return world
+end
+
+return Game

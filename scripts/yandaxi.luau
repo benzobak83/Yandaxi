@@ -1,0 +1,353 @@
+-- Yandaxi E04.4 · VISE 0.5.0 / GTA VI 1.0.2.1
+-- This is a standalone tile, never a clone of a stock application.
+local MEDIA = "media/yandaxi/"
+local HEARTBEAT_MS = 250
+local CHANNEL = 0xC44A10D7
+local ACTION, CLOSE, BACK = 0xB841988C, 0xDE4D21CB, 0x728E4B44
+local natives = {
+    "UIEVENTS::EVENTS_UI_IS_PENDING", "UIEVENTS::EVENTS_UI_PEEK_MESSAGE",
+    "PAD::SET_CONTROL_VALUE_NEXT_FRAME", "PAD::DISABLE_CONTROL_ACTION", "PAD::IS_CONTROL_PRESSED",
+    "MISC::_GET_PAUSE_STATE_FLAGS", "CAMERA::IS_SCREEN_FADED_IN", "CAMERA::IS_GAMEPLAY_CAM_RENDERING",
+    "STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS", "DLC::GET_IS_LOADING_SCREEN_ACTIVE",
+    "PLAYER::PLAYER_PED_ID", "PED::IS_PED_RUNNING_MOBILE_PHONE_TASK",
+}
+
+local function check(api, names)
+    for _, name in names do
+        assert(type(api) == "table" and type(api[name]) == "function", "missing API: " .. name)
+    end
+end
+
+local RATING_KEY = "driver_ratings_v1"
+
+local function loadRatings(storage)
+    if not storage or type(storage.get) ~= "function" then return nil end
+    local ok, value = pcall(storage.get,RATING_KEY)
+    if not ok then return nil end -- Never overwrite a profile we couldn't read.
+    if type(value) == "string" and #value <= 100 and not value:find("[^1-5]") then
+        return value
+    end
+    return ""
+end
+
+local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, dispatch)
+    local g, ui, input, native = host.gameui, host.ui, host.input, host.native
+    check(host, {"on_tick", "on_unload", "joaat", "stats", "log"})
+    check(GameUI, {"update", "close_all"})
+    check(PhoneApp, {"register_home"})
+    check(ui, {"available", "on_hud", "viewport_size", "draw_image", "draw_rect",
+        "push_clip_rect", "pop_clip_rect"})
+    check(g, {"available", "status", "picture_load", "picture_release", "mission_flag"})
+    check(g.phone, {"is_open", "call_state", "app_add", "app_poll", "app_remove"})
+    check(native, {"available", "resolve", "call", "handle_valid"})
+    check(input, {"is_down", "pad_is_down", "pad_type"})
+
+    local state = Phone.new()
+    local function saveRatings(value)
+        if host.storage and host.storage.set then
+            host.storage.set(RATING_KEY,value)
+        end
+    end
+    local ratings = loadRatings(host.storage)
+    local ride = Ride.new(Game.new(host,dispatch),ratings,if ratings ~= nil then saveRatings else nil,random)
+    local generation, pad = nil, "none"
+    local tile, icon, character, sound
+    local failed, launch, muted = false, false, false
+    local started, now = nil, 0
+    local lastHud, viewportValid = -math.huge, false
+    local interrupted, drawFailed, exiting = false, false, false
+    local pendingCleanup, hint = false, false
+    local message = buffer.create(128)
+    local call = native.call
+    local accept = host.joaat("INPUT_GAME_MENU_ACCEPT")
+    local cancel = host.joaat("INPUT_GAME_MENU_CANCEL")
+    local context, cover = host.joaat("INPUT_CONTEXT"), host.joaat("INPUT_COVER")
+    local function log(reason)
+        host.log("[Yandaxi] " .. tostring(reason))
+    end
+
+    local function stopSound()
+        if sound then
+            pcall(host.audio.stop, sound)
+            sound = nil
+        end
+    end
+
+    local function alert()
+        stopSound()
+        if muted then return end
+        -- No listener is set, so this script's sound plays centred. Unlike
+        -- PlaySound it has its own handle and can be stopped on interruption.
+        local audio = host.audio
+        if audio and audio.play_at and audio.stop then
+            local ok, id = pcall(audio.play_at, MEDIA .. "order.wav", 0, 0, 0)
+            if ok and type(id) == "number" then
+                sound = id
+                return
+            end
+        end
+        muted = true
+        log("order.wav unavailable, continuing silently")
+    end
+
+    local function reset()
+        ride.tab,ride.confirm = nil,nil
+        Phone.reset(state)
+        launch, exiting, interrupted = false, false, false
+        stopSound()
+    end
+
+    local function session(ped)
+        local ok, gen = pcall(g.save_get, "Yandaxi")
+        if not ok or type(gen) ~= "number" then return nil end
+        local got, model = pcall(call, "ENTITY::GET_ENTITY_MODEL", "h->u64", ped)
+        if got and type(model) == "string" then return tostring(gen) .. "/" .. model end
+        return nil
+    end
+
+    local function release()
+        -- On reload or removal VISE runs this callback on the script tick.
+        -- Revalidate identity even after a render/adapter failure.
+        local fresh = false
+        if character and native.available() then
+            local ok, ped = pcall(call, "PLAYER::PLAYER_PED_ID", "->h")
+            fresh = ok and ped == character and session(ped) == generation
+        end
+        pcall(Ride.reset,ride,not fresh)
+        reset()
+        -- GameUI also installs its own reload/removal callback. Its resources
+        -- are local to this script VM. Never call it in shutdown.
+        if tile then pcall(GameUI.close_all) end
+        if icon then pcall(g.picture_release, icon) end
+        tile, icon = nil, nil
+    end
+
+    local function disable(reason)
+        if not failed then
+            failed = true
+            release()
+            log(reason)
+        end
+    end
+
+    local function register()
+        local time = host.stats().uptime_ms
+        if not ui.available() or time - lastHud > HEARTBEAT_MS then
+            started = started or time
+            if time - started >= 10000 then
+                disable("HUD unavailable, check enable_overlay")
+            end
+            return
+        end
+        if not viewportValid then return end
+        assert(native.available() and g.available(), "game UI or natives unavailable")
+        for _, name in natives do
+            assert(native.resolve(name), "missing native: " .. name)
+        end
+        local status = g.status()
+        for _, token in {"phone_app_events=ready", "phone_call_screen=ready", "phone=ready"} do
+            assert(string.find(status, token, 1, true), "missing capability: " .. token)
+        end
+        local key, why = g.picture_load(MEDIA .. "icon.png", "yandaxi_icon")
+        assert(key, why or "icon unavailable")
+        icon = key
+        local id, reason = PhoneApp.register_home({
+            id = "yandaxi", label = "Yandaxi", icon_key = icon,
+            on_open = function(selected)
+                if tile and selected == tile then launch = true end
+            end,
+        })
+        assert(type(id) == "number" and id ~= 0, reason or "no free phone tile")
+        tile = id
+        log("tile registered " .. tostring(id) .. ", awaiting grid fill (E04.4)")
+    end
+
+    local function noCall()
+        local info = g.phone.call_state()
+        return type(info) == "table" and info.screen_registered == false and info.is_on_call == false
+            and (info.state == "idle" or info.state == "ended")
+    end
+
+    local function peek()
+        -- Read only. The phone script owns the channel and consumes its messages.
+        local pending = call("UIEVENTS::EVENTS_UI_IS_PENDING", "u32->b", CHANNEL)
+        if pending == false then return "none" end
+        if pending ~= true or call("UIEVENTS::EVENTS_UI_PEEK_MESSAGE", "u32,buf->b", CHANNEL, message) ~= true then
+            return "other"
+        end
+        local kind, value = buffer.readu32(message, 0), buffer.readu32(message, 8)
+        if kind == ACTION and value == CLOSE then return "close" end
+        if kind == ACTION and value == BACK then return "back" end
+        return "other"
+    end
+
+    local function handoff(ped)
+        local home = g.phone.is_open()
+        local task = call("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK", "h,b->b", ped, true)
+        local visible = Phone.visible(state)
+        if not viewportValid then
+            launch = false
+            if not visible or home ~= false or task ~= false then reset() end
+            return nil
+        end
+        local event = if visible or exiting then "none" else peek()
+        local kind = input.pad_type()
+        local changed = kind ~= pad
+        pad = kind
+        local ok = input.is_down("ENTER") or input.pad_is_down("A")
+            or call("PAD::IS_CONTROL_PRESSED", "i32,u32->b", 0, accept)
+        local back = input.is_down("BACKSPACE") or input.pad_is_down("B")
+        local skip = input.is_down("DELETE") or input.pad_is_down("X")
+        local left = input.is_down("Q") or input.pad_is_down("DPAD_LEFT")
+        local right = input.is_down("E") or input.pad_is_down("DPAD_RIGHT")
+        exiting = (visible or exiting) and back and home == false and task == false and type(ok) == "boolean"
+        local command = Phone.step(state, {
+            now = now, launch = launch, home = home, phoneTask = task,
+            event = event, accept = ok, back = back, skip = skip, deviceChanged = changed,
+            left = left, right = right, nested = ride.tab ~= nil or ride.confirm == true,
+            safe = type(home) == "boolean" and type(task) == "boolean" and type(ok) == "boolean",
+        })
+        launch = false
+        if not Phone.visible(state) then ride.confirm, ride.tab = nil,nil end
+        if command == "requestClose" then
+            if call("PAD::SET_CONTROL_VALUE_NEXT_FRAME", "i32,u32,f32->b", 0, cancel, 1) ~= true then
+                reset()
+                log("native phone close request rejected")
+            end
+        elseif command == "timeout" then
+            log("phone close unconfirmed after 3s")
+        end
+        if Phone.visible(state) or exiting then
+            -- One-frame masks only. Never suppress the pause control.
+            for _, action in {0x4CF871D0, 0x8FFC75D6, 0xD9D0E1C0, 0xB2F377E8, 0x65D24C98, 0x7F8D09B8,context,cover} do
+                call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, action, false)
+            end
+        end
+        return command
+    end
+
+    local function tick(dt)
+        hint = false
+        if failed then return end
+        if drawFailed then
+            disable("HUD draw failed, check media/yandaxi")
+            return
+        end
+        if not tile then
+            register()
+            return
+        end
+        if not native.available() or not g.available() then
+            pendingCleanup = Ride.active(ride)
+            reset()
+            return
+        end
+        GameUI.update()
+        if not launch and not exiting and state.page == "idle" and not Ride.active(ride) then return end
+        now = host.stats().uptime_ms
+        local loading = call("DLC::GET_IS_LOADING_SCREEN_ACTIVE", "->b") ~= false
+            or call("STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS", "->b") ~= false
+        local ped = call("PLAYER::PLAYER_PED_ID", "->h")
+        local valid = native.handle_valid(ped)
+        local key = if valid then session(ped) else nil
+        -- Missing identity is inconclusive. Keep ownership until we can
+        -- distinguish a bridge interruption from an actual world change.
+        if not key and Ride.active(ride) then
+            pendingCleanup = true
+            reset()
+            return
+        end
+        local changed = character and (character ~= ped or generation ~= key)
+        if pendingCleanup or changed or not valid or loading or g.mission_flag() ~= false then
+            Ride.reset(ride,changed or not valid)
+            if not loading and not changed and valid then
+                ride.reason = if pendingCleanup then "offline" else "mission"
+            end
+            pendingCleanup = false
+            generation, character = nil, nil
+            reset()
+            return
+        end
+        character, generation = ped, key
+        local paused = call("MISC::_GET_PAUSE_STATE_FLAGS", "->b") ~= false
+            or input.is_down("ESCAPE") or input.pad_is_down("START")
+        local safe = not interrupted and not paused and noCall() and ui.available()
+            and now - lastHud <= HEARTBEAT_MS
+            and call("CAMERA::IS_SCREEN_FADED_IN", "->b") == true
+            and call("CAMERA::IS_GAMEPLAY_CAM_RENDERING", "->b") == true
+        interrupted = false
+        local command
+        if not safe then
+            reset()
+        elseif launch or exiting or state.page ~= "idle" then
+            command = handoff(ped)
+        end
+        if paused then return end
+        -- A closed overlay, a ringing phone and the native home grid do not
+        -- own the ride. Only the script-thread tick can advance it.
+        if key == nil and not ride.tab and (command == "accept" or command == "skip") then
+            ride.reason = "offline"
+        elseif Ride.active(ride) or (Phone.visible(state) and command) then
+            local event, err = Ride.step(ride,ped,math.clamp(dt,0,0.25),command)
+            if safe and (event == "listen" or (event == "alert" and ride.sound)) then alert() end
+            if command == "accept" and ride.tab == "profile" and not ride.sound then stopSound() end
+            if event == "error" then log(err) end
+        end
+        if ride.phase ~= "offer" and ride.tab ~= "profile" then stopSound() end
+        hint = safe and state.page == "idle" and UI.hint(ride)
+            and call("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK", "h,b->b", ped, true) == false
+        if state.page == "idle" and not exiting and ride.phase == "home" and ride.income == 0 then
+            character, generation = nil, nil
+        end
+    end
+    host.on_unload(function(reason)
+        failed = true
+        if reason == "shutdown" then
+            Phone.reset(state)
+            return
+        end
+        release()
+    end)
+
+    ui.on_hud(function()
+        if failed or interrupted or drawFailed then return end
+        lastHud = host.stats().uptime_ms
+        if not Phone.visible(state) then
+            local w, h = ui.viewport_size()
+            viewportValid = w > 0 and h > 0
+            if hint and viewportValid and lastHud - now <= HEARTBEAT_MS
+                and g.phone.is_open() == false and noCall() then
+                pcall(UI.banner,ui,ride,w,h)
+            end
+            return
+        end
+        -- Only lock-free snapshots on the render thread. A stopped simulation
+        -- must not leave the last phone frame pinned over a pause menu.
+        if g.phone.is_open() ~= false or not noCall() or lastHud - now > HEARTBEAT_MS then
+            interrupted = true
+            return
+        end
+        local _, x,y,w,h = pcall(g.phone.screen_rect)
+        local ok, drawn = pcall(UI.draw, ui, ride, pad, x,y,w,h)
+        viewportValid = drawn ~= nil
+        if not ok or drawn == false then
+            drawFailed = true
+        end
+    end)
+    host.on_tick(function(dt)
+        local ok, err = pcall(tick,dt)
+        if not ok then disable(err) end
+    end)
+end
+
+if vise then
+    local ok, reason = pcall(function()
+        local Game = require("yandaxi_game")
+        install(vise, require("game_ui"), require("phone_app"), require("yandaxi_phone"), require("yandaxi_ui"),
+            require("yandaxi_ride"), Game, nil, Game.dispatch(require("yandaxi_places")))
+    end)
+    if not ok then vise.log("[Yandaxi] " .. tostring(reason)) end
+end
+
+-- The CLI tests run this same adapter with a simulated host.
+return install

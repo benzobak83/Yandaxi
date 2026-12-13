@@ -1,0 +1,27 @@
+name: Ошибка в игре
+description: Сообщить о проблеме с установкой, телефоном или поездкой
+title: "[Ошибка] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Что случилось?
+      description: Опишите действия по порядку, ожидаемый результат и что произошло в игре.
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Версии Yandaxi, игры, VODKA и VISE
+      placeholder: 0.4.4-beta.1, 1.0.2.1, 0.7.0, 0.5.0
+  - type: textarea
+    id: context
+    attributes:
+      label: Район, машина, устройство управления и другие моды
+      description: Если можете, приложите скриншот.
+  - type: textarea
+    id: log
+    attributes:
+      label: Строки с [Yandaxi] из vise.log
+      description: Уберите имена пользователей и личные пути. Не прикладывайте сохранения, файлы игры или весь журнал.
+      render: text
