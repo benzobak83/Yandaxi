@@ -1,6 +1,8 @@
-# Yandaxi
+# Yandaxi — Taxi Driver Mod for GTA VI
 
 Drive a taxi in single-player GTA VI on PC. Open Yandaxi on the in-game phone, accept an order, and follow the GPS. Pick up your passenger and drop them off to get paid, earn a rating, and possibly receive a tip.
+
+**По-русски:** Yandaxi добавляет работу таксистом в одиночный режим GTA VI: принимай заказы в игровом телефоне, вези пассажиров по GPS и получай оплату, чаевые и оценки.
 
 **[Try the browser demo](https://benzobak83.github.io/Yandaxi/)** · **[Download for Windows](https://github.com/benzobak83/Yandaxi/releases)**
 
