@@ -1,5 +1,6 @@
 -- Drive the same UI as the mod with fixed demo data. No game calls.
 local UI=require("../scripts/lib/yandaxi_ui")
+local language = if ... == "en" then "en" else "ru"
 local canvas={
     viewport_size=function() return 615,1400 end,
     draw_image=function(...)
@@ -19,7 +20,7 @@ local function render(phase:string,name:string?)
     if economy and (phase=="home" and not name or name=="empty") then return end
     print("page",(if economy then "eco-" else "")..(name or phase))
     ride.phase=phase
-    assert(UI.draw(canvas,ride,"xbox",0,0,1,1257/1400))
+    assert(UI.draw(canvas,ride,"xbox",0,0,1,1257/1400,language))
 end
 render("home")
 render("income","empty")

@@ -1,37 +1,38 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8f6ef">
-  <title>Yandaxi — пробная поездка в GTA VI</title>
-  <meta name="description" content="Попробуйте работу таксистом в GTA VI прямо в браузере. Примите заказ, заберите пассажира и посмотрите чек.">
+  <title>Yandaxi — take a test ride in GTA VI</title>
+  <meta name="description" content="Try driving a taxi in GTA VI in your browser. Accept an order, pick up a passenger, and see the receipt.">
   <link rel="icon" href="img/icon.png">
   <link rel="stylesheet" href="demo.css?v=3">
-  <script src="demo.js?v=2" defer></script>
+  <script src="demo-copy.js" defer></script>
+  <script src="demo.js?v=3" defer></script>
 </head>
 <body>
   <header class="site-header">
     <a class="brand" href="./"><img src="img/icon.png" width="38" height="38" alt="">Yandaxi</a>
-    <nav aria-label="Мод">
-      <a href="https://github.com/benzobak83/Yandaxi#readme">Установка</a>
-      <a class="download" href="https://github.com/benzobak83/Yandaxi/releases/download/v0.4.4-beta.3/Yandaxi-0.4.4-beta.3.zip">Скачать мод</a>
+    <nav data-copy-label="mod" aria-label="Mod">
+      <a href="https://github.com/benzobak83/Yandaxi#readme" data-copy-text="install">Installation</a>
+      <a class="download" href="https://github.com/benzobak83/Yandaxi/releases" data-copy-text="download">Download mod</a>
     </nav>
   </header>
 
   <main>
     <section class="intro" aria-labelledby="title">
-      <p class="eyebrow">Интерактивное демо GTA VI</p>
+      <p class="eyebrow" data-copy-text="eyebrow">Interactive GTA VI demo</p>
       <div aria-live="polite" aria-atomic="true">
-        <h1 id="title">Первая поездка</h1>
-        <p id="copy">Выйдите на линию, заберите пассажира и довезите его до бара. В конце получите оплату и оценку.</p>
+        <h1 id="title">Your first trip</h1>
+        <p id="copy">Go online, pick up a passenger, and take them to the bar. You’ll get paid and earn a rating.</p>
       </div>
     </section>
 
-    <section class="controls" id="controls" aria-label="Управление демо" hidden>
+    <section class="controls" id="controls" data-copy-label="controls" aria-label="Demo controls" hidden>
       <div class="actions">
-        <button id="next" class="primary" type="button"><span id="action">На линию</span><span aria-hidden="true">→</span></button>
-        <button id="audio" class="icon" type="button" aria-label="Звук заказов" title="Звук заказов" aria-pressed="false">
+        <button id="next" class="primary" type="button"><span id="action">Go online</span><span aria-hidden="true">→</span></button>
+        <button id="audio" class="icon" type="button" data-copy-label="orderAlerts" aria-label="Order alerts" title="Order alerts" aria-pressed="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 9h4l5-4v14l-5-4H3Z"/>
             <path id="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/>
@@ -44,28 +45,28 @@
 
       <div class="navigation">
         <div class="step-picker">
-          <label for="step">Экран демо</label>
+          <label for="step" data-copy-text="stepPicker">Demo screen</label>
           <select id="step"></select>
         </div>
-        <button id="prev" class="icon" type="button" aria-label="Назад" title="Назад" disabled>←</button>
-        <button id="restart" class="icon" type="button" aria-label="Начать демо заново" title="Начать демо заново">↻</button>
+        <button id="prev" class="icon" type="button" data-copy-label="back" aria-label="Back" title="Back" disabled>←</button>
+        <button id="restart" class="icon" type="button" data-copy-label="restart" aria-label="Restart the demo" title="Restart the demo">↻</button>
       </div>
     </section>
 
-    <section class="stage" aria-label="Телефон Yandaxi">
-      <div class="stage-header"><span>Вайс-Сити</span><span id="tariff" hidden></span></div>
+    <section class="stage" data-copy-label="phone" aria-label="Yandaxi phone">
+      <div class="stage-header"><span data-copy-text="city">Vice City</span><span id="tariff" hidden></span></div>
       <div class="phone" id="phone">
-        <img id="screen" src="img/home.png" alt="Главная страница приложения Yandaxi" width="615" height="1257">
-        <p class="screen-message screen-loading" aria-hidden="true">Загружаем экран…</p>
+        <img id="screen" src="img/en/home.png" alt="Yandaxi home screen" width="615" height="1257">
+        <p class="screen-message screen-loading" aria-hidden="true" data-copy-text="loading">Loading screen…</p>
         <p id="screen-message" class="screen-message" hidden></p>
         <div id="zones"></div>
       </div>
-      <noscript><p class="stage-note">Для интерактивной поездки включите JavaScript.</p></noscript>
+      <noscript><p class="stage-note">Enable JavaScript to try the interactive ride.</p></noscript>
     </section>
   </main>
 
   <footer class="site-footer">
-    <span>Пробная поездка в браузере</span>
+    <span data-copy-text="footer">Take a test ride in your browser</span>
     <a href="https://github.com/benzobak83/Yandaxi">GitHub ↗</a>
   </footer>
   <audio id="bell" preload="none" src="order.wav?v=2"></audio>

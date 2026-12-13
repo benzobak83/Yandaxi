@@ -1,29 +1,35 @@
-# История версий
+# Changelog
 
-## 0.4.4-beta.3 · поиск пассажира
+## 0.4.4-beta.4 · English and Russian interfaces
 
-[Установочный архив](https://github.com/benzobak83/Yandaxi/releases/download/v0.4.4-beta.3/Yandaxi-0.4.4-beta.3.zip)
+- The in-game app follows the Windows display language. Russian selects the Russian interface, and English is the fallback.
+- The browser demo follows the browser’s preferred language and includes both sets of screenshots.
+- The release ZIP includes the Windows locale plug-in. Copy both the `scripts` and `plugins` directories when updating.
 
-После остановки мод расширяет поиск прохожих до 48 м. Если подходящих людей нет, он один раз запрашивает у VISE создание пассажира на тротуаре. Заказ остаётся активным до 15 секунд, пока игра загружает NPC. Если пассажир пропал до посадки, поиск возобновляется.
+## 0.4.4-beta.3 · Passenger search
 
-В телефоне Yandaxi теперь можно пользоваться кнопками GTA6Wheel вместе с геймпадом.
+[Install ZIP](https://github.com/benzobak83/Yandaxi/releases/download/v0.4.4-beta.3/Yandaxi-0.4.4-beta.3.zip)
 
-## 0.4.4-beta.2 · сигнал заказа
+After you stop, Yandaxi searches for pedestrians within 48 m. If nobody suitable is nearby, it asks VISE once to spawn a passenger on the sidewalk. The order stays active for up to 15 seconds while the game loads the NPC. If the passenger disappears before getting in, the search resumes.
 
-[Установочный архив](https://github.com/benzobak83/Yandaxi/releases/download/v0.4.4-beta.2/Yandaxi-0.4.4-beta.2.zip) · [Послушать в демо](https://benzobak83.github.io/Yandaxi/)
+The Yandaxi phone app now accepts GTA6Wheel buttons alongside a gamepad.
 
-Короткая трель в стиле знакомого вызова такси заменила три ноты первой беты. Сигнал в демо и игре одинаковый. В README добавлена инструкция для собственного WAV. Механика поездок и сохранения не менялись.
+## 0.4.4-beta.2 · Order alert
 
-## 0.4.4-beta.1 · первая публичная бета
+[Install ZIP](https://github.com/benzobak83/Yandaxi/releases/download/v0.4.4-beta.2/Yandaxi-0.4.4-beta.2.zip) · [Hear it in the demo](https://benzobak83.github.io/Yandaxi/)
 
-[Установочный архив](https://github.com/benzobak83/Yandaxi/releases/download/v0.4.4-beta.1/Yandaxi-0.4.4-beta.1.zip) · [Интерактивная поездка](https://benzobak83.github.io/Yandaxi/)
+A short taxi-style chime replaced the first beta’s three-note alert. The demo and the game use the same chime. The README explains how to use a custom WAV file. Trips and saved data are compatible with the previous beta.
 
-- Приложение в игровом телефоне, управление с клавиатуры и геймпадов Xbox и PlayStation.
-- Заказы из 362 точек, защита от одинаковых маршрутов, игровой GPS и подсказки при свёрнутом телефоне.
-- Посадка без платного ожидания, поддержка двухместных авто, приветствие при подъезде.
-- «Эконом» за $24 и «Комфорт» за $32, чаевые, оценки, чеки и история поездок.
-- Собственный звуковой сигнал и браузерная демонстрация.
+## 0.4.4-beta.1 · First public beta
 
-### Что стоит знать
+[Install ZIP](https://github.com/benzobak83/Yandaxi/releases/download/v0.4.4-beta.1/Yandaxi-0.4.4-beta.1.zip) · [Try a ride](https://benzobak83.github.io/Yandaxi/)
 
-В журнале загрузчика версия скрипта обозначена как E04.4. Проверены сценарии в симуляции Luau и регистрация приложения в VISE. Полная игровая проверка на разных моделях машин ещё предстоит. На некоторых улицах игра не строит маршрут или не находит подходящего прохожего. Отдельная очередь следующих заказов пока не предусмотрена.
+- In-game phone app with keyboard, Xbox, and PlayStation controls.
+- Routes from 362 locations, duplicate route prevention, in-game GPS, and prompts with the phone closed.
+- Free waiting, support for two-seaters, and passenger greetings.
+- $24 Economy and $32 Comfort rides, tips, ratings, receipts, and trip history.
+- An original order alert and an interactive browser demo.
+
+### Known issues
+
+The loader log identifies the script as E04.4. Testing covered the Luau simulation and app registration in VISE. A full in-game check across different car models remains pending. On some streets the game cannot build a route or find a suitable pedestrian. The app handles one order at a time.

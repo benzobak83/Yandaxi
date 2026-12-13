@@ -1,14 +1,31 @@
 // Run from the project root using Node and playwright-core with Chrome.
 const fs=require('fs'), {chromium}=require('playwright-core');
+const english = process.argv.includes("--en");
+const root = "scripts/media/yandaxi/";
+const shared = new Set(["r_places", "e04_star", "v2_on", "v2_off"]);
 (async()=>{
 const browser=await chromium.launch({channel:'chrome',headless:true});
 try {
 const p=await browser.newPage({viewport:{width:820,height:900},deviceScaleFactor:2});
-const dest="scripts/media/yandaxi/";
+const dest = english ? root + "en/" : root;
+if (english) fs.mkdirSync(dest, {recursive:true});
 const html=fs.readFileSync("tools/template.html","utf8")
 .replace(/data:image\/png;base64,[^"]+/,"")
 .replace("show('main')\n})();","window.go=go;window.ic=ic;window.nav=nav;show('main')\n})();");
 await p.setContent(html);
+if (english) await p.evaluate(copy => {
+ window.translateScreen = root => {
+   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+   while (walker.nextNode()) {
+     const node = walker.currentNode;
+     const text = node.textContent.trim();
+     if (Object.hasOwn(copy,text)) node.textContent = node.textContent.replace(text, copy[text]);
+     else if (/\p{Script=Cyrillic}/u.test(text) && node.parentElement.getClientRects().length) {
+       throw Error("Missing screen translation: " + text);
+     }
+   }
+ };
+}, require("./screen-copy-en.cjs"));
 await p.addStyleTag({content:`
 *,*::before,*::after{animation:none!important;transition:none!important}
 html,body{background:none!important}
@@ -55,6 +72,15 @@ const snap=async(sel,name)=>{
  if(process.argv.includes("--boarding")&&!["r_board","r_bill"].includes(name))return;
  if(process.argv.includes("--routes")&&!name.startsWith("r_"))return;
  if(process.argv.includes("--e04")&&!name.startsWith("e04_"))return;
+ if (english) {
+   if (shared.has(name) || !fs.existsSync(root + name + ".png")) return;
+   await p.locator(sel).evaluate((el,name) => {
+     window.translateScreen(el);
+     if (el.id==="a" && (el.scrollWidth>el.offsetWidth+1 || el.scrollHeight>el.offsetHeight+1)) {
+       throw Error("English texture overflows: " + name);
+     }
+   },name);
+ }
  await p.locator(sel).screenshot({omitBackground:true,path:dest+name+".png"});
 };
 await p.addStyleTag({content:`
@@ -123,7 +149,7 @@ for(const stage of ["r_offer","r_pickup","r_board","r_drive","r_bill","home","se
 }
 if(process.argv.includes("--boarding"))return;
 await p.evaluate(()=>document.body.innerHTML='<div id="a"></div>');
-const make=async(name,html,style)=>{await p.evaluate(([html,style])=>{let a=document.querySelector('#a');a.style="position:absolute;left:0;top:0;display:flex;align-items:center;justify-content:center;text-align:center;"+style;a.innerHTML=html; if(a.scrollWidth>a.offsetWidth+1||a.scrollHeight>a.offsetHeight+1)throw Error(html)},[html,style]);await snap("#a",/^(e04_|r_|state_)/.test(name)?name:"v2_"+name)};
+const make=async(name,html,style,file)=>{await p.evaluate(([html,style])=>{let a=document.querySelector('#a');a.style="position:absolute;left:0;top:0;display:flex;align-items:center;justify-content:center;text-align:center;"+style;a.innerHTML=html; if(a.scrollWidth>a.offsetWidth+1||a.scrollHeight>a.offsetHeight+1)throw Error(html)},[html,style]);await snap("#a",file ?? (/^(e04_|r_|state_)/.test(name)?name:"v2_"+name))};
 for(const [id,title,sub] of [
  ["vehicle","Нужен автомобиль","С пассажирским местом"],
  ["full","Нет свободных мест","Освободите место для пассажира"]
@@ -141,7 +167,7 @@ if(!process.argv.includes("--e04")){
    names.forEach((s,i)=>ctx.fillText(s,320*(i%6)+3,36*Math.floor(i/6)+17,313));
    return c.toDataURL();
  },names);
- fs.writeFileSync(dest+"r_places.png",Buffer.from(atlas.split(",")[1],"base64"));
+ if (!english) fs.writeFileSync(dest+"r_places.png",Buffer.from(atlas.split(",")[1],"base64"));
  const ab='<div style="display:grid;gap:4px;font-size:16px;font-weight:650"><span style="background:#ffdb00;border-radius:20px;width:25px;height:25px;line-height:25px">А</span><span style="background:#1c1c1e;color:white;border-radius:20px;width:25px;height:25px;line-height:25px">Б</span></div>';
  await make("r_row",ab, "width:352px;height:86px;background:#f4f4f6;border-radius:20px;justify-content:flex-start;padding-left:13px");
  await make("r_ab",ab, "width:26px;height:56px");
@@ -180,6 +206,12 @@ for(const [kind,[ok,back,skip,lr]] of Object.entries({kb:["Enter","Backspace","D
  const key=s=>'<b style="font-family:Arial;display:flex;align-items:center;justify-content:center;height:29px;min-width:29px;border-radius:8px;padding:0 6px;background:#ffdc19;color:#171719;font-size:'+(kind==="kb"?15:22)+'px">'+s+'</b>';
  const hint=(k,t)=>'<span style="display:flex;align-items:center;gap:6px">'+key(k)+t+'</span>';
  const fold=hint(back,"Свернуть"),home=hint(back,"Назад");
+ if (english) {
+   const style = "height:48px;background:#15151bf2;border-radius:16px;gap:16px;font-weight:600;font-size:19px;color:white;letter-spacing:-.03em;white-space:nowrap";
+   await make("offer",hint(ok,"Accept")+hint(skip,"Skip")+fold,"width:510px;"+style,kind+"_offer");
+   await make("receipt",hint(ok,"Home")+fold,"width:380px;"+style,kind+"_receipt");
+   await make("trip",fold,"width:210px;"+style,kind+"_trip");
+ }
  for(const [phase,w,html] of [
   ["home",660,hint(kind==="kb"?"Q":"←","Доход")+hint(kind==="kb"?"E":"→","Профиль")+hint(ok,"На линию")+fold],
   ["trip",605,hint(kind==="kb"?"E":"→","Последний")+hint(skip,"Отменить")+fold],
@@ -189,6 +221,41 @@ for(const [kind,[ok,back,skip,lr]] of Object.entries({kb:["Enter","Backspace","D
   ["again",610,hint(ok,"На главную")+hint(skip,"Ещё заказ")+fold],
   ["search",415,hint(skip,"Уйти с линии")+fold]
  ])await make(kind+"_"+phase,html,"width:"+w+"px;height:48px;background:#15151bf2;border-radius:16px;gap:15px;font-weight:600;font-size:19px;color:white;letter-spacing:-.03em;white-space:nowrap");
+}
+if (english && !process.argv.includes("--e04")) {
+ await make("accept","Accept","width:180px;height:70px;font-size:28px;font-weight:650;color:white","accept");
+ await make("online","Go online","width:204px;height:74px;font-size:28px;font-weight:650;border-radius:44px;background:#ffdb00;border:2px solid white;color:#1c1c1e","online");
+ const notices = {
+   bank: ["Paid", "BuckMe account"],
+   blocked: ["Path blocked", "Order dropped without penalty"],
+   cancel: ["Order canceled", "Stop to let the passenger out"],
+   checking: ["Finding a route", "Checking both stops"],
+   damage: ["Vehicle damaged", "Use an undamaged vehicle"],
+   driver: ["Get in the driver’s seat", "Only the driver can accept"],
+   expired: ["Time ran out", "Order dropped without penalty"],
+   lost: ["Passenger unavailable", "Order dropped without penalty"],
+   mission: ["Story mission", "Return to free roam"],
+   money: ["Payment unavailable", "Check your in-game account"],
+   offline: ["Orders unavailable", "Check VISE and its log"],
+   road: ["No route found", "Try from a different street"],
+   skipped: ["Order skipped", "No penalty"],
+   unknown: ["Payment unconfirmed", "Check your in-game balance"],
+   wallet: ["Paid", "Cash"],
+   wanted: ["You’re wanted", "Wait until the chase ends"],
+ };
+ for (const [id,[title,subtitle]] of Object.entries(notices)) {
+   const paid = ["bank","wallet"].includes(id);
+   const color = id==="unknown"?"#af4318":paid?"#008954":"#1c1c1e";
+   const background = paid||id==="unknown"?"#f4f4f6":"white";
+   await make("state_"+id,'<div><b>'+title+'</b><div style="font-size:21px;font-weight:500;color:#515158;margin-top:3px">'+subtitle+'</div></div>',
+     "width:350px;height:104px;border-radius:24px;font-weight:650;font-size:28px;letter-spacing:-.03em;color:"+color+";background:"+background);
+ }
+ const digits = await browser.newPage({viewport:{width:64*17,height:96}});
+ const font = fs.readFileSync(root+"PTSans-Bold.ttf").toString("base64");
+ await digits.setContent('<style>@font-face{font-family:digits;src:url(data:font/ttf;base64,'+font+')}body{margin:0;display:flex}span{width:64px;text-align:center;color:white;font:76px/96px digits}</style>'+
+   [..."0123456789$.,kms~"].map(c=>"<span>"+c+"</span>").join(""));
+ await digits.evaluate(()=>document.fonts.ready);
+ await digits.screenshot({path:dest+"digits.png",omitBackground:true});
 }
 }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

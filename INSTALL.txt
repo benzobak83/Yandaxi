@@ -1,42 +1,47 @@
-YANDAXI 0.4.4 beta 3  •  УСТАНОВКА
+YANDAXI 0.4.4 beta 4  |  INSTALLATION
 
-Попробовать без игры     https://benzobak83.github.io/Yandaxi/
-Помощь и обновления      https://github.com/benzobak83/Yandaxi
-VISE 0.5.0               https://github.com/letilav0/VISE/releases/tag/v0.5.0
+Browser demo     https://benzobak83.github.io/Yandaxi/
+Help and updates https://github.com/benzobak83/Yandaxi
+VISE 0.5.0       https://github.com/letilav0/VISE/releases/tag/v0.5.0
 
-Подходит для одиночной игры GTA VI 1.0.2.1, Windows x64, VODKA 0.7.0.
-Мод начисляет деньги персонажу. Сделайте отдельное сохранение.
+For GTA VI 1.0.2.1 single-player on Windows x64 with VODKA 0.7.0.
+The mod pays your character in-game money. Make a separate save.
 
-1. Закройте игру. Найдите папку с vodka.exe. Если меняли звук заказа,
-   сохраните scripts/media/yandaxi/order.wav и верните после обновления.
-2. Установите VISE с модулем Luau, если его ещё нет. В файле vise.ini
-   в секции [vise] задайте enable_overlay = true.
-3. Скопируйте папку scripts из этого архива в папку с vodka.exe.
-   Объедините папки. При обновлении заменяйте только файлы Yandaxi.
-4. Проверьте расположение файлов.
+1. Close the game. Find the folder containing vodka.exe. If you have a
+   custom order alert, back up scripts/media/yandaxi/order.wav.
+2. Install VISE with Luau if needed. In the [vise] section of vise.ini,
+   set enable_overlay = true.
+3. Copy the scripts and plugins folders from the ZIP into the folder
+   containing vodka.exe. Merge the folders and only replace Yandaxi
+   files. Restore your custom order.wav if you backed it up.
+4. Check the file layout.
 
-   Папка игры
+   Game folder
      vodka.exe
      vise.ini
      vise_core.dll
      plugins/vise-luau.asi
+     plugins/yandaxi-locale.asi
      scripts/yandaxi.luau
-     scripts/lib/yandaxi_game.luau и ещё четыре модуля Yandaxi
+     scripts/lib/yandaxi_game.luau and four other Yandaxi modules
      scripts/media/yandaxi/
 
-5. В свободной игре сядьте за руль машины со свободным пассажирским
-   местом. Откройте Yandaxi в телефоне и нажмите «На линию».
+5. In free roam, get into the driver’s seat of a vehicle with a free
+   passenger seat. Open Yandaxi on the phone and select Go online.
 
-Клавиатура / Xbox / PlayStation
-  Enter / A / ×            Принять или подтвердить
-  Backspace / B / ○        Свернуть или вернуться
-  Delete / X / □           Пропустить, на чеке взять ещё заказ
-  Q и E / крестовина       Доход и профиль, смена тарифа
-  Delete / X / □ дважды    Отменить принятую поездку
+Yandaxi uses Russian when the Windows display language is Russian.
+It uses English for any other language or if the language is unavailable.
 
-Следуйте по GPS. Остановитесь у зелёной подсказки «Остановитесь здесь».
-Дайте пассажиру сесть. У цели дождитесь выхода и откройте приложение.
+Keyboard / Xbox / PlayStation
+  Enter / A / ×            Accept or confirm
+  Backspace / B / ○        Close or go back
+  Delete / X / □           Skip or take another order from the receipt
+  Q and E / D-pad          Earnings and Profile, change ride class
+  Delete / X / □ twice     Cancel an accepted trip
 
-Для удаления закройте игру и уберите только scripts/yandaxi.luau,
-пять файлов scripts/lib/yandaxi_*.luau и папку scripts/media/yandaxi/.
-Рейтинг останется в scripts/.data/yandaxi.json. Не удаляйте всю папку scripts.
+Follow the GPS and stop at the green Stop here prompt. Wait for the
+passenger to get in. At the drop-off, let them out and reopen Yandaxi.
+
+To uninstall, close the game and remove plugins/yandaxi-locale.asi,
+scripts/yandaxi.luau, the five scripts/lib/yandaxi_*.luau files, and
+scripts/media/yandaxi/. Keep scripts/.data/yandaxi.json for your rating.

@@ -1,21 +1,12 @@
 "use strict";
 
 const $ = id => document.getElementById(id);
-const route = [
-  ["home", "Первая поездка", "Выйдите на линию, заберите пассажира и довезите его до бара. В конце получите оплату и оценку.", "На линию"],
-  ["offer", "Новый заказ", "Пассажир ждёт у Key Lento Mini-Mart. В игре на принятие заказа есть 15 секунд. В демо таймер стоит на паузе.", "Принять заказ"],
-  ["pickup", "К пассажиру", "Следуйте по GPS к Key Lento Mini-Mart. Точка подачи отмечена на карте.", "Подъехать к пассажиру"],
-  ["stop", "Вы на месте", "Вы в зоне подачи. Остановите машину и оставьте пассажиру место, чтобы подойти к двери.", "Остановиться"],
-  ["board", "Посадка", "Дождитесь, пока пассажир сядет. Затем GPS покажет дорогу до The Rusty Anchor.", "Начать поездку"],
-  ["drive", "В пути", "До зоны высадки осталось 40 метров. Езжайте плавно, чтобы сохранить высокую оценку.", "Подъехать к бару"],
-  ["exit", "Высадка", "Остановитесь у The Rusty Anchor и дайте пассажиру выйти. После этого появится чек.", "Получить оплату"],
-  ["receipt", "Поездка завершена", "", "Посмотреть доход"],
-  ["income", "Доход за смену", "Нажмите на поездку в телефоне, чтобы снова открыть чек. В игре история хранит до 30 поездок текущей сессии.", "Открыть чек"],
-  ["profile", "Профиль водителя", "Выберите тариф для следующего заказа или послушайте сигнал. Рейтинг в игре учитывает до 100 последних оценок.", "На главную"],
-];
+const language = /^ru(?:-|$)/i.test(navigator.language || "") ? "ru" : "en";
+const copy = demoCopy[language];
+const route = copy.route;
 const steps = new Map(route.map(step => [step[0], step]));
 const tripScreens = ["pickup", "stop", "board", "drive"];
-const fares = { comfort: { name: "Комфорт", base: 32 }, economy: { name: "Эконом", base: 24 } };
+const fares = { comfort: { name: copy.comfort, base: 32 }, economy: { name: copy.economy, base: 24 } };
 const visited = [];
 const zones = $("zones");
 const options = $("options");
@@ -40,7 +31,7 @@ function notify(message = "") {
 function ring() {
   bell.currentTime = 0;
   bell.play().catch(error => {
-    if (error.name !== "AbortError") notify("Сигнал заказа не воспроизвёлся. Попробуйте ещё раз в профиле.");
+    if (error.name !== "AbortError") notify(copy.soundError);
   });
 }
 
@@ -48,12 +39,12 @@ function toggleSound() {
   sound = !sound;
   if (!sound) bell.pause();
   $("audio").setAttribute("aria-pressed", String(sound));
-  const toggle = zones.querySelector('[aria-label="Звук заказов"]');
+  const toggle = zones.querySelector(`[aria-label="${copy.orderAlerts}"]`);
   if (toggle) {
     toggle.setAttribute("aria-pressed", String(sound));
     toggle.classList.toggle("toggle-off", !sound);
   }
-  notify(sound ? "Звук заказов включён." : "Звук заказов выключен.");
+  notify(sound ? copy.soundOn : copy.soundOff);
   if (sound && page === "offer") ring();
 }
 
@@ -84,10 +75,10 @@ function restart() {
   page = "home";
   bell.pause();
   render();
-  notify("Демо начато заново.");
+  notify(copy.restarted);
 }
 
-function cancelOrder(message = "Заказ отменён. Можно выйти на линию снова.") {
+function cancelOrder(message = copy.canceled) {
   visited.length = 0;
   lastOrder = false;
   page = "home";
@@ -138,29 +129,29 @@ function zone(label, [x, y, width, height], action, pressed, toggle) {
 function changeTariff(nextTariff) {
   tariff = nextTariff;
   render();
-  notify("Тариф следующего заказа — «" + fares[tariff].name + "».");
+  notify(copy.fareChanged.replace("{fare}", fares[tariff].name));
 }
 
 function toggleLastOrder() {
   lastOrder = !lastOrder;
   render();
-  notify(lastOrder ? "После чека вернётесь на главную." : "После чека можно открыть доход за смену.");
+  notify(lastOrder ? copy.lastOrderOn : copy.lastOrderOff);
 }
 
 function drawOptions() {
   options.replaceChildren();
   if (page === "offer") {
-    option("Пропустить заказ", () => cancelOrder("Заказ пропущен. Можно выйти на линию снова."));
+    option(copy.skip, () => cancelOrder(copy.skipped));
   } else if (tripScreens.includes(page)) {
-    option("Отменить заказ", cancelOrder);
+    option(copy.cancel, cancelOrder);
   } else if (page === "receipt" && lastOrder) {
-    option("Посмотреть доход", () => go("income"));
+    option(copy.viewEarnings, () => go("income"));
   } else if (page === "profile") {
     for (const id of ["economy", "comfort"]) {
       const fare = fares[id];
       option(fare.name + " · $" + fare.base, () => changeTariff(id), tariff === id);
     }
-    option("Прослушать сигнал", ring);
+    option(copy.playAlert, ring);
   }
   options.hidden = !options.childElementCount;
 }
@@ -169,18 +160,18 @@ function drawZones(action) {
   zones.replaceChildren();
   if (page === "home") {
     zone(action, [98, 527, 214, 89], primaryAction);
-    zone("Открыть доход за смену", [163, 76, 151, 73], () => go("income"));
-    zone("Открыть профиль водителя", [314, 76, 69, 73], () => go("profile"));
+    zone(copy.openEarnings, [163, 76, 151, 73], () => go("income"));
+    zone(copy.openProfile, [314, 76, 69, 73], () => go("profile"));
   } else if (page === "offer") {
     zone(action, [24, 714, 362, 86], primaryAction);
   } else if (tripScreens.includes(page)) {
     zone(action, [28, 677, 354, 72], primaryAction);
-    zone("Отменить заказ", [70, 752, 270, 56], cancelOrder);
-    zone("Последний заказ", [30, 610, 351, 65], toggleLastOrder, lastOrder, [294, 17, 54, 32, "toggle-on"]);
+    zone(copy.cancel, [70, 752, 270, 56], cancelOrder);
+    zone(copy.lastOrder, [30, 610, 351, 65], toggleLastOrder, lastOrder, [294, 17, 54, 32, "toggle-on"]);
   } else if (page === "exit") {
     zone(action, [28, 677, 354, 72], primaryAction);
   } else if (page === "receipt") {
-    zone("На главную", [25, 713, 360, 79], () => go("home"));
+    zone(copy.goHome, [25, 713, 360, 79], () => go("home"));
   } else if (page === "income" && paidTariff) {
     zone(action, [25, 384, 360, 94], primaryAction);
   } else if (page === "profile") {
@@ -188,11 +179,11 @@ function drawZones(action) {
       const fare = fares[id];
       zone(fare.name + " · $" + fare.base, [44 + i * 161, 292, 161, 65], () => changeTariff(id), tariff === id);
     });
-    zone("Звук заказов", [43, 493, 324, 64], toggleSound, sound, [263, 24, 54, 32, "toggle-off"]);
-    zone("Прослушать сигнал", [43, 563, 324, 64], ring);
+    zone(copy.orderAlerts, [43, 493, 324, 64], toggleSound, sound, [263, 24, 54, 32, "toggle-off"]);
+    zone(copy.playAlert, [43, 563, 324, 64], ring);
   }
   if (["home", "income", "profile"].includes(page)) {
-    ["Главная", "Доход", "Профиль"].forEach((label, i) => {
+    [copy.home, copy.earnings, copy.profile].forEach((label, i) => {
       const target = ["home", "income", "profile"][i];
       if (page !== target) zone(label, [20 + 123 * i, 721, 122, 85], () => go(target));
     });
@@ -210,7 +201,7 @@ function getFrame() {
 }
 
 async function drawScreen(title, action) {
-  const src = "img/" + getFrame() + ".png";
+  const src = (language === "en" ? "img/en/" : "img/") + getFrame() + ".png";
   const version = ++screenVersion;
   const message = $("screen-message");
   phone.setAttribute("aria-busy", "true");
@@ -224,14 +215,14 @@ async function drawScreen(title, action) {
       if (version !== screenVersion) return;
       screen.src = src;
     }
-    screen.alt = title + " на экране Yandaxi";
+    screen.alt = copy.screenAlt.replace("{title}", title);
     screen.style.visibility = "";
     zones.hidden = false;
     drawZones(action);
   } catch {
     if (version !== screenVersion) return;
     screen.style.visibility = "hidden";
-    message.textContent = "Экран не загрузился. Перейдите к другому экрану или продолжите кнопкой демо.";
+    message.textContent = copy.screenError;
     message.hidden = false;
   } finally {
     if (version === screenVersion) phone.removeAttribute("aria-busy");
@@ -240,20 +231,20 @@ async function drawScreen(title, action) {
 
 function render() {
   const [, title, description, defaultAction] = steps.get(page);
-  let copy = description;
+  let descriptionText = description;
   let action = defaultAction;
   if (page === "receipt") {
-    copy = "Пассажир поставил пять звёзд и оставил $2 чаевых. Всего за поездку начислено $" + (fares[paidTariff].base + 2) + ".";
-    if (lastOrder) action = "На главную";
+    descriptionText = copy.receipt.replace("{total}", String(fares[paidTariff].base + 2));
+    if (lastOrder) action = copy.goHome;
   } else if (page === "income" && !paidTariff) {
-    copy = "Поездок пока нет. Выйдите на линию, чтобы выполнить первый заказ.";
-    action = "На линию";
+    descriptionText = copy.noTrips;
+    action = copy.goOnline;
   }
   const focus = document.activeElement;
   const focusGroup = focus.parentElement === options ? options : focus.parentElement === zones ? zones : null;
   const focusLabel = focus.getAttribute("aria-label");
   $("title").textContent = title;
-  $("copy").textContent = copy;
+  $("copy").textContent = descriptionText;
   $("action").textContent = action;
   $("prev").disabled = !visited.length;
   picker.value = page;
@@ -270,6 +261,18 @@ function render() {
   };
   if (focusGroup === options) restoreFocus();
   drawScreen(title, action).then(restoreFocus);
+}
+
+document.documentElement.lang = language;
+document.title = copy.pageTitle;
+document.querySelector('meta[name="description"]').content = copy.pageDescription;
+for (const element of document.querySelectorAll("[data-copy-text]")) {
+  element.textContent = copy[element.dataset.copyText];
+}
+for (const element of document.querySelectorAll("[data-copy-label]")) {
+  const label = copy[element.dataset.copyLabel];
+  element.setAttribute("aria-label", label);
+  if (element.hasAttribute("title")) element.title = label;
 }
 
 route.forEach(([id, title]) => picker.add(new Option(title, id)));

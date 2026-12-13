@@ -2,7 +2,9 @@
 const fs=require("node:fs");
 const {execFileSync}=require("node:child_process");
 const {chromium}=require("playwright-core");
-const commands=execFileSync("luau",["tools/frames.luau"],{encoding:"utf8"}).trim().split(/\r?\n/).map(x=>x.split("\t"));
+const english=process.argv.includes("--en");
+const dest=english?"docs/img/en/":"docs/img/";
+const commands=execFileSync("luau",["tools/frames.luau","-a",english?"en":"ru"],{encoding:"utf8"}).trim().split(/\r?\n/).map(x=>x.split("\t"));
 const src={};
 for(const [cmd,file] of commands){
   if(cmd==="image"&&!src[file]) src[file]="data:image/png;base64,"+fs.readFileSync("scripts/"+file).toString("base64");
@@ -46,6 +48,7 @@ for(const [cmd,file] of commands){
       }
       return result;
     },{src,commands});
-    for(const [name,data] of Object.entries(images))fs.writeFileSync("docs/img/"+name+".png",Buffer.from(data,"base64"));
+    fs.mkdirSync(dest,{recursive:true});
+    for(const [name,data] of Object.entries(images))fs.writeFileSync(dest+name+".png",Buffer.from(data,"base64"));
   }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

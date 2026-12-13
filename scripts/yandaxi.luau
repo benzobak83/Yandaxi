@@ -44,7 +44,14 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
 
     -- VISE polls one pad. Merge the wheel's SDL buttons for this tick only.
     local pendingButtons, wheelButtons = 0, 0
+    local language = "en"
+    local requestLanguage = host.events and host.events.emit
     if host.events and host.events.on then
+        if requestLanguage then
+            host.events.on("Yandaxi.locale.response.v1", function(value)
+                if value == "ru" or value == "en" then language = value end
+            end)
+        end
         host.events.on("GTA6Wheel.buttons.v1", function(bits)
             if type(bits) == "number" and bits >= 0 and bits <= 0x7fff and bits % 1 == 0 then
                 pendingButtons = bits
@@ -247,6 +254,10 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
             disable("HUD draw failed, check media/yandaxi")
             return
         end
+        if requestLanguage then
+            pcall(requestLanguage, "Yandaxi.locale.request.v1")
+            requestLanguage = nil
+        end
         if not tile then
             register()
             return
@@ -331,7 +342,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
             viewportValid = w > 0 and h > 0
             if hint and viewportValid and lastHud - now <= HEARTBEAT_MS
                 and g.phone.is_open() == false and noCall() then
-                pcall(UI.banner,ui,ride,w,h)
+                pcall(UI.banner,ui,ride,w,h,language)
             end
             return
         end
@@ -342,7 +353,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
             return
         end
         local _, x,y,w,h = pcall(g.phone.screen_rect)
-        local ok, drawn = pcall(UI.draw, ui, ride, pad, x,y,w,h)
+        local ok, drawn = pcall(UI.draw, ui, ride, pad, x,y,w,h,language)
         viewportValid = drawn ~= nil
         if not ok or drawn == false then
             drawFailed = true

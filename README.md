@@ -1,102 +1,104 @@
 # Yandaxi
 
-Работайте таксистом в одиночной GTA VI на ПК. Откройте приложение в игровом телефоне, примите заказ и следуйте по GPS. Пассажир сядет в машину, а после высадки вы получите деньги, оценку и, если повезёт, чаевые.
+Drive a taxi in single-player GTA VI on PC. Open Yandaxi on the in-game phone, accept an order, and follow the GPS. Pick up your passenger and drop them off to get paid, earn a rating, and possibly receive a tip.
 
-**[Попробовать в браузере](https://benzobak83.github.io/Yandaxi/)**  ·  **[Скачать мод для Windows (.zip)](https://github.com/benzobak83/Yandaxi/releases/download/v0.4.4-beta.3/Yandaxi-0.4.4-beta.3.zip)**  ·  [Все версии](https://github.com/benzobak83/Yandaxi/releases)
+**[Try the browser demo](https://benzobak83.github.io/Yandaxi/)** · **[Download for Windows](https://github.com/benzobak83/Yandaxi/releases)**
 
-<a href="https://benzobak83.github.io/Yandaxi/"><img src="docs/img/home.png" width="24%" alt="Главная с кнопкой На линию"> <img src="docs/img/offer.png" width="24%" alt="Заказ от Key Lento Mini-Mart до The Rusty Anchor"> <img src="docs/img/drive.png" width="24%" alt="Поездка и расстояние до зоны высадки"> <img src="docs/img/receipt.png" width="24%" alt="Чек на 34 доллара с чаевыми и пятью звёздами"></a>
+<a href="https://benzobak83.github.io/Yandaxi/"><img src="docs/img/en/home.png" width="24%" alt="Yandaxi home screen with the Go online button"> <img src="docs/img/en/offer.png" width="24%" alt="Order from Key Lento Mini-Mart to The Rusty Anchor"> <img src="docs/img/en/drive.png" width="24%" alt="Trip in progress with the distance to the drop-off zone"> <img src="docs/img/en/receipt.png" width="24%" alt="$34 receipt with a tip and five stars"></a>
 
-*Экраны приложения с тестовыми данными. Нажмите на картинку, чтобы пройти пробную поездку без установки игры.*
+*The screenshots use test data. Select one to try a ride in the browser.*
 
-## Что понадобится
+## Requirements
 
-| Компонент | Для этой беты |
+| Component | Supported version |
 |---|---|
-| Система | Windows x64 |
-| Игра | GTA VI, сборка 1.0.2.1, одиночный режим |
-| Среда запуска | VODKA 0.7.0 |
-| Поддержка модов | [VISE 0.5.0](https://github.com/letilav0/VISE/releases/tag/v0.5.0) с Luau и включённым оверлеем |
+| Operating system | Windows x64 |
+| Game | GTA VI 1.0.2.1, single-player |
+| Runner | VODKA 0.7.0 |
+| Mod loader | [VISE 0.5.0](https://github.com/letilav0/VISE/releases/tag/v0.5.0) with Luau and the overlay enabled |
 
-**Это бета-версия.** Мод зачисляет деньги персонажу. Перед первой поездкой сделайте отдельное сохранение. Игра, VODKA и VISE в архив не входят. Другие сборки не проверены.
+This beta pays your character in-game money. Make a separate save before your first trip. The game, VODKA, and VISE are separate downloads. Compatibility testing covers the versions above.
 
-## Установка за пару минут
+## Installation
 
-1. Закройте игру. Найдите папку с `vodka.exe`. Если VISE уже установлен, рядом будут `vise_core.dll`, `vise.ini` и папка `plugins` с файлом `vise-luau.asi`. Если их нет, сначала установите [VISE](https://github.com/letilav0/VISE/releases/tag/v0.5.0).
-2. Откройте `vise.ini` в Блокноте. В секции `[vise]` найдите `enable_overlay` и задайте `enable_overlay = true`. Если строки нет, добавьте её один раз. Сохраните файл.
-3. [Скачайте ZIP с модом](https://github.com/benzobak83/Yandaxi/releases/download/v0.4.4-beta.3/Yandaxi-0.4.4-beta.3.zip) и распакуйте его. Скопируйте **папку `scripts`** из архива в папку с `vodka.exe`. Разрешите объединение папок. При обновлении заменяйте только файлы Yandaxi.
-4. Проверьте путь. У файла `vodka.exe` должна быть соседняя папка `scripts`, а внутри неё — `yandaxi.luau`. Если видите `scripts/scripts`, перенесите содержимое внутренней папки на уровень выше.
-5. Запустите игру, войдите в свободный режим и откройте смартфон. Найдите жёлтую иконку **Yandaxi**.
+1. Close the game and find the folder containing `vodka.exe`. If you already have VISE, you should see `vise_core.dll`, `vise.ini`, and `plugins/vise-luau.asi`. Otherwise, install [VISE](https://github.com/letilav0/VISE/releases/tag/v0.5.0).
+2. Open `vise.ini` and set `enable_overlay = true` in the `[vise]` section. Add the setting if it is missing, then save the file.
+3. Extract the mod ZIP. Copy the `scripts` and `plugins` folders into the folder containing `vodka.exe` and merge the folders. When updating, replace only Yandaxi files.
+4. Check for `scripts/yandaxi.luau` and `plugins/yandaxi-locale.asi` next to `vodka.exe` in their respective folders.
+5. Start the game, enter free roam, and find the yellow **Yandaxi** icon on the phone.
 
-## Первая поездка
+Yandaxi uses Russian when your Windows display language is Russian. It uses English for all other languages and when the Windows language is unavailable. The web demo uses your browser’s preferred language with the same fallback.
 
-1. Сядьте за руль исправной машины. Хватит одного свободного пассажирского места, подойдёт и двухместное купе. Завершите миссию и уйдите от розыска.
-2. В телефоне откройте Yandaxi и нажмите **«На линию»**. После сигнала у вас есть **15 секунд**, чтобы принять заказ. В браузерном демо таймер остановлен.
-3. Сверните телефон и следуйте по игровому GPS. За 100 м появится расстояние до зоны. Когда увидите зелёную подсказку **«Остановитесь здесь»**, полностью остановитесь и оставьте место у двери.
-4. Пассажир сразу пойдёт к машине. Дождитесь, пока он сядет и GPS переключится на адрес высадки. Довезите его и снова остановитесь в зелёной зоне.
-5. После выхода пассажира откройте приложение. В чеке видны сумма, чаевые и оценка. Нажмите **«Ещё заказ»**, чтобы продолжить смену.
+## Your first trip
 
-## Управление
+1. Get behind the wheel of an undamaged vehicle with a free passenger seat. A two-seater works. Finish any active mission and lose your wanted level first.
+2. Open Yandaxi on the phone and select **Go online**. You have **15 seconds** to accept after the alert. The timer is paused in the browser demo.
+3. Close the phone and follow the in-game GPS. Within 100 m, a prompt shows the distance to the zone. When the green **Stop here** prompt appears, come to a full stop and leave space by the door.
+4. Wait for the passenger to get in and for the GPS to switch to the drop-off. Drive there and stop in the green zone again.
+5. After the passenger gets out, open Yandaxi to see the fare, tip, and rating. Select **Next order** to keep driving.
 
-| Действие | Клавиатура | Xbox | PlayStation |
+## Controls
+
+| Action | Keyboard | Xbox | PlayStation |
 |---|---|---|---|
-| На линию, принять, подтвердить | Enter | A | × |
-| Свернуть, вернуться | Backspace | B | ○ |
-| Пропустить заказ, уйти с линии, ещё заказ с чека | Delete | X | □ |
-| Доход / профиль с главной | Q / E | ← / → | ← / → |
-| Сменить тариф или листать чеки | Q / E | ← / → | ← / → |
-| В профиле включить звук / прослушать | Enter / Delete | A / X | × / □ |
-| Завершить смену после поездки | E | → | → |
-| Отменить принятую поездку | Delete дважды | X дважды | □ дважды |
+| Go online, accept, confirm | Enter | A | × |
+| Close the phone or go back | Backspace | B | ○ |
+| Skip, go offline, or take another order from the receipt | Delete | X | □ |
+| Open Earnings or Profile from Home | Q / E | ← / → | ← / → |
+| Change ride class or browse receipts | Q / E | ← / → | ← / → |
+| In Profile, toggle or play the alert | Enter / Delete | A / X | × / □ |
+| Mark the current ride as your last order | E | → | → |
+| Cancel an accepted order | Delete twice | X twice | □ twice |
 
-Стрелки на геймпаде означают крестовину. Отпускайте кнопку между нажатиями. Если случайно открыли подтверждение отмены, нажмите Enter, A или ×, чтобы продолжить поездку.
+Controller arrows refer to the D-pad. Release the button between presses. When the cancel dialog is open, press Enter, A, or × to continue the trip.
 
-## Заказы, деньги и рейтинг
+## Orders, fares, and ratings
 
-- **362 точки на карте.** Подача выбирается среди ближайших вариантов. В любых пяти предложениях подряд маршруты разные, включая поездки в обратном направлении. Отдельные адреса могут совпасть.
-- **«Эконом» за $24 и «Комфорт» за $32.** Выберите тариф в профиле. Длина маршрута цену не меняет. Платного ожидания нет. Чаевые составляют $2, их вероятность зависит от оценки.
-- **Стиль вождения имеет значение.** Новые повреждения, затяжные заносы, резкие повороты и езда быстрее 120 км/ч в течение трёх секунд могут снизить оценку. Старые повреждения и обычное торможение не штрафуются.
-- **Доход** показывает последние 30 оплаченных поездок текущей сессии. Рейтинг общий для персонажей и рассчитывается по последним 100 оценкам. При смене персонажа или перезапуске скрипта история очищается, рейтинг остаётся.
+- **362 locations.** Pickup is selected from nearby options. Each set of five consecutive offers has different routes, counting both directions of a route as a repeat. Individual stops may recur.
+- **Economy costs $24 and Comfort costs $32.** Choose a class in Profile. The fare is fixed regardless of distance, and waiting is free. Tips are $2, with the chance based on your trip rating.
+- **Driving affects ratings.** New damage, sustained skids, hard turns, and driving over 120 km/h for three seconds can lower your rating. Existing damage and normal braking carry no penalty.
+- **Earnings** shows up to 30 paid trips from the current session. Your rating uses up to 100 recent scores across all characters. Switching characters or restarting the script clears trip history and keeps your rating.
 
-## Звук нового заказа
+## Order alert
 
-В профиле нажмите Delete, X или □, чтобы прослушать сигнал. В публичной версии звучит синтезированная трель. Если хотите оставить свой звук при обновлении, сохраните копию `scripts/media/yandaxi/order.wav` и верните её после установки. Используйте WAV PCM, 16 бит, моно, 44,1 кГц.
+In Profile, press Delete, X, or □ to hear the alert. The public release uses a synthesized chime. To keep a custom sound when updating, back up `scripts/media/yandaxi/order.wav` and restore it after installation. Use a 16-bit mono PCM WAV file at 44.1 kHz.
 
-## Если что-то пошло не так
+## Troubleshooting
 
 <details>
-<summary><b>В телефоне нет иконки</b></summary>
+<summary><b>The Yandaxi icon is missing</b></summary>
 
-Проверьте путь к скрипту, настройку оверлея и свободное место в сетке приложений. Закройте и снова откройте смартфон. В файле `vise.log` рядом с `vodka.exe` найдите `[Yandaxi]`. Строка `tile registered` означает, что мод запросил иконку. Если видите `grid full`, освободите место в сетке.
+Check the script path, the overlay setting, and whether the app grid has a free slot. Close and reopen the phone. Search for `[Yandaxi]` in `vise.log` next to `vodka.exe`. The `tile registered` entry confirms that the mod requested an icon. If the log says `grid full`, free up an app slot.
 
 </details>
 
 <details>
-<summary><b>Нет маршрута или пассажир не садится</b></summary>
+<summary><b>No route appears or the passenger won’t get in</b></summary>
 
-Выехайте на соседнюю улицу и попробуйте снова. Не используйте одновременно другие службы такси, занимающие слот GPS 3. Остановитесь в пределах 16 м от точки и освободите проход к двери. В купе оставьте место справа.
+Try a neighboring street. Avoid running other taxi mods that use GPS slot 3 at the same time. Stop within 16 m of the pickup and leave room by the door. In a coupe, leave space on the right.
 
-Мод сначала ищет прохожего на тротуаре в радиусе до 48 м от точки подачи. Если никого подходящего нет, он один раз просит VISE создать пассажира на ближайшем безопасном участке тротуара. Оставайтесь на месте до 15 секунд. Если пассажир так и не появился, заказ снимается без штрафа. Приветствие и жест зависят от NPC.
-
-</details>
-
-<details>
-<summary><b>В чеке «Не подтверждено» или «Нет данных»</b></summary>
-
-Проверьте счёт BuckMe и наличные персонажа. При неопределённом ответе игра могла уже зачислить деньги, поэтому второй попытки нет. Если недоступны показатели повреждений, базовая стоимость сохраняется, а оценка и чаевые пропускаются.
+Yandaxi first looks for a pedestrian on the sidewalk within 48 m of the pickup. If it finds nobody suitable, it asks VISE once to spawn a passenger on a nearby safe section of sidewalk. Wait in place for up to 15 seconds. If nobody arrives, the order ends without a penalty. Greetings and gestures depend on the NPC.
 
 </details>
 
 <details>
-<summary><b>Как обновить или удалить мод</b></summary>
+<summary><b>The receipt says “Payment unconfirmed” or “Unavailable”</b></summary>
 
-Закройте игру. При обновлении сделайте копию предыдущей версии и повторите установку. Для удаления уберите только `scripts/yandaxi.luau`, пять файлов `scripts/lib/yandaxi_*.luau` и папку `scripts/media/yandaxi/`. Сохраните `scripts/.data/yandaxi.json`, если хотите оставить рейтинг. Остальные файлы VISE и модов не трогайте. Удаление мода не откатывает деньги в сохранении.
+Check your BuckMe balance and cash. Yandaxi skips a second payment attempt when the result is unclear because the game may already have credited the money. If vehicle damage data is unavailable, you still receive the base fare and the rating and tip are skipped.
 
 </details>
 
-[Сообщить об ошибке](https://github.com/benzobak83/Yandaxi/issues/new/choose) · [Что изменилось](CHANGELOG.md) · [Для разработчиков](CONTRIBUTING.md)
+<details>
+<summary><b>Updating or uninstalling</b></summary>
 
-## Авторы и лицензии
+Close the game. To update, back up your previous copy and repeat the installation. To uninstall, remove `plugins/yandaxi-locale.asi`, `scripts/yandaxi.luau`, the five `scripts/lib/yandaxi_*.luau` files, and `scripts/media/yandaxi/`. Keep `scripts/.data/yandaxi.json` if you want to preserve your rating. Money already paid stays in your save.
 
-Спасибо [Armaku](https://github.com/armaku-mods/OberDriver) за Ober Driver и [letilav0](https://github.com/letilav0/VISE) за VISE. Код и оригинальные материалы Yandaxi распространяются по [MIT](LICENSE). [Сторонние материалы и лицензии](THIRD_PARTY_NOTICES.md).
+</details>
 
-Yandaxi — независимый неофициальный мод. Проект не связан с Rockstar Games, Take-Two Interactive или Яндексом.
+[Report a bug](https://github.com/benzobak83/Yandaxi/issues/new/choose) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+
+## Credits and licenses
+
+Thanks to [Armaku](https://github.com/armaku-mods/OberDriver) for Ober Driver and [letilav0](https://github.com/letilav0/VISE) for VISE. Yandaxi’s code and original assets are distributed under the [MIT License](LICENSE). See the [third-party notices](THIRD_PARTY_NOTICES.md).
+
+Yandaxi is an independent, unofficial mod with no affiliation with Rockstar Games, Take-Two Interactive, or Yandex.

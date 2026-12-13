@@ -1,0 +1,42 @@
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <vise.h>
+
+#define VIEW(text) {text, sizeof(text) - 1}
+
+static const vise_str_view_t request = VIEW("Yandaxi.locale.request.v1");
+static const vise_str_view_t response = VIEW("Yandaxi.locale.response.v1");
+static const vise_str_view_t russian = VIEW("\"ru\"");
+static const vise_str_view_t english = VIEW("\"en\"");
+static vise_handle_t subscription;
+
+static void VISE_CALL report_locale(void *user, vise_str_view_t name, vise_str_view_t payload)
+{
+    const vise_host_api_v1 *host = user;
+    const LANGID language = GetUserDefaultUILanguage();
+    const vise_str_view_t locale = PRIMARYLANGID(language) == LANG_RUSSIAN ? russian : english;
+
+    (void)name;
+    (void)payload;
+    (void)host->emit_event(host->ctx, response, locale, VISE_EVENT_EMIT_DEFERRED);
+}
+
+VISE_PLUGIN_ENTRY(const vise_host_api_v1 *host, vise_plugin_info_v1 *info)
+{
+    if (!info)
+        return VISE_ERR_INVALID_ARG;
+    if (!vise_host_compatible(host))
+        return VISE_ERR_ABI_MISMATCH;
+
+    const vise_plugin_info_v1 descriptor = {
+        sizeof(descriptor), VISE_ABI_MAJOR, VISE_ABI_MINOR,
+        VIEW("Yandaxi Locale"), VIEW("1.0.0"), VIEW("Yandaxi")
+    };
+    *info = descriptor;
+    return host->subscribe_event(host->ctx, request, report_locale, (void *)host, &subscription);
+}
+
+VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1 *host)
+{
+    (void)host->unsubscribe_event(host->ctx, subscription);
+}

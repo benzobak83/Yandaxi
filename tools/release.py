@@ -1,10 +1,14 @@
 """Build the install ZIP from an explicit list. Run from any working directory."""
+import argparse
 import hashlib
 from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = "Yandaxi-0.4.4-beta.3.zip"
+NAME = "Yandaxi-0.4.4-beta.4.zip"
+PLUGIN = "plugins/yandaxi-locale.asi"
 FILES = ["INSTALL.txt", "LICENSE", "THIRD_PARTY_NOTICES.md", "scripts/yandaxi.luau"]
 FILES += [f"scripts/lib/yandaxi_{module}.luau" for module in ("game", "phone", "places", "ride", "ui")]
 MEDIA = "scripts/media/yandaxi/"
@@ -22,8 +26,22 @@ IMAGES = {
 for pad in ("kb", "ps", "xbox"):
     IMAGES[pad + "_"] = "offer receipt trip"
     IMAGES["v2_" + pad + "_"] = "again back confirm home income profile search trip"
-FILES += [MEDIA + prefix + image + ".png"
-          for prefix, names in IMAGES.items() for image in names.split()]
+SHARED_IMAGES = {"icon", "e04_star", "r_places", "v2_on", "v2_off"}
+image_names = [prefix + image for prefix, names in IMAGES.items() for image in names.split()]
+FILES += [MEDIA + name + ".png" for name in image_names]
+FILES += [MEDIA + "en/" + name + ".png" for name in image_names if name not in SHARED_IMAGES]
+
+
+def build_locale_plugin(sdk_headers, zig):
+    with TemporaryDirectory() as directory:
+        binary = Path(directory) / Path(PLUGIN).name
+        subprocess.run(
+            [zig, "cc", "-target", "x86_64-windows-gnu", "-O2",
+             "-Wall", "-Wextra", "-Werror", "-shared", "-I", str(sdk_headers),
+             str(ROOT / "plugin" / "locale.c"), "-lkernel32", "-o", str(binary)],
+            cwd=directory, check=True,
+        )
+        return binary.read_bytes()
 
 def normalized(name):
     data = (ROOT / name).read_bytes()
@@ -35,25 +53,37 @@ def normalized(name):
         raise ValueError(f"Empty input: {name}")
     return data
 
-def build():
+def build(sdk_headers, zig):
     if hashlib.sha256(normalized(MEDIA + "order.wav")).hexdigest() != (
         "7ddc17fe3c0a4b10bacc790efc6a8a2f7c8bf591585fc827e10d9dc506c03deb"
     ):
         raise ValueError("Unexpected sound. Run python tools/chime.py to restore the public chime.")
+    plugin = build_locale_plugin(sdk_headers, zig)
+    package = {name: normalized(name) for name in FILES}
+    package[PLUGIN] = plugin
     target = ROOT / "dist" / NAME
     target.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(target, "w") as archive:
-        for name in sorted(FILES):
+        for name in sorted(package):
             entry = zipfile.ZipInfo(name)
             entry.create_system = 3
             entry.external_attr = 0o100644 << 16
-            archive.writestr(entry, normalized(name), compress_type=zipfile.ZIP_DEFLATED)
+            archive.writestr(entry, package[name], compress_type=zipfile.ZIP_DEFLATED)
     with zipfile.ZipFile(target) as archive:
-        if archive.testzip() or sorted(archive.namelist()) != sorted(set(FILES)):
+        if archive.testzip() or sorted(archive.namelist()) != sorted(package):
             raise ValueError("ZIP verification failed")
     digest = hashlib.sha256(target.read_bytes()).hexdigest()
     target.with_suffix(".zip.sha256").write_bytes(f"{digest}  {NAME}\n".encode("ascii"))
-    print(f"{target.name}: {len(FILES)} files, SHA-256 {digest}")
+    print(f"{target.name}: {len(package)} files, SHA-256 {digest}")
 
 if __name__ == "__main__":
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--vise-sdk", required=True, type=Path,
+                        help="Directory containing vise.h from VISE 0.5.0 (sdk/include)")
+    parser.add_argument("--zig", default="zig", help="Path to Zig when it is not on PATH")
+    args = parser.parse_args()
+    sdk_headers = args.vise_sdk.resolve()
+    zig = str(Path(args.zig).resolve()) if args.zig != "zig" else args.zig
+    if not (sdk_headers / "vise.h").is_file():
+        parser.error("--vise-sdk must point to the directory containing vise.h")
+    build(sdk_headers, zig)

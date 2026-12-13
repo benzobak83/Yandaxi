@@ -9,7 +9,7 @@ local CHANNEL, ACTION, CLOSE, BACK = 0xC44A10D7, 0xB841988C, 0xDE4D21CB, 0x728E4
 local function yes() return true end
 local function noop() end
 
-local function rig()
+local function rig(language: (string | boolean)?)
     local sim = create()
     local r: any = {
         sim = sim, pad = "xbox",
@@ -41,11 +41,22 @@ local function rig()
         return 42
     end}
     local host = {
-        events = {on = function(name, cb)
-            assert(name == "GTA6Wheel.buttons.v1")
-            r.wheel = cb
-            return 1
-        end},
+        events = {
+            on = function(name, cb)
+                if name == "Yandaxi.locale.response.v1" then
+                    r.setLanguage = cb
+                else
+                    assert(name == "GTA6Wheel.buttons.v1")
+                    r.wheel = cb
+                end
+                return 1
+            end,
+            emit = function(name)
+                assert(name == "Yandaxi.locale.request.v1")
+                if language ~= false then r.setLanguage(language or "ru") end
+                return 0
+            end,
+        },
         on_tick = function(cb) r.tick = cb end,
         on_unload = function(cb) r.unload = cb end,
         joaat = function(name) return name end,
@@ -130,12 +141,13 @@ local function rig()
             available = function() return r.overlay end,
             viewport_size = function() return r.width, r.height end,
             draw_image = function(path, x, y, w, h)
-                if path == "media/yandaxi/digits.png" then
+                if path:match("/digits%.png$") then
                     assert(r.clip == 1 and math.abs(w/r.clipWidth - 17) < 0.001)
                     assert(x <= r.clipLeft+0.001 and x+w >= r.clipLeft+r.clipWidth-0.001)
                     r.draws += 1
                     local index = math.round((r.clipLeft-x)/r.clipWidth)+1
-                    r.digits ..= ("0123456789$.,kmc~"):sub(index,index)
+                    local glyphs = if path:find("/en/",1,true) then "0123456789$.,kms~" else "0123456789$.,kmc~"
+                    r.digits ..= glyphs:sub(index,index)
                 elseif path=="media/yandaxi/r_places.png" then
                     assert(r.clip==1 and math.abs(w/r.clipWidth-6)<0.001)
                     local col = math.round((r.clipLeft-x)/r.clipWidth)
@@ -198,6 +210,18 @@ local function rig()
 end
 
 local home, offer = "media/yandaxi/v2_home.png", "media/yandaxi/r_offer.png"
+for _, locale in {false, "en", "ru", "de", "invalid"} do
+    local localized = rig(locale)
+    localized.init()
+    localized.begin()
+    local directory = if locale == "ru" then "media/yandaxi/" else "media/yandaxi/en/"
+    assert(localized.finish() == directory .. "v2_home.png")
+    localized.keys.ENTER = true
+    localized.step()
+    assert(localized.step(1600) == directory .. "r_offer.png")
+    assert(localized.digits:sub(-1) == (if locale == "ru" then "c" else "s"))
+end
+print("PASS Russian and English assets, unknown and missing locale fallback")
 local r = rig()
 r.init()
 r.launch = 43

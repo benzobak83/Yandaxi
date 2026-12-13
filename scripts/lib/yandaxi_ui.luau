@@ -3,8 +3,13 @@
 -- HUD drawing can rebuild the shared DX12 font atlas.
 local UI = {}
 local root = "media/yandaxi/"
-local glyphs = "0123456789$.,kmc~"
-local widths: {[string]:number} = {[" "]=0.22, ["."]=0.28, [","]=0.28, m=0.79, c=0.45, ["~"]=0.6}
+local shared = {e04_star=true, r_places=true, v2_on=true, v2_off=true}
+
+local function assets(language: string?): string
+    return if language == "ru" then root else root .. "en/"
+end
+
+local widths: {[string]:number} = {[" "]=0.22, ["."]=0.28, [","]=0.28, m=0.79, c=0.45, s=0.45, ["~"]=0.6}
 
 function UI.layout(w:number, h:number, x:any, y:any, rw:any, rh:any): (number, number, number)
     if not (type(x) == "number" and type(y) == "number" and type(rw) == "number" and type(rh) == "number"
@@ -15,7 +20,9 @@ function UI.layout(w:number, h:number, x:any, y:any, rw:any, rh:any): (number, n
     return w*(x+rw/2)-205*k, h*(y+rh/2)-419*k, k
 end
 
-local function numberLabel(ui:any,x:number,y:number,k:number,value:string, cx:number, cy:number, size:number, white:boolean?)
+local function numberLabel(ui:any,x:number,y:number,k:number,value:string, cx:number, cy:number, size:number, white:boolean?, language:string?)
+    local glyphs = if language == "ru" then "0123456789$.,kmc~" else "0123456789$.,kms~"
+    local atlas = assets(language) .. "digits.png"
     local px = size*k
     local cell = 64/76*px
     local top = y+cy*k-48/76*px
@@ -29,7 +36,7 @@ local function numberLabel(ui:any,x:number,y:number,k:number,value:string, cx:nu
         if index then
             local gx = left+(advance-cell)/2
             ui.push_clip_rect(gx,top,cell,1.5*cell)
-            local ok = ui.draw_image(root.."digits.png",gx-(index-1)*cell,top,#glyphs*cell,1.5*cell,c,c,c,1)
+            local ok = ui.draw_image(atlas,gx-(index-1)*cell,top,#glyphs*cell,1.5*cell,c,c,c,1)
             ui.pop_clip_rect()
             if not ok then error("missing digits.png") end
         end
@@ -47,32 +54,33 @@ function UI.hint(ride:any):string?
     return nil
 end
 
-local function zone(ui:any,ride:any,hint:string,x:number,y:number,k:number)
-    local drawn=ui.draw_image(root.."r_zone_"..hint..".png",x,y,354*k,60*k,1,1,1,1)
+local function zone(ui:any,ride:any,hint:string,x:number,y:number,k:number,language:string?)
+    local drawn=ui.draw_image(assets(language).."r_zone_"..hint..".png",x,y,354*k,60*k,1,1,1,1)
     if drawn and (hint=="pickup" or hint=="drive") then
         local left=math.ceil(ride.distance-ride.world.radius)
-        numberLabel(ui,x,y,k,tostring(left).." m",300,30,26)
+        numberLabel(ui,x,y,k,tostring(left).." m",300,30,26,nil,language)
     end
     return drawn
 end
 
-function UI.banner(ui:any,ride:any,w:number,h:number)
+function UI.banner(ui:any,ride:any,w:number,h:number,language:string?)
     local hint=UI.hint(ride)
     if hint then
         local k=math.min(w*0.9/354,h/1080)
-        zone(ui,ride,hint,(w-354*k)/2,h*0.12,k)
+        zone(ui,ride,hint,(w-354*k)/2,h*0.12,k,language)
     end
 end
 
-function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any): boolean?
+function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, language:string?): boolean?
     local w,h = ui.viewport_size()
     if not (w > 0 and h > 0) then return nil end
     local x,y,k = UI.layout(w,h,rx,ry,rw,rh)
+    local directory = assets(language)
     local function image(name:string, left:number, top:number, width:number, height:number): boolean
-        return ui.draw_image(root .. name .. ".png", x+left*k, y+top*k, width*k, height*k, 1,1,1,1)
+        return ui.draw_image((if shared[name] then root else directory) .. name .. ".png", x+left*k, y+top*k, width*k, height*k, 1,1,1,1)
     end
     local function label(value:string, cx:number, cy:number, size:number, white:boolean?)
-        numberLabel(ui,x,y,k,value,cx,cy,size,white)
+        numberLabel(ui,x,y,k,value,cx,cy,size,white,language)
     end
 
     local function place(id:number,left:number,top:number,width:number)
@@ -118,7 +126,8 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any): 
         if not image("e04_profile",0,0,410,838) then return false end
         if ride.rating then
             if not image("e04_rating",111,171,272,28) or not image("e04_star",246,171,26,28) then return false end
-            label(string.format("%.2f",ride.rating):gsub("%.",","),215,185,24)
+            local rating = string.format("%.2f",ride.rating)
+            label(if language == "ru" then rating:gsub("%.",",") else rating,215,185,24)
         elseif not image("e04_new",111,171,272,28) then return false end
         if not image(if ride.economy then "v2_economy" else "v2_comfort",44,300,322,49) then return false end
         if not image(if ride.sound then "v2_on" else "v2_off",306,517,54,32) then return false end
@@ -185,7 +194,7 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any): 
             ui.draw_rect(left,top,width,height,0,0.537,0.33,1,19*k)
             ui.pop_clip_rect()
         end
-        label(tostring(math.ceil(ride.remaining)).." c",346,757,23,true)
+        label(tostring(math.ceil(ride.remaining)).. (if language == "ru" then " c" else " s"),346,757,23,true)
         if not image("accept",115,722,180,70) then return false end
     elseif page=="cancel" then
         if not image("v2_search",0,0,410,838) then return false end
@@ -208,7 +217,7 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any): 
             elseif page=="board" or page=="exit" then page else nil
         local hint = UI.hint(ride)
         if hint and (hint=="stop" or sheet=="drive") and not status then
-            if not zone(ui,ride,hint,x+28*k,y+683*k,k) then return false end
+            if not zone(ui,ride,hint,x+28*k,y+683*k,k,language) then return false end
         elseif status and not image("v2_"..status,28,683,354,60) then return false end
         prompt,base = "v2_trip",605
         if page=="exit" then
@@ -234,7 +243,7 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any): 
         py = y-ph-8*scale
         if py < 0 then py = math.clamp(y+78*k,0,h-ph) end
     end
-    return ui.draw_image(root..hint..".png",px,py,pw,ph,1,1,1,1)
+    return ui.draw_image(directory..hint..".png",px,py,pw,ph,1,1,1,1)
 end
 
 return UI
