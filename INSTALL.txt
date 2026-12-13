@@ -40,7 +40,9 @@ Keyboard / Xbox / PlayStation
   Delete / X / □ twice     Cancel an accepted trip
 
 Follow the GPS and stop at the green Stop here prompt. Wait for the
-passenger to get in. At the drop-off, let them out and reopen Yandaxi.
+passenger to get in. After payment, the next search starts automatically.
+Searches take 2 to 10 seconds. Press E or D-pad right during a trip
+to mark it as your last. Find past receipts in Earnings.
 
 To uninstall, close the game and remove plugins/yandaxi-locale.asi,
 scripts/yandaxi.luau, the five scripts/lib/yandaxi_*.luau files, and

@@ -160,7 +160,16 @@ local function rig(language: (string | boolean)?)
                 table.insert(r.images, path)
                 return not r.missing
             end,
+            measure_text = function(t) return #t*5,20 end,
+            draw_text = function(_,_,t) r.subtitle=t end,
             draw_rect = onScreen,
+            draw_line = function(x,y,x2,y2,red,green,blue)
+                assert(r.rendering)
+                onScreen(x,y,0,0)
+                onScreen(x2,y2,0,0)
+                r.lines+=1
+                r.lineColor={red,green,blue}
+            end,
             push_clip_rect = function(x, y, w, h)
                 onScreen(x, y, w, h)
                 r.clip += 1
@@ -172,6 +181,7 @@ local function rig(language: (string | boolean)?)
     }
     function r.render()
         table.clear(r.images)
+        r.lines=0
         r.digits,r.labels = "",{}
         r.rendering = true
         r.hud()
@@ -218,7 +228,7 @@ for _, locale in {false, "en", "ru", "de", "invalid"} do
     assert(localized.finish() == directory .. "v2_home.png")
     localized.keys.ENTER = true
     localized.step()
-    assert(localized.step(1600) == directory .. "r_offer.png")
+    assert(localized.step(2000) == directory .. "r_offer.png")
     assert(localized.digits:sub(-1) == (if locale == "ru" then "c" else "s"))
 end
 print("PASS Russian and English assets, unknown and missing locale fallback")
@@ -240,7 +250,7 @@ for i = 1, 10 do
     assert(r.step() == home)
     r.buttons.A, r.keys.ENTER = pad, not pad
     assert(r.step() == "media/yandaxi/v2_search.png" and r.plays == i-1)
-    assert(r.step(1600) == offer and r.plays == i)
+    assert(r.step(2000) == offer and r.plays == i)
     local full = r.bar
     assert(r.step(7500) == offer and math.abs(r.bar * 2 - full) < 0.001)
     assert(r.plays == i)
@@ -324,7 +334,7 @@ h.width, h.height = 2560, 1440
 assert(h.render() == home and h.step() == home)
 h.keys.ENTER = true
 h.step()
-assert(h.step(1600) == offer)
+assert(h.step(2000) == offer)
 masks = h.masks
 h.ms += 500
 assert(h.step() == nil and h.masks == masks and h.stops == 1)
@@ -352,7 +362,7 @@ for _, size in {{1280,720}, {1920,1080}, {3440,1440}, {3840,2160}, {640,480}, {3
     assert(t.step() == home)
     t.keys.ENTER = true
     t.step()
-    assert(t.step(1600) == offer)
+    assert(t.step(2000) == offer)
     assert(t.step(15000) == home)
 end
 assert(t.plays == 1 and t.draws > 0)
@@ -399,7 +409,7 @@ a.buttons.A = false
 a.step()
 a.buttons.A = true
 a.step()
-assert(a.step(1600) == offer and shows(a,"ps_offer"))
+assert(a.step(2000) == offer and shows(a,"ps_offer"))
 a.pad, a.buttons.A = "none",false
 assert(a.step() == offer and shows(a,"kb_offer"))
 a.pad, a.buttons.A = "dualsense",true
@@ -450,7 +460,7 @@ for _, mode in {"mission","loading","switched","generation","reload","shutdown"}
     b.keys.ENTER = true
     b.step()
     b.keys.ENTER = false
-    b.step(1600)
+    b.step(2000)
     b.keys.ENTER = true
     assert(b.step() == trip)
     b.sim.at(1)
@@ -494,7 +504,7 @@ for i = 1,3 do
     local sim = reuse.sim
     reuse.keys.ENTER = true
     reuse.step()
-    assert(reuse.step(1600) == offer)
+    assert(reuse.step(2000) == offer)
     reuse.keys.ENTER = false
     reuse.step()
     reuse.keys.ENTER = true
@@ -512,7 +522,7 @@ for i = 1,3 do
     assert(reuse.step() == home and sim.balance == 100+32*i and sim.writes == i)
     reuse.keys.ENTER = false
     reuse.step()
-    assert(sim.releases == i and sim.stopped == 2*i and sim.deleted == 2*i)
+    assert(sim.releases == i and sim.stopped == 2*i and sim.deleted == 4*i)
 end
 print("PASS custom calibration and three consecutive manually requested rides")
 
@@ -526,7 +536,7 @@ do
     assert(p.finish()==home and shows(p,"digits"))
     p.buttons.A=true
     p.step()
-    p.step(1600)
+    p.step(2000)
     assert(shows(p,"r_offer") and p.labels[1]==91 and p.labels[2]==185)
     p.buttons.A=false
     p.step()
@@ -559,7 +569,7 @@ local function activeRig(checking, moving)
     p.keys.ENTER = false
     p.step()
     if not checking then
-        p.step(1600)
+        p.step(2000)
         p.keys.ENTER = true
         assert(p.step() == trip)
         p.keys.ENTER = false
@@ -600,7 +610,7 @@ do
     local p = activeRig(true)
     assert(shows(p,"v2_search") and shows(p,"state_checking") and shows(p,"v2_xbox_search"))
     assert(not shows(p,"state_road") and not shows(p,"trip") and not shows(p,"online"))
-    p.step(1600)
+    p.step(2000)
     p.buttons.B,p.sim.ready = true,true
     assert(p.step() == nil and p.plays == 1 and p.stops == 0)
     p.step(500)
@@ -615,7 +625,7 @@ do
     p.step()
     p.buttons.B = false
     local n = p.masks
-    local hint = "media/yandaxi/r_zone_move.png"
+    local hint = "media/yandaxi/r_zone_board.png"
     assert(p.step(12900) == hint and #p.images == 1 and p.masks == n)
     for _, value in {"home","task","ringing","paused","camera","overlay"} do
         p[value] = not p[value]
@@ -626,7 +636,7 @@ do
     p.ms += 500
     assert(p.render() == nil)
 end
-print("PASS deferred cleanup, delayed alert during Back and folded move prompt")
+print("PASS deferred cleanup, delayed alert during Back and folded boarding prompt")
 
 -- Each controller command must require a fresh press and the prompt must
 -- name a command that the current state can actually handle.
@@ -661,7 +671,7 @@ do
     p.buttons.A = true
     assert(p.step() == "media/yandaxi/v2_search.png")
     p.buttons.A = false
-    assert(p.step(1600) == offer)
+    assert(p.step(2000) == offer)
     p.wheel(4)
     assert(p.step() == home)
     p.step()
@@ -691,7 +701,7 @@ do
     assert(p.render()==home and p.stops==1)
     press(p,"A")
     assert(shows(p,"v2_search") and shows(p,"v2_waiting") and p.plays==1)
-    p.step(1600)
+    p.step(2000)
     assert(shows(p,"r_offer") and shows(p,"v2_eco") and p.plays==1)
     press(p,"A")
     local s=p.sim
@@ -733,7 +743,7 @@ do
     press(p,"X")
     assert(p.render()==home and #p.sim.routes==0)
     press(p,"A")
-    p.step(1600)
+    p.step(2000)
     press(p,"A")
     p.buttons.X=true
     p.step(450)
@@ -785,7 +795,7 @@ for _,keys in {false,true} do
     assert(shows(p,"e04_rating") and p.digits=="3,50")
     press(p,"B")
     press(p,"A")
-    p.step(1600)
+    p.step(2000)
     press(p,"A")
     s.at(1)
     p.step()
@@ -854,7 +864,7 @@ for _,failed in {false,true} do
     p.begin()
     p.finish()
     press(p,"A")
-    p.step(1600)
+    p.step(2000)
     press(p,"A")
     s.at(1)
     p.step(4300)
@@ -917,7 +927,7 @@ do
     assert(shows(p,"state_full"))
     s.occupied[0]=false
     press(p,"A")
-    p.step(1600)
+    p.step(2000)
     assert(shows(p,"r_offer"))
     press(p,"A")
     s.at(1)
@@ -933,3 +943,61 @@ do
     assert(shows(p,"r_bill") and s.writes==1)
 end
 print("PASS two-seat vehicle messages and front passenger trip via gamepad")
+
+do
+    local p=activeRig(false)
+    local s=p.sim
+    s.inside,s.sitting,s.walking,s.mute=true,2,false,true
+    p.step()
+    assert(p.subtitle and p.subtitle:find("Здравствуйте"))
+    press(p,"B")
+    s.at(2)
+    p.step()
+    assert(p.subtitle:find("Спасибо"))
+    s.inside,s.sitting,s.walking=false,nil,true
+    p.step()
+    assert(s.writes==1 and p.plays==1)
+    p.step(2000)
+    assert(p.plays==2 and s.writes==1)
+    p.begin()
+    assert(p.finish()==offer)
+end
+print("PASS subtitles with unavailable speech, automatic next offer with phone closed")
+
+do
+    local p=rig()
+    local s=p.sim
+    s.project,s.busy=true,true
+    p.init()
+    p.begin()
+    p.finish()
+    press(p,"A")
+    p.step(2000)
+    press(p,"A")
+    s.at(1)
+    s.x+=36
+    p.step()
+    assert(p.lines==68 and p.digits=="20m$32" and p.lineColor[1]==1)
+    s.x-=25
+    p.step(9500)
+    assert(shows(p,"r_inside") and shows(p,"r_zone_searching") and not shows(p,"v2_move"))
+    assert(p.lines==64 and p.lineColor[2]==1)
+    s.clipRing=true
+    press(p,"B")
+    assert(p.lines>0 and p.lines<=32 and shows(p,"r_zone_searching"))
+    s.busy=false
+    p.step(500)
+    assert(p.lines==4 and shows(p,"r_zone_board"))
+    s.inside,s.sitting,s.walking=true,1,false
+    p.step()
+    assert(#s.routes==2 and p.lines==0)
+    s.at(2)
+    s.x+=60
+    s.clipRing=false
+    p.step()
+    assert(p.lines==68 and shows(p,"r_zone_drive"))
+    p.paused=true
+    p.step()
+    assert(p.lines==0)
+end
+print("PASS zone boundary, parking pin, waiting status, clipped arcs, passenger marker and drop-off")

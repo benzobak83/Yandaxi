@@ -1,7 +1,6 @@
 -- One invitation and at most one passenger. Time is active game time in seconds.
 local Ride = {}
 local OFFER, STALL = 15, 30
-local SEARCH_SECONDS = 1.6
 local EPSILON = 1e-6
 local TIP = 2
 local quality = {
@@ -109,7 +108,23 @@ local function assess(r)
     return stars, if r.random(1,100) <= chance then TIP else 0, why
 end
 
-local function settle(r)
+local function search(r,player)
+    r.reason, r.meters, r.last = nil, nil, false
+    r.amount = if r.economy then 24 else 32
+    local why = r.world.prepare(player,r.amount+TIP)
+    if why then return finish(r,why) end
+    r.phase, r.elapsed, r.replanned = "checking", 0, false
+    r.delay, r.probeStart = r.random(2,10), 0
+    return nil
+end
+
+local function speak(r,caption,line)
+    r.caption, r.captionTime = caption, 2.8
+    local ok,said = pcall(r.world.say,line)
+    return ok and said==true
+end
+
+local function settle(r,player)
     local stars, tip, why = assess(r)
     local receipt = {id=r.id, from=r.from, to=r.to, why=why, result="unknown", income=r.income,
         base=r.amount, tip=tip, stars=stars, amount=r.amount+tip}
@@ -132,6 +147,7 @@ local function settle(r)
         if r.saveRatings then pcall(r.saveRatings,r.ratings) end
     end
     r.world.release()
+    if not r.last and receipt.result~="unknown" then search(r,player) end
 end
 
 local function board(r, dt)
@@ -140,7 +156,9 @@ local function board(r, dt)
         if not w.route(true) then return cancel(r,"road") end
         r.health = w.health()
         r.motion = {time=0,fast=0,turn=0,cooldown=0,strikes=0}
-        if not r.greeted then pcall(w.greet) end
+        if not r.greeted then r.greeted = speak(r,"hello","hello") end
+        r.chat, r.bumped = r.random(1,3), false
+        r.damageTimer, r.lastHealth, r.complaintTimer = 0,r.health,0
         r.distance = w.range(true)
         r.phase, r.reason, r.unseated = "drive", nil, 0
         r.elapsed = 0
@@ -148,16 +166,27 @@ local function board(r, dt)
     end
     r.stalled += dt
     r.attempt += dt
-    if r.stalled >= STALL then return cancel(r,"blocked") end
-    if not w.stopped() or w.range(false) > w.radius then
-        r.reason = "move"
+    r.distance = w.range(false)
+    if not w.stopped() or r.distance>w.radius then
+        r.reason = if r.distance>w.radius then "pickup" else "stop"
+        r.stalled = 0
         if not r.entering then r.seat = nil end
         return
     end
+    -- Give the other door a chance, then move on to another pedestrian.
+    -- Never release somebody who might already be inside the vehicle.
+    if r.stalled>=16 and w.clearOfVehicles() then
+        w.releasePassenger(r.excluded)
+        r.phase,r.reason,r.passenger,r.seat = "pickup",nil,false,nil
+        r.entering,r.greeted,r.signalled = false,false,false
+        r.scan,r.waiting,r.spawnDelay,r.queued = 0,0,0,0
+        return
+    end
+    if r.stalled >= STALL then return cancel(r,"blocked") end
     if r.seat==nil or r.attempt >= 10 then
         local seat = w.choose(r.seat)
         if seat==nil then
-            r.reason = "move"
+            r.reason = "full"
             return
         end
         r.seat, r.entering, r.attempt = seat, false, 0
@@ -172,7 +201,7 @@ local function board(r, dt)
     if not r.entering and gap <= 1.6 then
         r.entering = w.enter(r.seat)
     end
-    r.reason = if r.stalled >= 8 then "move" else nil
+    r.reason = nil
     return
 end
 
@@ -213,11 +242,8 @@ local function update(r, player, dt, command)
             return
         end
         if command ~= "accept" then return end
-        r.reason, r.receipt, r.meters, r.last = nil, nil, nil, false
-        r.amount = if r.economy then 24 else 32
-        local why = w.prepare(player,r.amount+TIP)
-        if why then return finish(r,why) end
-        r.phase, r.elapsed, r.replanned = "checking", 0, false
+        r.receipt = nil
+        search(r,player)
     elseif phase == "receipt" then
         if command == "accept" then r.phase = "home" end
         return
@@ -230,7 +256,9 @@ local function update(r, player, dt, command)
         local why = w.check(player, phase == "offer" or phase == "checking" or phase == "pickup")
         if why then return cancel(r,why) end
         if r.passenger and not w.alive() then
-            if phase~="pickup" then return cancel(r,"lost") end
+            if phase~="pickup" and phase~="board" then return cancel(r,"lost") end
+            r.phase, phase, r.waiting, r.reason = "pickup","pickup",nil,nil
+            r.queued, r.spawnDelay = 0,0
             w.releasePassenger()
             r.passenger, r.signalled, r.greeted, r.scan = false, false, false, 0
         end
@@ -248,24 +276,28 @@ local function update(r, player, dt, command)
 
     if r.phase == "checking" then
         if phase == "checking" then r.elapsed += dt end
-        if command=="skip" then return finish(r,nil) end
+        -- The receipt stays visible briefly while the next route is checked.
+        if r.receipt then
+            if command=="accept" then return finish(r,nil) end
+            if command=="skip" or r.elapsed>=2 then r.receipt=nil end
+        elseif command=="skip" then return finish(r,nil) end
         if not r.meters then
-            r.meters, r.estimate = w.roads(r.elapsed)
+            r.meters, r.estimate = w.roads(r.elapsed-r.probeStart)
             if r.meters == false then
                 -- One alternative before showing an error. Never reroute
                 -- an offer the driver has already seen.
                 if r.replanned or r.elapsed>=5 or not w.plan(nil) then return finish(r,"road") end
-                r.replanned, r.elapsed, r.meters = true, 0, nil
+                r.replanned, r.probeStart, r.meters = true, r.elapsed, nil
                 return
             end
         end
-        if r.meters and r.elapsed+1e-6 >= SEARCH_SECONDS then
-            r.phase, r.remaining = "offer", OFFER
+        if r.meters and r.elapsed+EPSILON >= r.delay then
+            r.phase, r.remaining, r.receipt = "offer", OFFER, nil
             r.from,r.to = w.from,w.to
             w.remember(false)
             return "alert"
         end
-        if r.elapsed >= 5 then finish(r,"road") end
+        if not r.meters and r.elapsed >= 10 then finish(r,"road") end
     elseif phase == "offer" then
         r.remaining -= dt
         local expired = r.remaining < 1e-6
@@ -275,7 +307,8 @@ local function update(r, player, dt, command)
             if not w.route(false) then return cancel(r,"road") end
             r.id += 1
             r.phase, r.scan, r.signalled, r.greeted = "pickup", 0, false, false
-            r.waiting, r.spawnAttempted = nil, false
+            r.waiting, r.spawnDelay, r.attempts, r.queued = nil, 0, 0, 0
+            r.excluded = {}
             r.distance = w.range(false)
         end
     elseif phase == "pickup" then
@@ -284,31 +317,39 @@ local function update(r, player, dt, command)
         local stopped = range <= w.radius and w.stopped()
         -- Scan immediately on arrival, then widen the search before spawning.
         local arrived = stopped and r.waiting==nil
-        if not stopped then r.waiting = nil
+        if not stopped then
+            r.waiting, r.reason = nil,nil
+            -- Returning to the pickup allows another batch if streaming failed.
+            if range>w.radius and r.spawnDelay<=0 then r.queued=0 end
         elseif arrived then r.waiting = 0
         else r.waiting += dt end
+        r.spawnDelay -= dt
         r.scan -= dt
         if not r.passenger and (arrived or (range <= 100 and r.scan <= EPSILON)) then
             r.scan = if stopped then 0.5 else 1
-            r.passenger = w.find(player, if arrived then 32 elseif stopped then 48 elseif range <= 45 then 24 else 16)
-            if stopped and not arrived and not r.passenger and not r.spawnAttempted then
-                r.spawnAttempted = true
-                w.spawnPassenger()
+            local radius = if arrived then 32 elseif stopped then 48 elseif range <= 45 then 24 else 16
+            r.passenger = w.find(player,radius,stopped,r.excluded)
+            if stopped and not arrived and not r.passenger and r.spawnDelay<=EPSILON and r.queued<3 then
+                -- Queue acceptance is asynchronous. Bound successful requests
+                -- so a delayed stream cannot fill the kerb with extra peds.
+                r.attempts += 1
+                if w.spawnPassenger(r.attempts) then
+                    r.queued += 1
+                    r.spawnDelay = 6
+                else
+                    r.spawnDelay = 2
+                end
             end
         end
         if stopped then
-            if not r.passenger then
-                if r.waiting >= 15 then return finish(r,"lost") end
-                return
-            end
+            if not r.passenger then return end
             r.phase, r.reason = "board", nil
             r.stalled, r.attempt, r.seat = 0, 0, nil
             r.best = {[0]=math.huge,math.huge,math.huge}
             board(r,0)
         elseif r.passenger and not r.signalled and range<=32 then
             r.signalled = true
-            local ok,said = pcall(w.greet)
-            r.greeted = ok and said==true
+            r.greeted = speak(r,"hello","hello")
         end
     elseif phase == "board" then
         board(r,dt)
@@ -321,10 +362,36 @@ local function update(r, player, dt, command)
             return
         end
         r.unseated = 0
+        local strikes = r.motion.strikes
         comfort(r,dt)
+        local complaint = if strikes<r.motion.strikes then r.motion.reason else nil
+        r.damageTimer -= dt
+        r.complaintTimer -= dt
+        if r.damageTimer<=0 and r.lastHealth then
+            r.damageTimer = 0.5
+            local health = w.health()
+            if health then
+                if health.body<r.lastHealth.body or health.engine<r.lastHealth.engine then
+                    complaint = "damage"
+                    r.bumped = true
+                end
+                r.lastHealth = health
+            end
+        end
         r.distance = w.range(true)
         if r.distance <= w.radius and w.stopped() and w.leave() then
             r.phase, r.elapsed, r.retry, r.duration, r.confirm = "exit", 0, 8, r.elapsed, nil
+            r.farewell = if r.bumped or r.motion.strikes>0 then "curt" else "bye"
+            r.saidBye = speak(r,r.farewell,r.farewell)
+        elseif complaint and r.complaintTimer<=0 then
+            speak(r,complaint,"grumble")
+            r.complaintTimer = 6
+            r.chat = nil
+        elseif r.chat and r.elapsed>=9 then
+            if r.chat~=3 then
+                r.caption, r.captionTime = if r.chat==1 then "coffee" else "music", 3.5
+            end
+            r.chat = nil
         end
     elseif phase == "exit" then
         r.elapsed += dt
@@ -332,7 +399,10 @@ local function update(r, player, dt, command)
         if r.elapsed >= STALL then
             cancel(r,"blocked")
         elseif w.outside() then
-            if ready then settle(r) else cancel(r,"blocked") end
+            if ready then
+                if not r.saidBye then pcall(w.say,r.farewell) end
+                settle(r,player)
+            else cancel(r,"blocked") end
         elseif r.elapsed >= r.retry then
             r.reason = "move"
             if ready and w.leave() then r.retry = r.elapsed + 8 end

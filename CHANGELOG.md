@@ -2,6 +2,10 @@
 
 ## 0.4.4-beta.4 · English and Russian interfaces
 
+- Searches take 2–10 seconds and restart after confirmed payment unless the driver selected Last order.
+- Pickup retries include safe roadside spots, delayed arrivals and passengers lost during boarding.
+- Parking rings mark both stops. A green pickup status confirms arrival while the search continues, including at locations without sidewalks.
+- Passenger subtitles cover greetings, farewells, small talk and reactions to rough driving. Voice playback depends on the NPC.
 - The in-game app follows the Windows display language. Russian selects the Russian interface, and English is the fallback.
 - The browser demo follows the browser’s preferred language and includes both sets of screenshots.
 - The release ZIP includes the Windows locale plug-in. Copy both the `scripts` and `plugins` directories when updating.

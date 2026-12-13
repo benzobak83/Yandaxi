@@ -7,17 +7,22 @@ local function create()
         scans=0, spawns=0, claims=0, releases=0, leaves=0, deleted=0, stopped=0, entered={}, routes={},
         paths={}, active={}, x=1320, y=211, z=2.1, fx=1717, fy=174, fz=2.1,
         ready=true, walking=true, load=1, api=true, body=1, engine=1, healthReads=0,
-        rolls={}, draws=0,
+        rolls={}, draws=0, lines={},
     }
     -- Fixed known kerbs for the lifecycle tests. Production dispatch has
     -- its own tests using the complete map.
     function sim.dispatch(here)
+        if sim.anchor then
+            return {x=-2221.7,y=-5269.4,z=2.4,label=268},{x=-2101.3,y=-5675.1,z=4.2,label=185}
+        end
         if here.y < -4000 then
             return {x=-2700.6,y=-6161.9,z=3.5,label=91},{x=-2101.3,y=-5675.1,z=4.2,label=185}
         end
         return {x=1715.5,y=174.1,z=2.1,label=45},{x=1744.4,y=1317.8,z=2.9,label=164}
     end
     function sim.random(low,high)
+        if low==2 and high==10 then return sim.delay or 2 end
+        if low==1 and high==3 then return sim.chat or 3 end
         sim.draws += 1
         local value = sim.rolls[sim.draws] or 80 -- no tip
         assert(low <= value and value <= high)
@@ -31,11 +36,35 @@ local function create()
         return name ~= sim.missing
     end
     function sim.call(name,sig,a:any,b,c,d,e,f,g)
+        if name=="GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD" then
+            assert(sig=="v3,buf,buf->b")
+            if not sim.project then return false end
+            local point=sim.routes[#sim.routes]
+            if sim.clipRing and a<point.x then return false end
+            buffer.writef32(d,0,0.5+(a-point.x)/100)
+            buffer.writef32(e,0,0.5+(b-point.y)/100)
+            return true
+        end
         if sim.stale and (a == fare or a == cab or b == cab or name == "PATH::_SIMULATED_ROUTE_DELETE") then
             sim.invalid = true
             error("stale handle")
         end
-        if name == "ENTITY::GET_ENTITY_MODEL" then return if a == player then "hero" else "model" end
+        if name == "ENTITY::GET_ENTITY_MODEL" then
+            if a==fare and sim.arrival then return sim.spawn.model end
+            return if a == player then "hero" else "model"
+        end
+        if name=="PED::GET_CLOSEST_PED" then
+            if not sim.arrival then return false end
+            assert(sig=="v3,f32,b,b,buf,b,b,b,b->b" and a==sim.spawn.x and b==sim.spawn.y)
+            buffer.writestring(g,0,fare)
+            return true
+        end
+        if name=="ENTITY::SET_ENTITY_VISIBLE" then
+            assert(a==fare and b)
+            sim.hidden=false
+            return
+        end
+        if name=="ENTITY::IS_ENTITY_VISIBLE" then return not sim.hidden end
         if name == "ENTITY::DOES_ENTITY_EXIST" then return a ~= nil and a ~= sim.gone end
         if name == "ENTITY::IS_ENTITY_DEAD" then return sim.dead == a end
         if name == "PED::IS_PED_DEAD_OR_DYING" then return sim.dead == a end
@@ -75,6 +104,13 @@ local function create()
             return
         end
         if name == "AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE" then
+            local context=buffer.readu32(b,0x10)
+            assert(a==fare and sim.claimed)
+            if context==0x01C388B2 then return not sim.refuse end
+            if context~=0xDA68DAB1 then
+                table.insert(sim.lines,context)
+                return not sim.mute
+            end
             sim.greeted = (sim.greeted or 0)+1
             sim.onFootGreeting = not sim.inside
             sim.validGreeting = a==fare and sim.claimed and sig=="h,sbuf->b" and buffer.readu32(b,0x10)==0xDA68DAB1
@@ -158,15 +194,19 @@ local function create()
             sim.scans += 1
             return 19
         end
-        if name == "ITEMSETS::GET_ITEMSET_SIZE" then return if sim.fenced then 3 else 2 end
+        if name == "ITEMSETS::GET_ITEMSET_SIZE" then return if sim.fenced or sim.refusedPed then 3 else 2 end
         if name == "ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET" then return a end
-        if name == "MISC::_GET_PED_FROM_INDEXED_ITEM" then return if a == 0 then "mission" elseif a == 2 then "fenced" else fare end
+        if name == "MISC::_GET_PED_FROM_INDEXED_ITEM" then
+            if a==0 and sim.invalidItem then error("streamed out") end
+            if a==2 and sim.refusedPed then return "refused" end
+            return if a == 0 then "mission" elseif a == 2 then "fenced" else fare
+        end
         if name == "PATH::GET_SAFE_COORD_FOR_PED" then
-            assert(d == true and f == 13)
+            assert(d == true and (f == 13 or f == 12))
             buffer.writef32(e,0,if a == 1715.6 then a+7 else a)
             buffer.writef32(e,4,b)
             buffer.writef32(e,8,c)
-            return not sim.noPavement
+            return not sim.noPavement and (f==12 or not sim.rural)
         end
         if name == "ITEMSETS::DESTROY_ITEMSET" then
             sim.set = false
@@ -177,9 +217,14 @@ local function create()
             return 2
         end
         if name == "ENTITY::IS_ENTITY_A_MISSION_ENTITY" then return a == "mission" or sim.claimed == true or sim.busy == true end
-        if name == "ENTITY::IS_ENTITY_A_PED" or name == "PED::IS_PED_HUMAN" or name == "ENTITY::IS_ENTITY_VISIBLE" then return true end
+        if name == "ENTITY::IS_ENTITY_A_PED" or name == "PED::IS_PED_HUMAN" then return true end
+        if name=="PED::IS_PED_RAGDOLL" or name=="PED::IS_PED_SWIMMING" then return false end
         if name == "PED::IS_PED_A_PLAYER" or name == "PATH::IS_POINT_ON_ROAD" then return false end
         if name == "ENTITY::SET_ENTITY_AS_MISSION_ENTITY" then
+            if a=="refused" then
+                sim.refusals=(sim.refusals or 0)+1
+                return
+            end
             assert(a == fare and not sim.claimed and not c)
             sim.claims += 1
             sim.claimed = true

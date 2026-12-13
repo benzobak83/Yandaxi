@@ -44,9 +44,69 @@ local function numberLabel(ui:any,x:number,y:number,k:number,value:string, cx:nu
     end
 end
 
+local dialogue: {[string]:{string}} = {
+    hello={"Здравствуйте!", "Hi there!"},
+    bye={"Спасибо, хорошего дня!", "Thanks, have a good one!"},
+    curt={"Ну, спасибо... До свидания.", "Well, thanks... Bye."},
+    speed={"Можно помедленнее? Я не спешу.", "Slow down a little? I'm in no rush."},
+    turn={"Полегче на поворотах, меня укачивает!", "Easy on the turns, I get carsick!"},
+    damage={"Эй! Осторожнее!", "Hey! Watch it!"},
+    coffee={"У меня кофе без крышки. Держу двумя руками!", "No lid on my coffee. I've got both hands on it!"},
+    music={"Если я начну подпевать, просто сделайте погромче.", "If I start singing along, just turn it up."},
+}
+
+function UI.caption(ui:any,key:string,language:string?)
+    local w,h = ui.viewport_size()
+    local text = (if language=="ru" then "Пассажир  " else "Passenger  ") .. dialogue[key][if language=="ru" then 1 else 2]
+    local tw,th = ui.measure_text(text)
+    local x,y = (w-tw)/2,h*0.81-th/2
+    ui.draw_rect(x-12,y-6,tw+24,th+12,0.03,0.03,0.04,0.85,7)
+    ui.draw_text(x,y,text,1,1,1,1)
+end
+
+function UI.parking(ui:any,zone:any)
+    local w,h=ui.viewport_size()
+    if w<=0 or h<=0 then return end
+    local k=math.clamp(h/1080,0.8,2)
+    local r,g,b=1,0.84,0.04
+    if zone.inside then r,g,b=0.1,1,0.57 end
+    if zone.points then
+        for i,p in zone.points do
+            local q=zone.points[i%#zone.points+1]
+            if p and q then
+                local x,y=p.x*w,p.y*h
+                local dx,dy=q.x*w-x,q.y*h-y
+                local gap=math.min(0.13,4*k/math.max(1,math.sqrt(dx*dx+dy*dy)))
+                local x1,y1,x2,y2=x+dx*gap,y+dy*gap,x+dx*(1-gap),y+dy*(1-gap)
+                ui.draw_line(x1,y1,x2,y2,0.03,0.03,0.04,0.72,6*k)
+                ui.draw_line(x1,y1,x2,y2,r,g,b,0.96,3*k)
+            end
+        end
+    end
+    local pin=zone.center or zone.person
+    if not pin then return end
+    local x,y=pin.x*w,pin.y*h
+    if zone.center then
+        -- Parking sign with a dark keyline for bright sand and asphalt.
+        ui.draw_rect(x-17*k,y-49*k,34*k,34*k,0.07,0.07,0.08,0.94,10*k)
+        ui.draw_rect(x-15*k,y-47*k,30*k,30*k,r,g,b,1,8*k)
+        ui.draw_rect(x-6*k,y-41*k,13*k,11*k,0.07,0.07,0.08,1,5*k)
+        ui.draw_rect(x-6*k,y-41*k,4*k,18*k,0.07,0.07,0.08,1,1*k)
+        ui.draw_rect(x-2*k,y-38*k,5*k,5*k,r,g,b,1,2*k)
+    end
+    for _,side in {-1,1} do
+        ui.draw_line(x+side*10*k,y-9*k,x,y,0.05,0.05,0.06,0.94,8*k)
+    end
+    for _,side in {-1,1} do
+        ui.draw_line(x+side*10*k,y-9*k,x,y,r,g,b,1,4*k)
+    end
+end
+
 function UI.hint(ride:any):string?
     if ride.reason=="move" then return "move" end
     local phase = ride.phase
+    if phase=="pickup" and ride.waiting~=nil then return "searching" end
+    if phase=="board" and ride.reason then return ride.reason end
     if phase=="board" or phase=="exit" then return phase end
     if (phase=="pickup" or phase=="drive") and ride.distance<=100 then
         return if ride.distance<=ride.world.radius then "stop" else phase
@@ -106,6 +166,7 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
     end
     local phase = ride.phase
     local page = ride.tab or phase
+    if phase=="checking" and ride.receipt then page="receipt" end
     local prompt,base = "",380
     if page=="home" or page=="checking" then
         local searching = page=="checking"
@@ -207,7 +268,11 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
         place(ride.from,31,432,320)
         place(ride.to,31,504,320)
         if sheet=="pickup" then
-            label("~"..range(ride.distance),178,333,31)
+            if ride.distance<=ride.world.radius then
+                if not image("r_inside",90,322,192,69) then return false end
+            else
+                label(range(math.ceil(ride.distance-ride.world.radius)),178,333,31)
+            end
         elseif sheet=="drive" then
             clock(if page=="exit" then ride.duration else ride.elapsed)
         end
@@ -216,7 +281,7 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
         local status = if ride.reason=="move" then "move"
             elseif page=="board" or page=="exit" then page else nil
         local hint = UI.hint(ride)
-        if hint and (hint=="stop" or sheet=="drive") and not status then
+        if hint and hint~="move" and (hint~=page or page=="drive") then
             if not zone(ui,ride,hint,x+28*k,y+683*k,k,language) then return false end
         elseif status and not image("v2_"..status,28,683,354,60) then return false end
         prompt,base = "v2_trip",605

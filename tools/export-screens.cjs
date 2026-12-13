@@ -68,6 +68,7 @@ body::before,#scene,.dock,.brand,.city svg g[font-family],.city svg g[transform^
 .bottom{position:relative;z-index:4}
 `});
 const snap=async(sel,name)=>{
+ if(process.argv.includes("--parking")&&!["r_pickup","r_inside","r_zone_searching","r_zone_full"].includes(name))return;
  if(process.argv.includes("--seats")&&!name.startsWith("state_"))return;
  if(process.argv.includes("--boarding")&&!["r_board","r_bill"].includes(name))return;
  if(process.argv.includes("--routes")&&!name.startsWith("r_"))return;
@@ -131,7 +132,7 @@ for(const stage of ["r_offer","r_pickup","r_board","r_drive","r_bill","home","se
        add.querySelector(".account").insertAdjacentHTML("beforeend",'<small style="margin-top:9px;text-align:center">Локальный рейтинг общий для всех сохранений и персонажей</small>');
      }
    }else{
-     const [icon,head,sub,action]=kind==="pickup"?["car","К пассажиру","До подачи",dynamic?"Остановитесь в радиусе 16 м":"Остановитесь у подачи"]:kind==="board"?["car","На месте","Не трогайтесь","Пассажир садится"]:kind==="wait"?["clock","На месте","","Ждём пассажира"]:["nav","В пути","Время в пути","Остановитесь у цели"];
+     const [icon,head,sub,action]=kind==="pickup"?["car","К пассажиру",dynamic?"До зоны посадки":"До подачи",dynamic?"Остановитесь в радиусе 16 м":"Остановитесь у подачи"]:kind==="board"?["car","На месте","Не трогайтесь","Пассажир садится"]:kind==="wait"?["clock","На месте","","Ждём пассажира"]:["nav","В пути","Время в пути","Остановитесь у цели"];
      add.innerHTML='<div class="navhead">'+ic(icon,24)+head+'<small>'+(kind==="wait"||kind==="board"?"Посадка пассажира":"Игровой GPS")+'</small></div><section><div class="handle"></div><div class="phaseIcon">'+ic(icon,31)+'</div><small style="position:absolute;top:69px;left:93px">'+sub+'</small><div class="scale">×1,0</div><div class="loc" style="top:120px"><small>Откуда</small>'+start+'</div><div class="loc" style="top:192px"><small>Куда</small>'+end+'</div><div class="stripe" style="top:266px">За поездку</div><div class="stripe" style="top:327px">Последний заказ<div class="toggle"></div></div><div class="action">'+action+'</div><div class="foot">Отменить заказ</div></section>';
    }
    if(kind==="board"){
@@ -155,6 +156,7 @@ for(const [id,title,sub] of [
  ["full","Нет свободных мест","Освободите место для пассажира"]
 ])await make("state_"+id,'<div><b>'+title+'</b><div style="font-size:19px;font-weight:500;color:#515158;margin-top:3px">'+sub+'</div></div>',"width:350px;height:104px;border-radius:24px;font-weight:650;font-size:28px;letter-spacing:-.03em;color:#1c1c1e;background:white");
 if(process.argv.includes("--seats"))return;
+await make("r_inside",'<div style="font-size:27px;font-weight:700;color:#008954">Вы в зоне</div><div style="font-size:18px;color:#727276">Посадка пассажира</div>',"width:192px;height:69px;flex-direction:column;align-items:flex-start;gap:3px;background:white;letter-spacing:-.03em");
 if(!process.argv.includes("--e04")){
  const names=[];
  for(const m of fs.readFileSync("scripts/lib/yandaxi_places.luau","utf8").matchAll(/label=(\d+)\}, -- (.+)/g)) names[+m[1]]=m[2].trim();
@@ -173,13 +175,13 @@ if(!process.argv.includes("--e04")){
  await make("r_ab",ab, "width:26px;height:56px");
  for(const [id,title] of Object.entries({speed:"Скорость",turn:"Манёвры",damage:"Урон авто",damage_turn:"Урон и манёвры",damage_speed:"Урон и скорость"}))
    await make("r_"+id,title,"width:136px;height:32px;color:#a04120;font-size:16px;font-weight:600;letter-spacing:-.03em");
- for(const [id,title] of Object.entries({pickup:"До зоны посадки",drive:"До зоны высадки",stop:"Остановитесь здесь",board:"Пассажир садится",exit:"Пассажир выходит",move:"Сместите машину"})){
+ for(const [id,title] of Object.entries({pickup:"До зоны посадки",drive:"До зоны высадки",stop:"Остановитесь здесь",board:"Пассажир садится",exit:"Пассажир выходит",move:"Сместите машину",searching:"Ищем пассажира",full:"Освободите место"})){
    const near=id==="pickup"||id==="drive";
-   const bg=near||id==="move"?"#ffdb00":"#008954";
+   const bg=near||id==="move"||id==="full"?"#ffdb00":"#008954";
    const icon=await p.evaluate(id=>window.ic(id,26),id==="wait"?"clock":id==="drive"?"nav":"car");
    await make("r_zone_"+id,icon+title,"width:354px;height:60px;border-radius:19px;gap:10px;font-weight:650;font-size:22px;letter-spacing:-.03em;background:"+bg+";color:"+(bg==="#008954"?"white":"#1c1c1e")+(near?";padding-right:85px":""));
  }
- if(process.argv.includes("--routes"))return;
+ if(process.argv.includes("--routes")||process.argv.includes("--parking"))return;
 }
 const caption="color:#68686c;font-size:18px;font-weight:500;justify-content:flex-start;letter-spacing:-.03em;height:28px;";
 for(const [id,title] of Object.entries({

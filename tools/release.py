@@ -16,8 +16,8 @@ FILES += [MEDIA + f for f in ("order.wav", "Ober-LICENSE.txt", "VISE-LICENSE.txt
 IMAGES = {
     "": "accept digits icon online",
     "e04_": "new profile rating star unrated",
-    "r_": "ab bill board damage damage_speed damage_turn drive offer pickup places row speed turn",
-    "r_zone_": "board drive exit move pickup stop",
+    "r_": "ab bill board damage damage_speed damage_turn drive inside offer pickup places row speed turn",
+    "r_zone_": "board drive exit full move pickup searching stop",
     "state_": ("bank blocked cancel checking damage driver expired full lost mission money "
                "offline road skipped unknown vehicle wallet wanted"),
     "v2_": ("board cancelled comfort confirm eco economy empty exit home income move off "

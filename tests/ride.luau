@@ -12,7 +12,7 @@ local function rig()
     end
     function s.accept()
         assert(s.tick(0,"accept") == nil and r.phase=="checking")
-        assert(s.tick(1.6) == "alert")
+        assert(s.tick(2) == "alert")
         assert(r.phase == "offer" and r.remaining == 15 and s.writes == 0 and not s.claimed and #s.routes == 0)
         assert(s.deleted == 2 and next(s.active) == nil)
         s.tick(0,"accept")
@@ -53,7 +53,7 @@ local function rig()
         assert(s.writes == 0) -- transition alone does not confirm feet on ground
         s.walking = true
         s.tick()
-        assert(r.phase == "receipt" and s.stopped == 2 and s.releases == 1)
+        assert(r.phase == (if s.throw or s.uncertain then "receipt" else "checking") and s.stopped == 2 and s.releases == 1)
     end
     return s,r
 end
@@ -135,7 +135,7 @@ for _, mode in {"normal","noBank","uncertain","throw"} do
     assert(r.income == (if result == "unknown" then 0 else 32))
     assert(s.bucket == (if mode == "noBank" then 0x96F2DE61 else 0x545AA73A))
     for _ = 1,10 do s.tick() end
-    s.tick(1,"accept")
+    s.tick(0,"accept")
     assert(s.writes == 1 and s.balance == 132 and r.phase == "home")
 end
 print("PASS confirmed exit, rear seat identity, BuckMe / wallet, uncertain result never retried")
@@ -144,12 +144,12 @@ do
     local s,r = rig()
     s.board()
     s.tick(10)
-    assert(s.target < s.x and r.reason == "move")
+    assert(s.target < s.x and not r.reason)
     s.fx = s.target
     s.tick()
     assert(s.entered[2] == 1 and s.claims == 1 and #s.routes == 1)
     s.tick(30)
-    assert(r.reason == "blocked" and s.releases == 1 and s.writes == 0)
+    assert(r.phase=="pickup" and not r.reason and s.releases == 1 and s.writes == 0)
 end
 do
     local s,r = rig()
@@ -216,13 +216,13 @@ do
 end
 do
     local s,r = rig()
-    s.noPavement = true
+    s.noPavement,s.busy = true,true
     s.accept()
     s.at(1)
     s.tick()
     s.tick(0.5)
     s.tick(14.5)
-    assert(s.claims == 0 and r.reason == "lost" and s.spawns==0 and s.stopped==1)
+    assert(s.claims == 0 and r.phase=="pickup" and not r.reason and s.spawns==0 and s.stopped==0)
 end
 do
     local s,r = rig()
@@ -238,7 +238,7 @@ do
     s.tick(0,"accept")
     s.vehicle = "different cab"
     assert(s.tick(0,"accept") == nil and r.phase=="checking")
-    assert(s.tick(1.6) == "alert")
+    assert(s.tick(2) == "alert")
     s.tick(0,"accept")
     s.at(3)
     s.speed = 2
@@ -291,7 +291,7 @@ do
     s.nodes,s.stuck = true,1
     s.tick(0,"accept")
     assert(r.phase=="checking" and s.writes==0)
-    s.tick(1.6)
+    s.tick(2)
     assert(#s.paths==3 and s.deleted==2 and s.active[3])
     assert(s.tick()=="alert" and s.deleted==3 and r.phase=="offer")
 end
@@ -314,7 +314,7 @@ do
     local s,r = rig()
     s.x,s.y,s.z=1715.5,174.1,2.1
     s.tick(0,"accept")
-    assert(s.tick(1.6)=="alert" and r.meters==0 and s.deleted==1)
+    assert(s.tick(2)=="alert" and r.meters==0 and s.deleted==1)
 end
 print("PASS parking, alternate nodes, reversed path without ETA, bounded estimate, wrong end and pickup on site")
 
@@ -451,11 +451,11 @@ for _,case in {{0,5,50},{0.001,4,30},{0.03,3,15},{0.10,2,5},{0.20,1,0}} do
         s.tick()
         s.speed=0
         for _=1,10 do s.tick() end
-        assert(s.healthReads==2 and s.draws==0 and not r.rating)
+        assert(s.healthReads>2 and s.draws==0 and not r.rating)
         s.body,s.engine=s.body-loss/2,s.engine-loss/2
         complete(s)
         local tip=if roll<=chance then 2 else 0
-        assert(s.healthReads==4 and s.draws==1 and r.rating==stars and r.receipt.stars==stars)
+        assert(s.healthReads>=4 and s.draws==1 and r.rating==stars and r.receipt.stars==stars)
         assert(r.receipt.tip==tip and s.balance==132+tip)
     end
 end
@@ -471,7 +471,7 @@ for _,mode in {"missing","invalid","nan","absent"} do
     assert(not r.rating and not r.receipt.stars and r.receipt.tip==0 and r.ratings=="")
     assert(s.writes==1 and s.balance==132 and s.draws==0)
 end
-print("PASS two health samples, damage and chance boundaries, old damage, braking and missing data")
+print("PASS health monitoring, damage and chance boundaries, old damage, braking and missing data")
 
 do
     local s,r=rig()
@@ -479,7 +479,7 @@ do
     for i=1,101 do
         s.body=1
         s.tick(0,"accept")
-        s.tick(1.6)
+        s.tick(2)
         s.tick(0,"accept")
         s.at(#s.routes)
         s.tick(4)
@@ -578,7 +578,7 @@ print("PASS 16 m boundary, greeting once, unsupported voice/velocity, speed, sli
 
 for _,failAgain in {false,true} do
     local s=create()
-    local r=Ride.new(Game.new(s.host,Game.dispatch(require("../scripts/lib/yandaxi_places"))))
+    local r=Ride.new(Game.new(s.host,Game.dispatch(require("../scripts/lib/yandaxi_places"))),nil,nil,s.random)
     s.off=1
     Ride.step(r,s.player,0,"accept")
     local first=r.world.from
@@ -617,7 +617,7 @@ do
         Ride.step(r,s.player,0,"skip")
         assert(r.phase=="home")
         Ride.step(r,s.player,0,"accept")
-        assert(Ride.step(r,s.player,1.6,nil)=="alert" and r.from==0)
+        assert(Ride.step(r,s.player,2,nil)=="alert" and r.from==0)
         if i<=5 then assert(not seen[r.to]) else assert(seen[r.to]==i-5) end
         seen[r.to]=i
         if i%3==0 then
@@ -643,7 +643,7 @@ do
         return event
     end
     step(0,"accept")
-    assert(step(1.6)=="alert")
+    assert(step(2)=="alert")
     local done=r.to
     step(0,"accept")
     s.at(1)
@@ -654,12 +654,12 @@ do
     step(0.1)
     s.inside,s.sitting,s.walking=false,nil,true
     step(0.1)
-    assert(r.phase=="receipt")
+    assert(r.phase=="checking")
     step(0,"accept")
     -- Stand near the other endpoints so the only options are return trips.
     for _=1,4 do
         step(0,"accept")
-        assert(step(1.6)=="alert" and r.to==0 and r.from~=done)
+        assert(step(2)=="alert" and r.to==0 and r.from~=done)
         step(0,"skip")
     end
     step(0,"accept")
@@ -668,7 +668,7 @@ do
     table.insert(places,{x=5500,y=174.1,z=2.1,area=47,label=6})
     table.insert(places,{x=6200,y=174.1,z=2.1,area=47,label=7})
     step(0,"accept")
-    assert(step(1.6)=="alert" and r.from+r.to==13)
+    assert(step(2)=="alert" and r.from+r.to==13)
 end
 print("PASS rolling five offers, expiry, skip, cancellation, hidden checks, reverse trips, completed history and sparse fallback")
 
@@ -726,7 +726,7 @@ for _,mode in {"two","coupe","rearFull","rearWarp","noDoorCount","left","retry"}
     s.tick()
     assert(r.phase=="drive" and #s.routes==2)
     complete(s)
-    assert(r.phase=="receipt" and s.writes==1 and s.releases==1 and s.leaves==1)
+    assert(r.phase=="checking" and s.writes==1 and s.releases==1 and s.leaves==1)
 end
 for _,mode in {"occupied","warp"} do
     local s,r=rig()
@@ -736,3 +736,104 @@ for _,mode in {"occupied","warp"} do
     assert(r.phase=="home" and r.reason=="full" and #s.routes==0 and #s.entered==0)
 end
 print("PASS two-seaters, front approach and retry, coupe priority, occupied or unreachable seats, drop-off and payout")
+
+do
+    local s,r=rig()
+    s.delay=10
+    s.tick(0,"accept")
+    for _=1,99 do assert(not s.tick(0.1) and r.phase=="checking") end
+    assert(s.tick(0.1)=="alert")
+end
+do
+    local s,r=rig()
+    s.drive()
+    s.delay=10
+    complete(s)
+    assert(r.phase=="checking" and r.caption=="bye" and s.lines[1]==0x697B520F)
+    s.tick(2)
+    assert(not r.receipt and r.history[1].amount==32)
+    s.tick(7.99)
+    assert(r.phase=="checking" and s.tick(0.01)=="alert" and s.writes==1)
+end
+do
+    local s,r=rig()
+    s.rural,s.hidden,s.rejectSpawn=true,true,true
+    s.accept()
+    s.at(1)
+    s.tick()
+    s.tick(0.5)
+    assert(s.spawns==1)
+    s.rejectSpawn=false
+    s.tick(2)
+    assert(s.spawns==2)
+    s.tick(6)
+    assert(s.spawns==3)
+    s.fx,s.fy,s.fz=s.spawn.x,s.spawn.y,s.spawn.z
+    s.arrival,s.busy=true,true
+    s.tick(0.5)
+    assert(s.hidden and s.claims==0)
+    s.busy=false
+    s.tick(0.5)
+    assert(not s.hidden and s.claims==1 and r.phase=="board")
+    s.gone=s.fare
+    s.tick()
+    assert(r.phase=="pickup" and not r.passenger)
+    s.gone,s.claimed=nil,false -- new pedestrian at the same spot
+    s.tick(0.5)
+    assert(r.phase=="board" and s.claims==2)
+end
+do
+    local s,r=rig()
+    s.busy=true
+    s.accept()
+    s.at(1)
+    for _=1,50 do s.tick(0.5) end
+    assert(r.phase=="pickup" and s.spawns==3 and s.claims==0)
+    s.busy=false
+    s.tick(0.5)
+    assert(r.phase=="board" and s.claims==1)
+end
+do
+    local s,r=rig()
+    s.chat=1
+    s.drive()
+    assert(r.caption=="hello")
+    s.tick(9)
+    assert(r.caption=="coffee")
+    s.body=0.98
+    s.tick(0.5)
+    assert(r.caption=="damage" and s.lines[1]==0x26EE6CFC)
+    s.body=0.97
+    s.tick(0.5)
+    assert(#s.lines==1)
+    complete(s)
+    assert(r.caption=="curt" and s.lines[2]==0x3844C3A7)
+end
+print("PASS ten-second searches, rural spawn retries, invisible arrivals, late boarding, chatter and complaints")
+
+do
+    local s,r=rig()
+    s.anchor,s.noPavement,s.walking=true,true,false
+    s.x,s.y,s.z=-2330,-5280,2.4
+    s.accept()
+    s.at(1)
+    s.x+=11
+    s.fx,s.fy,s.fz=s.x+4,s.y+3,s.z
+    s.tick()
+    assert(r.from==268 and r.distance==11 and r.phase=="board" and s.claims==1 and s.spawns==0)
+    s.tick(9)
+    assert(not r.reason and r.phase=="board")
+    s.tick(7)
+    assert(r.phase=="pickup" and s.releases==1 and not r.reason)
+    s.tick(0.5)
+    assert(s.claims==1 and not r.passenger and not r.reason)
+end
+do
+    local s,r=rig()
+    s.refusedPed,s.invalidItem=true,true
+    s.accept()
+    s.at(1)
+    s.tick()
+    assert(r.phase=="board" and s.refusals==1 and s.claims==1 and not s.set)
+end
+print("PASS Rusty Anchor at 11 m without sidewalk, blocked pedestrian excluded, stale and refused candidates skipped")

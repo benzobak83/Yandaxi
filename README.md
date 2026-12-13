@@ -33,9 +33,9 @@ Yandaxi uses Russian when your Windows display language is Russian. It uses Engl
 
 1. Get behind the wheel of an undamaged vehicle with a free passenger seat. A two-seater works. Finish any active mission and lose your wanted level first.
 2. Open Yandaxi on the phone and select **Go online**. You have **15 seconds** to accept after the alert. The timer is paused in the browser demo.
-3. Close the phone and follow the in-game GPS. Within 100 m, a prompt shows the distance to the zone. When the green **Stop here** prompt appears, come to a full stop and leave space by the door.
+3. Follow the in-game GPS. Within 100 m, a yellow ring marks the parking area. The distance is measured to its edge. Stop anywhere inside once the ring turns green and leave room by the door. A yellow arrow marks the passenger as they approach.
 4. Wait for the passenger to get in and for the GPS to switch to the drop-off. Drive there and stop in the green zone again.
-5. After the passenger gets out, open Yandaxi to see the fare, tip, and rating. Select **Next order** to keep driving.
+5. After a confirmed payment, the next search starts automatically, even with the phone closed. Both searches take 2–10 seconds. The receipt appears for the first two seconds and stays available in Earnings. Mark a ride as your last to end the shift after payment.
 
 ## Controls
 
@@ -77,7 +77,9 @@ Check the script path, the overlay setting, and whether the app grid has a free 
 
 Try a neighboring street. Avoid running other taxi mods that use GPS slot 3 at the same time. Stop within 16 m of the pickup and leave room by the door. In a coupe, leave space on the right.
 
-Yandaxi first looks for a pedestrian on the sidewalk within 48 m of the pickup. If it finds nobody suitable, it asks VISE once to spawn a passenger on a nearby safe section of sidewalk. Wait in place for up to 15 seconds. If nobody arrives, the order ends without a penalty. Greetings and gestures depend on the NPC.
+Yandaxi looks for pedestrians within 48 m and retries spawning on safe ground. Once stopped, it can pick up people on unpaved lots. If you see **Finding a passenger**, stay parked. If someone cannot reach a door for 16 seconds, Yandaxi looks for another passenger.
+
+Passengers greet you, say goodbye and may complain about speed, sharp turns or damage. Subtitles work even when the NPC lacks the voice line. Some passengers also make small talk.
 
 </details>
 
