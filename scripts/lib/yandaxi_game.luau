@@ -400,19 +400,47 @@ function Game.new(host, dispatch)
         return distance(position(cab), if toDestination then destination else pickup)
     end
 
-    local function onPavement(p)
+    local function pavement(p)
         local b = buffer.create(16)
         -- Pavement only, outdoors and out of water (ober_pick).
         if call("PATH::GET_SAFE_COORD_FOR_PED", "v3,b,buf,i32->b", p.x,p.y,p.z,true,b,1+4+8) ~= true then return false end
         local q = {x=buffer.readf32(b,0), y=buffer.readf32(b,4), z=buffer.readf32(b,8)}
-        return distance(p,q) <= 2 and call("PATH::IS_POINT_ON_ROAD", "v3->b", q.x,q.y,q.z) == false
+        if call("PATH::IS_POINT_ON_ROAD", "v3->b", q.x,q.y,q.z) == false then return q end
+        return false
+    end
+
+    local function onPavement(p)
+        local q = pavement(p)
+        return q and distance(p,q) <= 2
+    end
+
+    -- VISE queues an ambient pedestrian, not a handle. The regular search
+    -- below can claim either the arrival or a suitable local who arrives first.
+    local function queuePassenger()
+        if fare or not native.resolve("VISE::_CREATE_PED") then return false end
+        local car = position(cab)
+        for _,offset in {{0,0},{6,0},{-6,0},{0,6},{0,-6},{10,10},{-10,-10},{10,-10},{-10,10}} do
+            local q = pavement({x=pickup.x+offset[1],y=pickup.y+offset[2],z=pickup.z})
+            if q and math.abs(q.z-pickup.z)<2 and distance(q,pickup)<=18 and distance(q,car)>=5 then
+                local model = "0x4BEC7AD8E68C98D3" -- vise-validate: model-hash (a_m_y_skater_01)
+                return call("VISE::_CREATE_PED","u64,v3,f32->i32",model,q.x,q.y,q.z,0.0)==1
+            end
+        end
+        return false
+    end
+
+    function world.spawnPassenger()
+        local ok, queued = pcall(queuePassenger)
+        if not ok or not queued then
+            host.log("[Yandaxi] passenger spawn unavailable: "..tostring(queued))
+        end
     end
 
     local function walker(set, player, radius:number)
         call("ENTITY::_GET_ENTITIES_NEAR_POINT", "v3,f32,i32,i32->i32", pickup.x,pickup.y,pickup.z,radius,set,1)
         local best, nearest = nil, radius
-        local count = call("ITEMSETS::GET_ITEMSET_SIZE", "i32->i32", set)
-        for i = 0, math.min(32,count)-1 do
+        local count:any = call("ITEMSETS::GET_ITEMSET_SIZE", "i32->i32", set)
+        for i = 0, math.min(if radius>32 then 96 else 32,count)-1 do
             local item = call("ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET", "i32,i32->i32", i,set)
             local ped = call("MISC::_GET_PED_FROM_INDEXED_ITEM", "i32->h", item)
             if ped ~= player and exists(ped)
@@ -540,10 +568,9 @@ function Game.new(host, dispatch)
         return exists(cab) and world.alive() and not world.outside()
     end
 
-    function world.release()
+    function world.releasePassenger()
         local ped = fare
-        cab, fare, bucket = nil, nil, nil
-        world.clearRoutes()
+        fare = nil
         if ped and exists(ped) then
             local ok, walking = pcall(call, "PED::IS_PED_ON_FOOT", "h->b", ped)
             if ok and walking == true then
@@ -555,6 +582,12 @@ function Game.new(host, dispatch)
             local released, err = pcall(call, "ENTITY::SET_PED_AS_NO_LONGER_NEEDED", "buf->", h)
             if not released then host.log("[Yandaxi] release: " .. tostring(err)) end
         end
+    end
+
+    function world.release()
+        cab, bucket = nil, nil
+        world.clearRoutes()
+        world.releasePassenger()
     end
 
     -- Once a save has changed, handles (including simulated path IDs) may have

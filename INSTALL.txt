@@ -1,4 +1,4 @@
-YANDAXI 0.4.4 beta 2  •  УСТАНОВКА
+YANDAXI 0.4.4 beta 3  •  УСТАНОВКА
 
 Попробовать без игры     https://benzobak83.github.io/Yandaxi/
 Помощь и обновления      https://github.com/benzobak83/Yandaxi

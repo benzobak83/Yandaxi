@@ -229,7 +229,11 @@ local function update(r, player, dt, command)
     else
         local why = w.check(player, phase == "offer" or phase == "checking" or phase == "pickup")
         if why then return cancel(r,why) end
-        if r.passenger and not w.alive() then return cancel(r,"lost") end
+        if r.passenger and not w.alive() then
+            if phase~="pickup" then return cancel(r,"lost") end
+            w.releasePassenger()
+            r.passenger, r.signalled, r.greeted, r.scan = false, false, false, 0
+        end
         if phase=="pickup" or phase=="board" or phase=="drive" then
             if command=="skip" then
                 if r.confirm then return cancel(r,"cancelled") end
@@ -271,21 +275,32 @@ local function update(r, player, dt, command)
             if not w.route(false) then return cancel(r,"road") end
             r.id += 1
             r.phase, r.scan, r.signalled, r.greeted = "pickup", 0, false, false
+            r.waiting, r.spawnAttempted = nil, false
             r.distance = w.range(false)
         end
     elseif phase == "pickup" then
         local range = w.range(false)
         r.distance = range
         local stopped = range <= w.radius and w.stopped()
-        -- Reserve a pedestrian before arrival. On stopping, bypass the
-        -- rescan throttle and include the next stretch of pavement.
+        -- Scan immediately on arrival, then widen the search before spawning.
+        local arrived = stopped and r.waiting==nil
+        if not stopped then r.waiting = nil
+        elseif arrived then r.waiting = 0
+        else r.waiting += dt end
         r.scan -= dt
-        if not r.passenger and (stopped or (range <= 100 and r.scan <= 0)) then
-            r.scan = 1
-            r.passenger = w.find(player, if stopped then 32 elseif range <= 45 then 24 else 16)
+        if not r.passenger and (arrived or (range <= 100 and r.scan <= EPSILON)) then
+            r.scan = if stopped then 0.5 else 1
+            r.passenger = w.find(player, if arrived then 32 elseif stopped then 48 elseif range <= 45 then 24 else 16)
+            if stopped and not arrived and not r.passenger and not r.spawnAttempted then
+                r.spawnAttempted = true
+                w.spawnPassenger()
+            end
         end
         if stopped then
-            if not r.passenger then return finish(r,"lost") end
+            if not r.passenger then
+                if r.waiting >= 15 then return finish(r,"lost") end
+                return
+            end
             r.phase, r.reason = "board", nil
             r.stalled, r.attempt, r.seat = 0, 0, nil
             r.best = {[0]=math.huge,math.huge,math.huge}
