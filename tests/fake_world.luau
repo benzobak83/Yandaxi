@@ -4,7 +4,7 @@ local function create()
     local sim: any = {
         player=player, cab=cab, fare=fare, driver=player, vehicle=cab, doors=6, seats=3,
         wanted=0, speed=0, drivable=true, occupied={}, warp={}, balance=100, writes=0, reads=0,
-        scans=0, claims=0, releases=0, leaves=0, deleted=0, stopped=0, entered={}, routes={},
+        scans=0, spawns=0, claims=0, releases=0, leaves=0, deleted=0, stopped=0, entered={}, routes={},
         paths={}, active={}, x=1320, y=211, z=2.1, fx=1717, fy=174, fz=2.1,
         ready=true, walking=true, load=1, api=true, body=1, engine=1, healthReads=0,
         rolls={}, draws=0,
@@ -145,6 +145,12 @@ local function create()
             assert(a == 3)
             sim.stopped += 1
             return
+        end
+        if name == "VISE::_CREATE_PED" then
+            sim.spawns += 1
+            sim.spawn = {model=a,x=b,y=c,z=d,sig=sig}
+            if sim.spawnError then error("spawn unavailable") end
+            return if sim.rejectSpawn then 0 else 1
         end
         if name == "ITEMSETS::CREATE_ITEMSET" then
             assert(not sim.set)

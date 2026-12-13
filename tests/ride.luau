@@ -88,6 +88,44 @@ do
     assert(r.phase=="board" and s.radius==32 and s.scans==2 and s.claims==1 and s.writes==0)
 end
 
+do
+    local s,r=rig()
+    s.accept()
+    s.at(1)
+    s.fx=s.x+40
+    s.tick()
+    s.tick(0.5)
+    assert(r.phase=="board" and s.claims==1 and s.spawns==0)
+end
+for _,mode in {"missing","rejectSpawn","spawnError"} do
+    local s,r=rig()
+    if mode=="missing" then s.missing="VISE::_CREATE_PED" else s[mode]=true end
+    s.busy=true
+    s.accept()
+    s.at(1)
+    s.tick()
+    s.tick(0.5)
+    s.tick(1)
+    assert(r.phase=="pickup" and s.spawns==(if mode=="missing" then 0 else 1))
+    s.busy=false
+    s.tick(0.5)
+    assert(r.phase=="board" and s.claims==1 and s.writes==0)
+end
+do
+    local s,r=rig()
+    s.accept()
+    s.at(1)
+    s.speed=3
+    s.tick()
+    s.dead=s.fare
+    s.tick()
+    assert(r.phase=="pickup" and not r.passenger and s.releases==1 and s.stopped==0)
+    s.dead,s.speed=nil,0
+    s.tick()
+    assert(r.phase=="board" and s.claims==2 and s.spawns==0)
+end
+print("PASS wider search before spawn, optional spawn and lost reservation recovery")
+
 for _, mode in {"normal","noBank","uncertain","throw"} do
     local s,r = rig()
     s[mode] = true
@@ -119,7 +157,19 @@ do
     s.accept()
     s.at(1)
     s.tick(0)
-    assert(s.scans==1 and s.claims==0 and r.reason=="lost" and s.stopped==1)
+    assert(s.scans==1 and s.claims==0 and r.phase=="pickup" and s.spawns==0)
+    s.tick(0.5)
+    assert(s.radius==48 and s.spawns==1 and s.spawn.sig=="u64,v3,f32->i32")
+    assert(s.spawn.model=="0x4BEC7AD8E68C98D3" and math.abs(s.spawn.x-s.x)>=5)
+    for _=1,20 do s.tick(0.1) end
+    assert(s.spawns==1 and s.scans==6 and s.claims==0 and s.stopped==0)
+    s.busy=false
+    s.fx,s.fy,s.fz=s.spawn.x,s.spawn.y,s.spawn.z
+    s.tick(0.5)
+    assert(r.phase=="board" and s.claims==1 and s.spawns==1)
+    s.tick(0,"skip")
+    s.tick(0,"skip")
+    assert(s.releases==1 and s.stopped==1)
     assert(not r.receipt and not r.rating and s.writes==0)
 end
 do
@@ -170,7 +220,9 @@ do
     s.accept()
     s.at(1)
     s.tick()
-    assert(s.claims == 0 and r.reason == "lost")
+    s.tick(0.5)
+    s.tick(14.5)
+    assert(s.claims == 0 and r.reason == "lost" and s.spawns==0 and s.stopped==1)
 end
 do
     local s,r = rig()

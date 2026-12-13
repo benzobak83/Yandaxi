@@ -41,6 +41,11 @@ local function rig()
         return 42
     end}
     local host = {
+        events = {on = function(name, cb)
+            assert(name == "GTA6Wheel.buttons.v1")
+            r.wheel = cb
+            return 1
+        end},
         on_tick = function(cb) r.tick = cb end,
         on_unload = function(cb) r.unload = cb end,
         joaat = function(name) return name end,
@@ -613,6 +618,31 @@ local function launch()
     p.begin()
     assert(p.finish()==home)
     return p
+end
+do
+    local p = launch()
+    p.wheel(0x2000)
+    p.step()
+    assert(shows(p,"v2_income"))
+    p.wheel(2)
+    assert(p.step() == home)
+    p.wheel(2)
+    assert(p.step() == home) -- held Back must not also close the phone
+    p.step()
+    p.wheel(0x4000)
+    p.step()
+    assert(shows(p,"e04_profile"))
+    press(p,"B")
+    p.wheel(1)
+    p.buttons.A = true
+    assert(p.step() == "media/yandaxi/v2_search.png")
+    p.buttons.A = false
+    assert(p.step(1600) == offer)
+    p.wheel(4)
+    assert(p.step() == home)
+    p.step()
+    p.wheel(0x40)
+    assert(p.step() == nil)
 end
 do
     local p = launch()
