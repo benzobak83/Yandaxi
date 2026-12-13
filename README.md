@@ -33,7 +33,7 @@ Yandaxi uses Russian when your Windows display language is Russian. It uses Engl
 
 1. Get behind the wheel of an undamaged vehicle with a free passenger seat. A two-seater works. Finish any active mission and lose your wanted level first.
 2. Open Yandaxi on the phone and select **Go online**. You have **15 seconds** to accept after the alert. The timer is paused in the browser demo.
-3. Follow the in-game GPS. Within 100 m, a yellow ring marks the parking area. The distance is measured to its edge. Stop anywhere inside once the ring turns green and leave room by the door. A yellow arrow marks the passenger as they approach.
+3. Follow the in-game GPS. The distance counts down to the edge of the stopping area. Stop when prompted and leave room by the door. A yellow arrow marks the passenger as they approach.
 4. Wait for the passenger to get in and for the GPS to switch to the drop-off. Drive there and stop in the green zone again.
 5. After a confirmed payment, the next search starts automatically, even with the phone closed. Both searches take 2–10 seconds. The receipt appears for the first two seconds and stays available in Earnings. Mark a ride as your last to end the shift after payment.
 

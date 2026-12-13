@@ -409,7 +409,6 @@ function Game.new(host, dispatch)
     end
 
     -- Project on the game thread. The HUD receives only normalized points.
-    -- Keep off-screen vertices as gaps so the ring never cuts across the view.
     local bx,by = buffer.create(8),buffer.create(8)
     local function project(x,y,z)
         if call("GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD","v3,buf,buf->b",x,y,z,bx,by)==true then
@@ -419,23 +418,12 @@ function Game.new(host, dispatch)
         return false
     end
 
-    local ring = {}
-    for i=1,32 do
-        local a = i*math.pi/16
-        ring[i] = {x=world.radius*math.cos(a),y=world.radius*math.sin(a)}
-    end
-    function world.parking(phase,range)
-        if phase=="board" and fare and range<=world.radius then
+    function world.passengerMarker(range)
+        if fare and range<=world.radius then
             local p = position(fare)
-            return {person=project(p.x,p.y,p.z+2.2)}
+            return project(p.x,p.y,p.z+2.2)
         end
-        local p = if phase=="drive" then destination else pickup
-        local zone = {inside=range<=world.radius,points={}}
-        if not zone.inside then zone.center=project(p.x,p.y,p.z+1.6) end
-        for i,v in ring do
-            zone.points[i]=project(p.x+v.x,p.y+v.y,p.z+0.12)
-        end
-        return zone
+        return nil
     end
 
     local function safePoint(p, sidewalk)

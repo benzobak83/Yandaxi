@@ -982,14 +982,13 @@ do
     s.at(1)
     s.x+=36
     p.step()
-    assert(p.lines==68 and p.digits=="20m$32" and p.lineColor[1]==1)
+    assert(p.lines==0 and p.digits=="20m$32")
     s.x-=25
     p.step(9500)
     assert(shows(p,"r_inside") and shows(p,"r_zone_searching") and not shows(p,"v2_move"))
-    assert(p.lines==64 and p.lineColor[2]==1)
-    s.clipRing=true
+    assert(p.lines==0)
     press(p,"B")
-    assert(p.lines>0 and p.lines<=32 and shows(p,"r_zone_searching"))
+    assert(p.lines==0 and shows(p,"r_zone_searching"))
     s.busy=false
     p.step(500)
     assert(p.lines==4 and shows(p,"r_zone_board"))
@@ -998,11 +997,10 @@ do
     assert(#s.routes==2 and p.lines==0)
     s.at(2)
     s.x+=60
-    s.clipRing=false
     p.step()
-    assert(p.lines==68 and shows(p,"r_zone_drive"))
+    assert(p.lines==0 and shows(p,"r_zone_drive"))
     p.paused=true
     p.step()
     assert(p.lines==0)
 end
-print("PASS zone boundary, parking pin, waiting status, clipped arcs, passenger marker and drop-off")
+print("PASS no parking overlay, waiting status, passenger marker and drop-off")

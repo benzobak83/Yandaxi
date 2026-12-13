@@ -77,7 +77,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
     local lastHud, viewportValid = -math.huge, false
     local interrupted, drawFailed, exiting = false, false, false
     local pendingCleanup, hint, showCaption = false, false, false
-    local parking
+    local passengerMarker
     local message = buffer.create(128)
     local call = native.call
     local accept = host.joaat("INPUT_GAME_MENU_ACCEPT")
@@ -249,7 +249,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
 
     local function tick(dt)
         showCaption = false
-        parking = nil
+        passengerMarker = nil
         wheelButtons, pendingButtons = pendingButtons, 0
         hint = false
         if failed then return end
@@ -329,10 +329,10 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         if ride.phase ~= "offer" and ride.tab ~= "profile" then stopSound() end
         hint = safe and state.page == "idle" and UI.hint(ride)
             and call("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK", "h,b->b", ped, true) == false
-        if ui.draw_line and (hint or (safe and Phone.visible(state))) and ride.distance and ride.distance<=100
-            and (ride.phase=="pickup" or ride.phase=="drive" or ride.phase=="board") and not ride.confirm then
-            local ok,zone = pcall(ride.world.parking,ride.phase,ride.distance)
-            if ok then parking=zone end
+        if ui.draw_line and ride.phase=="board" and ride.distance and not ride.confirm
+            and (hint or (safe and Phone.visible(state))) then
+            local ok,pin = pcall(ride.world.passengerMarker,ride.distance)
+            if ok then passengerMarker=pin end
         end
         if state.page == "idle" and not exiting and ride.phase == "home" and ride.income == 0 then
             character, generation = nil, nil
@@ -350,8 +350,8 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
     ui.on_hud(function()
         if failed or interrupted or drawFailed then return end
         lastHud = host.stats().uptime_ms
-        if parking and lastHud-now<=HEARTBEAT_MS and noCall() and g.phone.is_open()==false then
-            pcall(UI.parking,ui,parking)
+        if passengerMarker and lastHud-now<=HEARTBEAT_MS and noCall() and g.phone.is_open()==false then
+            pcall(UI.passengerMarker,ui,passengerMarker)
         end
         if showCaption and ride.caption and lastHud-now<=HEARTBEAT_MS and noCall() and g.phone.is_open()==false then
             pcall(UI.caption,ui,ride.caption,language)

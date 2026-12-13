@@ -40,7 +40,6 @@ local function create()
             assert(sig=="v3,buf,buf->b")
             if not sim.project then return false end
             local point=sim.routes[#sim.routes]
-            if sim.clipRing and a<point.x then return false end
             buffer.writef32(d,0,0.5+(a-point.x)/100)
             buffer.writef32(e,0,0.5+(b-point.y)/100)
             return true
