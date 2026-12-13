@@ -4,7 +4,7 @@ from pathlib import Path
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = "Yandaxi-0.4.4-beta.1.zip"
+NAME = "Yandaxi-0.4.4-beta.2.zip"
 FILES = ["INSTALL.txt", "LICENSE", "THIRD_PARTY_NOTICES.md", "scripts/yandaxi.luau"]
 FILES += [f"scripts/lib/yandaxi_{module}.luau" for module in ("game", "phone", "places", "ride", "ui")]
 MEDIA = "scripts/media/yandaxi/"
@@ -37,7 +37,7 @@ def normalized(name):
 
 def build():
     if hashlib.sha256(normalized(MEDIA + "order.wav")).hexdigest() != (
-        "af7f21a7ff4ffe587ebdfde6f1b82186bb333a9408ceb64d864d7821e34590b3"
+        "7ddc17fe3c0a4b10bacc790efc6a8a2f7c8bf591585fc827e10d9dc506c03deb"
     ):
         raise ValueError("Unexpected sound. Run python tools/chime.py to restore the public chime.")
     target = ROOT / "dist" / NAME

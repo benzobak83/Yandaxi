@@ -1,5 +1,11 @@
 # История версий
 
+## 0.4.4-beta.2 · сигнал заказа
+
+[Установочный архив](https://github.com/benzobak83/Yandaxi/releases/download/v0.4.4-beta.2/Yandaxi-0.4.4-beta.2.zip) · [Послушать в демо](https://benzobak83.github.io/Yandaxi/)
+
+Короткая трель в стиле знакомого вызова такси заменила три ноты первой беты. Сигнал в демо и игре одинаковый. В README добавлена инструкция для собственного WAV. Механика поездок и сохранения не менялись.
+
 ## 0.4.4-beta.1 · первая публичная бета
 
 [Установочный архив](https://github.com/benzobak83/Yandaxi/releases/download/v0.4.4-beta.1/Yandaxi-0.4.4-beta.1.zip) · [Интерактивная поездка](https://benzobak83.github.io/Yandaxi/)
