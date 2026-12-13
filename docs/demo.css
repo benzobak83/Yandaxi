@@ -156,6 +156,8 @@ select {
   font-size: 14px;
   text-align: center;
 }
+.screen-loading { visibility: hidden; }
+.phone[aria-busy="true"] .screen-loading { visibility: visible; transition: visibility 0s .2s; }
 .stage-note { margin: 0; font-size: 14px; }
 .site-footer { padding-block: 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 .site-footer a { font-weight: 650; }

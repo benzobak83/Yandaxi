@@ -7,7 +7,7 @@
   <title>Yandaxi — пробная поездка в GTA VI</title>
   <meta name="description" content="Попробуйте работу таксистом в GTA VI прямо в браузере. Примите заказ, заберите пассажира и посмотрите чек.">
   <link rel="icon" href="img/icon.png">
-  <link rel="stylesheet" href="demo.css?v=2">
+  <link rel="stylesheet" href="demo.css?v=3">
   <script src="demo.js?v=2" defer></script>
 </head>
 <body>
@@ -56,6 +56,7 @@
       <div class="stage-header"><span>Вайс-Сити</span><span id="tariff" hidden></span></div>
       <div class="phone" id="phone">
         <img id="screen" src="img/home.png" alt="Главная страница приложения Yandaxi" width="615" height="1257">
+        <p class="screen-message screen-loading" aria-hidden="true">Загружаем экран…</p>
         <p id="screen-message" class="screen-message" hidden></p>
         <div id="zones"></div>
       </div>
