@@ -45,6 +45,7 @@ The repository includes the generated PNG and WAV files. To regenerate screens, 
 - `node tools/export-screens.cjs --boarding` rebuilds the Russian boarding screen and receipt. Use `--seats` to rebuild the Russian seat availability notices.
 - `node tools/screenshots.cjs` runs `tools/frames.luau` and renders both ride classes for the web demo. Use `--en` to write the English frames to `docs/img/en/`.
 - `node tools/catalog.cjs <Ober-lib-directory> <world_poi_catalog.hpp>` updates the stop catalog. Run `node tools/export-screens.cjs --routes` afterward to keep the catalog and shared place-name atlas in sync. The [third-party notices](THIRD_PARTY_NOTICES.md) list the source versions.
+- `python tools/captions.py` renders the Russian passenger subtitles with Pillow and the bundled PT Sans Bold font.
 - `python tools/chime.py` creates the WAV used by the game and the website.
 - `python -m http.server 8000 --bind 127.0.0.1 --directory docs` serves the demo [locally](http://127.0.0.1:8000/). GitHub Pages serves the `docs/` directory on `main`.
 

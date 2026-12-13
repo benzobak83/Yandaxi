@@ -1,4 +1,4 @@
-YANDAXI 0.4.4 beta 4  |  INSTALLATION
+YANDAXI 0.4.4 beta 5  |  INSTALLATION
 
 Browser demo     https://benzobak83.github.io/Yandaxi/
 Help and updates https://github.com/benzobak83/Yandaxi

@@ -157,7 +157,11 @@ local function rig(language: (string | boolean)?)
                 else
                     onScreen(x, y, w, h)
                 end
-                table.insert(r.images, path)
+                if path:find("media/yandaxi/caption_",1,true)==1 then
+                    r.subtitle=path
+                else
+                    table.insert(r.images, path)
+                end
                 return not r.missing
             end,
             measure_text = function(t) return #t*5,20 end,
@@ -180,6 +184,7 @@ local function rig(language: (string | boolean)?)
         },
     }
     function r.render()
+        r.subtitle=nil
         table.clear(r.images)
         r.lines=0
         r.digits,r.labels = "",{}
@@ -949,11 +954,11 @@ do
     local s=p.sim
     s.inside,s.sitting,s.walking,s.mute=true,2,false,true
     p.step()
-    assert(p.subtitle and p.subtitle:find("Здравствуйте"))
+    assert(p.subtitle=="media/yandaxi/caption_hello.png")
     press(p,"B")
     s.at(2)
     p.step()
-    assert(p.subtitle:find("Спасибо"))
+    assert(p.subtitle=="media/yandaxi/caption_bye.png")
     s.inside,s.sitting,s.walking=false,nil,true
     p.step()
     assert(s.writes==1 and p.plays==1)

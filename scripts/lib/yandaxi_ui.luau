@@ -44,20 +44,27 @@ local function numberLabel(ui:any,x:number,y:number,k:number,value:string, cx:nu
     end
 end
 
-local dialogue: {[string]:{string}} = {
-    hello={"Здравствуйте!", "Hi there!"},
-    bye={"Спасибо, хорошего дня!", "Thanks, have a good one!"},
-    curt={"Ну, спасибо... До свидания.", "Well, thanks... Bye."},
-    speed={"Можно помедленнее? Я не спешу.", "Slow down a little? I'm in no rush."},
-    turn={"Полегче на поворотах, меня укачивает!", "Easy on the turns, I get carsick!"},
-    damage={"Эй! Осторожнее!", "Hey! Watch it!"},
-    coffee={"У меня кофе без крышки. Держу двумя руками!", "No lid on my coffee. I've got both hands on it!"},
-    music={"Если я начну подпевать, просто сделайте погромче.", "If I start singing along, just turn it up."},
+local dialogue: {[string]:string} = {
+    hello="Hi there!",
+    bye="Thanks, have a good one!",
+    curt="Well, thanks... Bye.",
+    speed="Slow down a little? I'm in no rush.",
+    turn="Easy on the turns, I get carsick!",
+    damage="Hey! Watch it!",
+    coffee="No lid on my coffee. I've got both hands on it!",
+    music="If I start singing along, just turn it up.",
 }
 
 function UI.caption(ui:any,key:string,language:string?)
     local w,h = ui.viewport_size()
-    local text = (if language=="ru" then "Пассажир  " else "Passenger  ") .. dialogue[key][if language=="ru" then 1 else 2]
+    if not dialogue[key] or w<=0 or h<=0 then return end
+    -- The default HUD font lacks Cyrillic. Match tools/captions.py at half resolution.
+    if language=="ru" then
+        local k = math.min(h/1080, w*0.94/720)
+        ui.draw_image(root.."caption_"..key..".png",(w-720*k)/2,h*0.81-22*k,720*k,44*k,1,1,1,1)
+        return
+    end
+    local text = "Passenger  " .. dialogue[key]
     local tw,th = ui.measure_text(text)
     local x,y = (w-tw)/2,h*0.81-th/2
     ui.draw_rect(x-12,y-6,tw+24,th+12,0.03,0.03,0.04,0.85,7)
