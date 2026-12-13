@@ -42,6 +42,19 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
     check(native, {"available", "resolve", "call", "handle_valid"})
     check(input, {"is_down", "pad_is_down", "pad_type"})
 
+    -- VISE polls one pad. Merge the wheel's SDL buttons for this tick only.
+    local pendingButtons, wheelButtons = 0, 0
+    if host.events and host.events.on then
+        host.events.on("GTA6Wheel.buttons.v1", function(bits)
+            if type(bits) == "number" and bits >= 0 and bits <= 0x7fff and bits % 1 == 0 then
+                pendingButtons = bits
+            end
+        end)
+    end
+    local function down(button, mask)
+        return input.pad_is_down(button) or bit32.band(wheelButtons, mask) ~= 0
+    end
+
     local state = Phone.new()
     local function saveRatings(value)
         if host.storage and host.storage.set then
@@ -194,12 +207,12 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         local kind = input.pad_type()
         local changed = kind ~= pad
         pad = kind
-        local ok = input.is_down("ENTER") or input.pad_is_down("A")
+        local ok = input.is_down("ENTER") or down("A", 0x0001)
             or call("PAD::IS_CONTROL_PRESSED", "i32,u32->b", 0, accept)
-        local back = input.is_down("BACKSPACE") or input.pad_is_down("B")
-        local skip = input.is_down("DELETE") or input.pad_is_down("X")
-        local left = input.is_down("Q") or input.pad_is_down("DPAD_LEFT")
-        local right = input.is_down("E") or input.pad_is_down("DPAD_RIGHT")
+        local back = input.is_down("BACKSPACE") or down("B", 0x0002)
+        local skip = input.is_down("DELETE") or down("X", 0x0004)
+        local left = input.is_down("Q") or down("DPAD_LEFT", 0x2000)
+        local right = input.is_down("E") or down("DPAD_RIGHT", 0x4000)
         exiting = (visible or exiting) and back and home == false and task == false and type(ok) == "boolean"
         local command = Phone.step(state, {
             now = now, launch = launch, home = home, phoneTask = task,
@@ -227,6 +240,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
     end
 
     local function tick(dt)
+        wheelButtons, pendingButtons = pendingButtons, 0
         hint = false
         if failed then return end
         if drawFailed then
@@ -270,7 +284,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         end
         character, generation = ped, key
         local paused = call("MISC::_GET_PAUSE_STATE_FLAGS", "->b") ~= false
-            or input.is_down("ESCAPE") or input.pad_is_down("START")
+            or input.is_down("ESCAPE") or down("START", 0x0040)
         local safe = not interrupted and not paused and noCall() and ui.available()
             and now - lastHud <= HEARTBEAT_MS
             and call("CAMERA::IS_SCREEN_FADED_IN", "->b") == true
