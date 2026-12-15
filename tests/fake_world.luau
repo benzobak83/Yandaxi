@@ -6,7 +6,7 @@ local function create()
         wanted=0, speed=0, drivable=true, occupied={}, warp={}, balance=100, writes=0, reads=0,
         scans=0, spawns=0, claims=0, releases=0, leaves=0, deleted=0, stopped=0, entered={}, routes={},
         paths={}, active={}, x=1320, y=211, z=2.1, fx=1717, fy=174, fz=2.1,
-        ready=true, walking=true, load=1, api=true, body=1, engine=1, healthReads=0,
+        ready=true, walking=true, load=1, api=true, body=1, engine=1, healthReads=0, clears=0,
         rolls={}, draws=0, lines={},
     }
     -- Fixed known kerbs for the lifecycle tests. Production dispatch has
@@ -230,6 +230,12 @@ local function create()
             return
         end
         if name == "PED::IS_PED_ON_FOOT" then return sim.walking end
+        if name == "PED::IS_PED_GETTING_INTO_A_VEHICLE" then return sim.gettingIn == true end
+        if name == "TASK::CLEAR_PED_TASKS" then
+            assert(a == fare)
+            sim.clears += 1
+            return
+        end
         if name == "PED::IS_PED_SITTING_IN_VEHICLE" then return not sim.bump and sim.inside == true and b == cab end
         if name == "PED::IS_PED_IN_VEHICLE" or name == "PED::IS_PED_IN_ANY_VEHICLE" then return sim.inside == true end
         if name == "TASK::TASK_ENTER_VEHICLE" then
@@ -254,7 +260,7 @@ local function create()
             if sim.releaseError then error("lost release response") end
             return
         end
-        if name == "PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS" or name == "TASK::CLEAR_PED_TASKS"
+        if name == "PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS"
             or name == "TASK::TASK_STAND_STILL" then
             assert(a == fare)
             return

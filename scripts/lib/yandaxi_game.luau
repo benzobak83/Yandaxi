@@ -107,7 +107,7 @@ end
 function Game.new(host, dispatch)
     local native = host.native
     local call = native.call
-    local world = {radius=STOP_RADIUS}
+    local world = {radius=STOP_RADIUS, entryTimeout=15}
     local probes: {{id:number?,name:string,origin:any,goal:any,target:any,start:any?,onRoad:boolean,
         goalNode:boolean,status:string?,length:number?,gap:number?,estimate:boolean?,retried:boolean?}} = {}
     local gps = false
@@ -601,13 +601,20 @@ function Game.new(host, dispatch)
         return exists(fare) and call("PED::IS_PED_DEAD_OR_DYING", "h,b->b", fare,true) == false
     end
 
-    function world.seated(seat)
-        if seat==nil or seat<0 or seat>=capacity
-            or call("PED::IS_PED_SITTING_IN_VEHICLE", "h,h->b", fare,cab) ~= true then return false end
-        if call("VEHICLE::GET_PED_IN_VEHICLE_SEAT", "h,i32->h", cab,seat) == fare then return true end
-        -- A rear-door retry may finish on the original side.
-        return seat~=0 and capacity==3
-            and call("VEHICLE::GET_PED_IN_VEHICLE_SEAT", "h,i32->h", cab,3-seat) == fare
+    function world.passengerSeat(preferred)
+        if preferred==nil or call("PED::IS_PED_SITTING_IN_VEHICLE", "h,h->b", fare,cab) ~= true then return nil end
+        -- A delayed entry may finish in a different passenger seat.
+        if call("VEHICLE::GET_PED_IN_VEHICLE_SEAT", "h,i32->h", cab,preferred) == fare then return preferred end
+        for seat=0,capacity-1 do
+            if seat~=preferred and call("VEHICLE::GET_PED_IN_VEHICLE_SEAT", "h,i32->h", cab,seat) == fare then
+                return seat
+            end
+        end
+        return nil
+    end
+
+    function world.entering()
+        return optionalFlag("PED::IS_PED_GETTING_INTO_A_VEHICLE",fare)
     end
 
     function world.clearOfVehicles()
@@ -669,7 +676,7 @@ function Game.new(host, dispatch)
         local entrySide = if seat==0 then 2 else seat
         if not free(seat) or side()~=entrySide then return false end
         call("TASK::CLEAR_PED_TASKS", "h,b->", fare,false)
-        call("TASK::TASK_ENTER_VEHICLE", "h,h,i32,i32,f32,i32->", fare,cab,15000,seat,1.0,0)
+        call("TASK::TASK_ENTER_VEHICLE", "h,h,i32,i32,f32,i32->", fare,cab,world.entryTimeout*1000,seat,1.0,0)
         return true
     end
 

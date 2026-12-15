@@ -26,13 +26,13 @@ local function rig()
         assert(s.claims == 1 and not s.set and #s.entered == 0 and r.phase == "pickup")
         s.speed = 0
         s.tick(0)
-        assert(r.phase=="board" and s.target and s.draws==0 and #s.entered==1)
+        assert(r.phase=="board" and not s.target and s.draws==0 and #s.entered==1)
         s.tick()
         assert(s.entered[1] == 2)
     end
     function s.drive()
         s.board()
-        s.inside, s.walking, s.sitting = true, false, 0
+        s.inside, s.walking, s.sitting = true, false, nil
         s.tick()
         assert(r.phase == "board" and #s.routes == 1)
         s.sitting = 2
@@ -143,14 +143,59 @@ print("PASS confirmed exit, rear seat identity, BuckMe / wallet, uncertain resul
 do
     local s,r = rig()
     s.board()
+    local clears = s.clears
     s.tick(10)
+    assert(s.clears==clears and r.seat==2 and #s.entered==1)
+    s.tick(6)
     assert(s.target < s.x and not r.reason)
     s.fx = s.target
     s.tick()
     assert(s.entered[2] == 1 and s.claims == 1 and #s.routes == 1)
-    s.tick(30)
+    s.tick(16)
     assert(r.phase=="pickup" and not r.reason and s.releases == 1 and s.writes == 0)
 end
+for _,seats in {1,3} do
+    local s,r=rig()
+    s.seats=seats
+    s.accept()
+    s.at(1)
+    s.fx=s.x+8
+    s.tick()
+    s.tick(9)
+    s.fx,s.fy=s.target,s.targetY
+    s.tick()
+    local clears=s.clears
+    assert(#s.entered==1)
+    s.tick(12)
+    s.gettingIn=true
+    s.tick(5)
+    s.gettingIn,s.inside,s.walking=false,true,false
+    s.tick(3)
+    assert(r.phase=="board" and s.clears==clears and s.releases==0 and #s.entered==1)
+    s.sitting=0
+    s.tick()
+    s.tick(3)
+    assert(r.phase=="drive" and s.claims==1 and s.leaves==0 and #s.routes==2)
+end
+print("PASS slow entry, delayed seat confirmation and actual passenger seat in sedans and two-seaters")
+do
+    local s,r=rig()
+    s.seats=1
+    s.accept()
+    s.at(1)
+    s.tick()
+    s.speed=1
+    s.tick(5)
+    s.speed=0
+    s.tick(10)
+    assert(#s.entered==1 and s.clears==1 and r.seat==0)
+    s.tick(1)
+    assert(#s.entered==2 and s.entered[2]==0 and s.claims==1)
+    s.tick(16)
+    s.tick()
+    assert(r.phase=="pickup" and s.releases==1 and s.claims==1 and #s.entered==2)
+end
+print("PASS bounded retry after rolling forward in a two-seater")
 do
     local s,r = rig()
     s.busy = true
@@ -212,7 +257,10 @@ do
     s.tick(1.99)
     assert(r.phase == "drive")
     s.tick(0.02)
-    assert(r.phase == "cancel" and s.writes == 0)
+    assert(r.phase == "drive" and s.leaves == 0)
+    s.inside,s.walking=false,true
+    s.tick()
+    assert(r.phase == "home" and s.writes == 0)
 end
 do
     local s,r = rig()
@@ -687,7 +735,7 @@ for _,mode in {"wave","refuse","noTurn","late"} do
         s.at(1)
     end
     s.tick(0)
-    assert(r.phase=="board" and s.target and s.entered[1]==2 and s.draws==0)
+    assert(r.phase=="board" and not s.target and s.entered[1]==2 and s.draws==0)
     s.inside,s.sitting,s.walking=true,2,false
     s.tick()
     assert(r.phase=="drive" and s.greeted==(if mode=="refuse" then 2 else 1))
@@ -710,8 +758,9 @@ for _,mode in {"two","coupe","rearFull","rearWarp","noDoorCount","left","retry"}
     s.at(1)
     if mode=="left" or mode=="retry" then s.fx=s.x-2 end
     s.tick(0)
-    assert(r.phase=="board" and r.seat==0 and s.target>s.x and s.targetY>s.y)
+    assert(r.phase=="board" and r.seat==0)
     if mode=="left" or mode=="retry" then
+        assert(s.target>s.x and s.targetY>s.y)
         assert(#s.entered==0)
         if mode=="retry" then s.tick(10) end
         assert(r.seat==0 and #s.entered==0)

@@ -152,7 +152,9 @@ end
 
 local function board(r, dt)
     local w = r.world
-    if w.seated(r.seat) then
+    local actual = w.passengerSeat(r.seat)
+    if actual~=nil then
+        r.seat = actual
         if not w.route(true) then return cancel(r,"road") end
         r.health = w.health()
         r.motion = {time=0,fast=0,turn=0,cooldown=0,strikes=0}
@@ -173,35 +175,54 @@ local function board(r, dt)
         if not r.entering then r.seat = nil end
         return
     end
-    -- Give the other door a chance, then move on to another pedestrian.
-    -- Never release somebody who might already be inside the vehicle.
-    if r.stalled>=16 and w.clearOfVehicles() then
+    -- Walking and entering are separate tasks. Retargeting clears both.
+    -- Allow one extra second for the seat handles to catch up.
+    r.reason = nil
+    local gap
+    if r.entering then
+        if r.attempt < w.entryTimeout+1 then return end
+        if w.entering() or not w.outside() then
+            if r.stalled >= STALL then return cancel(r,"blocked") end
+            return
+        end
+        r.entering = false
+        if r.entries<2 then r.stalled = 0 end
+    elseif r.seat~=nil then
+        gap = w.gap(r.seat)
+        if gap + 0.6 < r.best[r.seat] then
+            r.stalled, r.attempt, r.best[r.seat] = 0, 0, gap
+        end
+    end
+    if r.stalled>=16 or r.entries>=2 then
+        if not w.clearOfVehicles() then
+            if r.stalled >= STALL then return cancel(r,"blocked") end
+            return
+        end
         w.releasePassenger(r.excluded)
         r.phase,r.reason,r.passenger,r.seat = "pickup",nil,false,nil
         r.entering,r.greeted,r.signalled = false,false,false
         r.scan,r.waiting,r.spawnDelay,r.queued = 0,0,0,0
         return
     end
-    if r.stalled >= STALL then return cancel(r,"blocked") end
-    if r.seat==nil or r.attempt >= 10 then
+    local approach = false
+    if gap==nil or r.attempt >= 10 then
         local seat = w.choose(r.seat)
         if seat==nil then
             r.reason = "full"
             return
         end
-        r.seat, r.entering, r.attempt = seat, false, 0
+        r.seat, r.attempt = seat, 0
         -- A retry is not progress. Only physical movement towards a door is.
-        w.approach(seat)
-        r.best[seat] = math.min(r.best[seat], w.gap(seat))
+        approach = true
+        gap = w.gap(seat)
+        r.best[seat] = math.min(r.best[seat], gap)
     end
-    local gap = w.gap(r.seat)
-    if gap + 0.6 < r.best[r.seat] then
-        r.stalled, r.attempt, r.best[r.seat] = 0, 0, gap
+    if gap <= 1.6 and w.enter(r.seat) then
+        r.entering, r.attempt, r.stalled = true, 0, 0
+        r.entries += 1
+    elseif approach then
+        w.approach(r.seat)
     end
-    if not r.entering and gap <= 1.6 then
-        r.entering = w.enter(r.seat)
-    end
-    r.reason = nil
     return
 end
 
@@ -345,6 +366,7 @@ local function update(r, player, dt, command)
             if not r.passenger then return end
             r.phase, r.reason = "board", nil
             r.stalled, r.attempt, r.seat = 0, 0, nil
+            r.entering, r.entries = false, 0
             r.best = {[0]=math.huge,math.huge,math.huge}
             board(r,0)
         elseif r.passenger and not r.signalled and range<=32 then
@@ -355,13 +377,14 @@ local function update(r, player, dt, command)
         board(r,dt)
     elseif phase == "drive" then
         r.elapsed += dt
-        -- A bump can make the game report an empty seat for one frame.
-        if not w.seated(r.seat) then
+        -- A seat lookup can lag behind the in-vehicle flag after boarding.
+        local actual = w.passengerSeat(r.seat)
+        if actual==nil then
             r.unseated += dt
-            if r.unseated >= 2 then cancel(r,"lost") end
+            if r.unseated >= STALL or (r.unseated >= 2 and w.clearOfVehicles()) then cancel(r,"lost") end
             return
         end
-        r.unseated = 0
+        r.seat, r.unseated = actual, 0
         local strikes = r.motion.strikes
         comfort(r,dt)
         local complaint = if strikes<r.motion.strikes then r.motion.reason else nil

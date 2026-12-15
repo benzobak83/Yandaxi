@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.4-beta.8 · Passenger boarding
+
+- Passengers already at the door start boarding directly. A retry waits for the entry task to finish and checks that the passenger is back on foot.
+- Yandaxi recognizes the passenger in any supported passenger seat and tolerates a delayed seat update while they are still in the car.
+
 ## 0.4.4-beta.7 · Windows installer
 
 - Run Install.cmd and select vodka.exe to install or update Yandaxi. The installer checks for VISE with Luau, backs up vise.ini before enabling the overlay, and preserves custom order sounds.
