@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = "Yandaxi-0.4.4-beta.6.zip"
+NAME = "Yandaxi-0.4.4-beta.7.zip"
 PLUGIN = "plugins/yandaxi-locale.asi"
 FILES = ["INSTALL.txt", "LICENSE", "THIRD_PARTY_NOTICES.md", "scripts/yandaxi.luau"]
 FILES += [f"scripts/lib/yandaxi_{module}.luau" for module in ("game", "phone", "places", "ride", "ui")]
@@ -65,6 +65,13 @@ def build(sdk_headers, zig):
     plugin = build_locale_plugin(sdk_headers, zig)
     package = {name: normalized(name) for name in FILES}
     package[PLUGIN] = plugin
+    paths = sorted(name for name in package if name.startswith(("plugins/", "scripts/")))
+    installer = (ROOT / "tools/Install.ps1").read_text(encoding="utf-8")
+    entries = "\n".join(f"    '{name}'" for name in paths)
+    installer = installer.replace("    # PACKAGE_FILES", entries)
+    launcher = (ROOT / "tools/Install.cmd").read_text(encoding="ascii")
+    package["Install.ps1"] = installer.replace("\n", "\r\n").encode("utf-8-sig")
+    package["Install.cmd"] = launcher.replace("\n", "\r\n").encode("ascii")
     target = ROOT / "dist" / NAME
     target.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(target, "w") as archive:

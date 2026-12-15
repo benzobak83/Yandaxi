@@ -31,9 +31,12 @@ To build the Windows ZIP, use Python 3.10 or later, Zig 0.15.2, and the [VISE 0.
 
 ```sh
 python tools/release.py --vise-sdk <path-to-VISE>/sdk/include
+python tests/installer.py dist/Yandaxi-0.4.4-beta.7.zip
 ```
 
 The build compiles the locale plug-in, verifies the public alert WAV, and writes the ZIP and its SHA-256 checksum to `dist/`. Update the image list in `tools/release.py` when adding UI textures. The ZIP contains the mod files and the locale plug-in. It excludes game and loader binaries, settings, personal data, and saves.
+
+The build embeds the list of packaged game files in the Windows installer. With the game closed, run the installer test on Windows to check first install, updates and overlay settings in temporary folders.
 
 Use a separate save to check sedans and two-seaters, stopping in a zone, cancellation, character changes, trips with the phone closed, a single payment per trip, and reopening receipts. Check a Russian Windows display language and at least one other display language. To validate native signatures, use `scripts/validate-luau-scripts.py --strict` from the VISE 0.5.0 source. Put the Yandaxi scripts in a test copy that contains the VISE libraries.
 

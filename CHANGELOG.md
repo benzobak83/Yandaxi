@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.4-beta.7 · Windows installer
+
+- Run Install.cmd and select vodka.exe to install or update Yandaxi. The installer checks for VISE with Luau, backs up vise.ini before enabling the overlay, and preserves custom order sounds.
+- English and Russian guides cover quick installation and the first trip.
+
+## 0.4.4-beta.6 · Passenger marker
+
+- Removed the parking ring and parking sign. The yellow arrow still marks the passenger.
+
 ## 0.4.4-beta.5 · Passenger pickup and subtitles
 
 [Install ZIP](https://github.com/benzobak83/Yandaxi/releases/download/v0.4.4-beta.5/Yandaxi-0.4.4-beta.5.zip)

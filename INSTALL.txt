@@ -1,49 +1,46 @@
-YANDAXI 0.4.4 beta 6  |  INSTALLATION
+YANDAXI 0.4.4-beta.7   |   Windows x64   |   GTA VI 1.0.2.1
 
-Browser demo     https://benzobak83.github.io/Yandaxi/
-Help and updates https://github.com/benzobak83/Yandaxi
-VISE 0.5.0       https://github.com/letilav0/VISE/releases/tag/v0.5.0
+РУССКИЙ
 
-For GTA VI 1.0.2.1 single-player on Windows x64 with VODKA 0.7.0.
-The mod pays your character in-game money. Make a separate save.
+Для одиночной игры нужны VODKA и VISE с Luau. Ссылки внизу.
+Перед первой поездкой сделайте отдельное сохранение. Персонаж
+получит игровые деньги.
 
-1. Close the game. Find the folder containing vodka.exe. If you have a
-   custom order alert, back up scripts/media/yandaxi/order.wav.
-2. Install VISE with Luau if needed. In the [vise] section of vise.ini,
-   set enable_overlay = true.
-3. Copy the scripts and plugins folders from the ZIP into the folder
-   containing vodka.exe. Merge the folders and only replace Yandaxi
-   files. Restore your custom order.wav if you backed it up.
-4. Check the file layout.
+1. Закройте игру. Распакуйте весь ZIP в отдельную папку.
+2. Запустите Install.cmd и выберите vodka.exe. Установщик включит
+   оверлей VISE и сохранит копию vise.ini, если изменит настройки.
+3. В свободной игре сядьте за руль машины со свободным местом.
+   Откройте Yandaxi в телефоне и нажмите «На линию».
 
-   Game folder
-     vodka.exe
-     vise.ini
-     vise_core.dll
-     plugins/vise-luau.asi
-     plugins/yandaxi-locale.asi
-     scripts/yandaxi.luau
-     scripts/lib/yandaxi_game.luau and four other Yandaxi modules
-     scripts/media/yandaxi/
+Примите заказ (Enter / A / ×) и следуйте по GPS. Дождитесь посадки
+пассажира. После оплаты поиск продолжится сам. Чтобы завершить смену
+после поездки, нажмите E или вправо на крестовине.
 
-5. In free roam, get into the driver’s seat of a vehicle with a free
-   passenger seat. Open Yandaxi on the phone and select Go online.
+Для обновления повторите установку. Установщик сохранит ваш order.wav
+и рейтинг. Для установки вручную включите enable_overlay = true в
+разделе [vise] файла vise.ini и скопируйте папки scripts и plugins
+к vodka.exe. Если меняли звук, пропустите замену order.wav.
 
-Yandaxi uses Russian when the Windows display language is Russian.
-It uses English for any other language or if the language is unavailable.
+ENGLISH
 
-Keyboard / Xbox / PlayStation
-  Enter / A / ×            Accept or confirm
-  Backspace / B / ○        Close or go back
-  Delete / X / □           Skip or take another order from the receipt
-  Q and E / D-pad          Earnings and Profile, change ride class
-  Delete / X / □ twice     Cancel an accepted trip
+You need single-player GTA VI, VODKA and VISE with Luau. Links below.
+Make a separate save before your first trip. Fares pay in-game money.
 
-Follow the GPS and stop at the green Stop here prompt. Wait for the
-passenger to get in. After payment, the next search starts automatically.
-Searches take 2 to 10 seconds. Press E or D-pad right during a trip
-to mark it as your last. Find past receipts in Earnings.
+1. Close the game and extract this ZIP into a separate folder.
+2. Run Install.cmd and select vodka.exe. The installer enables the VISE
+   overlay and backs up vise.ini if it changes the settings.
+3. In free roam, drive a car with a free passenger seat. Open Yandaxi
+   on your phone and select Go online.
 
-To uninstall, close the game and remove plugins/yandaxi-locale.asi,
-scripts/yandaxi.luau, the five scripts/lib/yandaxi_*.luau files, and
-scripts/media/yandaxi/. Keep scripts/.data/yandaxi.json for your rating.
+Accept an order (Enter / A / ×) and follow the GPS. Wait for boarding.
+Orders resume after payment. Press E or D-pad right during a trip
+to finish your shift after drop-off.
+
+Run the installer again to update. It keeps your order.wav and rating.
+To install manually, set enable_overlay = true under [vise] in vise.ini
+and copy scripts and plugins next to vodka.exe. Skip order.wav to keep
+your custom alert.
+
+VISE        https://github.com/letilav0/VISE/releases/tag/v0.5.0
+Демо / Demo https://benzobak83.github.io/Yandaxi/
+Help        https://github.com/benzobak83/Yandaxi
