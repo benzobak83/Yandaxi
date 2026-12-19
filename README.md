@@ -16,7 +16,7 @@ Drive your own car or motorcycle as a taxi in GTA VI story mode. Open the yellow
 
 ## Installation
 
-Version 0.4.6-beta.1 requires Windows x64, GTA VI 1.0.2.1, VODKA and [VISE 0.9.0 with Luau](https://github.com/letilav0/VISE/releases/tag/v0.9.0). Keep `game_tick = frame` under `[vise]` in `vise.ini`.
+Version 0.4.6-beta.1 requires Windows x64, GTA VI 1.0.2.1, VODKA and [VISE 0.9.0 with Luau](https://github.com/letilav0/VISE/releases/tag/v0.9.0).
 
 Yandaxi Taxi now appears on your character’s in-game phone. If the screen is unavailable, the app switches to a compact view. With the phone stowed, press **Enter / A** to accept a new offer or **Delete / X** to skip it.
 

@@ -53,7 +53,7 @@
 
 ## Установка и обновление
 
-**Сделайте отдельное сохранение.** Поездки изменяют баланс персонажа. Нужны Windows x64, одиночная GTA VI 1.0.2.1, VODKA и [VISE 0.9.0 с Luau](https://github.com/letilav0/VISE/releases/tag/v0.9.0). Оставьте `game_tick = frame` в разделе `[vise]` файла `vise.ini`.
+**Сделайте отдельное сохранение.** Поездки изменяют баланс персонажа. Нужны Windows x64, одиночная GTA VI 1.0.2.1, VODKA и [VISE 0.9.0 с Luau](https://github.com/letilav0/VISE/releases/tag/v0.9.0).
 
 Закройте игру, распакуйте **Yandaxi-0.4.6-beta.1.zip** в отдельную папку, запустите **Install.cmd**, выберите язык и укажите `vodka.exe`. Установщик включает оверлей, сохраняет копию изменяемого `vise.ini`, рейтинг и ваш `order.wav`. Для смены языка запустите установщик ещё раз.
 
@@ -103,6 +103,6 @@ Players have reported losing a passenger while driving past Moses. The cause is 
 
 ### Install or update
 
-**Make a separate save first.** Fares change your character’s balance. Use Windows x64, single-player GTA VI 1.0.2.1, VODKA and [VISE 0.9.0 with Luau](https://github.com/letilav0/VISE/releases/tag/v0.9.0). Keep `game_tick = frame` under `[vise]` in `vise.ini`.
+**Make a separate save first.** Fares change your character’s balance. Use Windows x64, single-player GTA VI 1.0.2.1, VODKA and [VISE 0.9.0 with Luau](https://github.com/letilav0/VISE/releases/tag/v0.9.0).
 
 Close the game, extract **Yandaxi-0.4.6-beta.1.zip** to a separate folder, run **Install.cmd**, choose your language and select `vodka.exe`. The installer enables the overlay, backs up `vise.ini` before editing it and keeps your rating and custom `order.wav`. Run it again to switch languages.
