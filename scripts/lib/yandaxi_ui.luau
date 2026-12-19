@@ -58,6 +58,7 @@ local dialogue: {[string]:string} = {
     damage="Hey! Watch it!",
     coffee="No lid on my coffee. I've got both hands on it!",
     music="If I start singing along, just turn it up.",
+    tipsy="Oof... That last drink was one too many.",
 }
 
 function UI.caption(ui:any,key:string,language:string?)
