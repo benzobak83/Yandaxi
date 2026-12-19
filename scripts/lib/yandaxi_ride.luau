@@ -3,7 +3,7 @@ local Ride = {}
 local OFFER, STALL = 15, 30
 local EPSILON = 1e-6
 local TIP = 2
-local chatter = {"coffee", "music"} -- Every third regular ride is quiet.
+local chatter = {"coffee", "music", "tipsy"}
 local quality = {
     {loss=0.20, stars=1, chance=0},
     {loss=0.10, stars=2, chance=5},
@@ -38,16 +38,11 @@ local function finish(r, reason)
     r.world.release()
 end
 
-local function clearTipsy(r)
-    if r.chat=="tipsy" then r.chat=nil end
-    if r.caption=="tipsy" then r.caption, r.captionTime = nil, nil end
-end
-
 -- Losing the driver's seat while moving is a cancellation, never a drop-off.
 -- Wait for a stop before requesting exit, and never settle this order.
 local function cancel(r, reason)
-    clearTipsy(r)
-    r.confirm = nil
+    r.confirm, r.chat = nil, nil
+    if table.find(chatter,r.caption) then r.caption, r.captionTime = nil, nil end
     r.world.clearRoutes()
     if r.passenger then
         r.phase, r.cancelReason, r.retry, r.reason = "cancel", reason, 0, nil
@@ -116,7 +111,6 @@ local function assess(r)
 end
 
 local function search(r,player)
-    clearTipsy(r)
     r.reason, r.meters = nil, nil
     r.amount = if r.economy then 24 else 32
     local why = r.world.prepare(player,r.amount+TIP)
@@ -127,7 +121,7 @@ local function search(r,player)
 end
 
 local function speak(r,caption,line)
-    r.caption, r.captionTime = caption, 2.8
+    r.caption, r.captionTime, r.chat = caption, 2.8, nil
     local ok,said = pcall(r.world.say,line)
     return ok and said==true
 end
@@ -168,7 +162,8 @@ local function board(r, dt)
         r.motion = {time=0,fast=0,turn=0,cooldown=0,strikes=0}
         if not r.greeted then r.greeted = speak(r,"hello","hello") end
         local roll = r.random(1,30)
-        r.chat = if roll>=28 then "tipsy" else chatter[roll%3]
+        -- Regular rolls cycle through coffee, music and silence (index 0).
+        r.chat = chatter[if roll>=28 then 3 else roll%3]
         r.bumped = false
         r.damageTimer, r.lastHealth, r.complaintTimer = 0,r.health,0
         r.distance = w.range(true)
@@ -208,7 +203,6 @@ local function board(r, dt)
             if r.stalled >= STALL then return cancel(r,"blocked") end
             return
         end
-        clearTipsy(r)
         w.releasePassenger(r.excluded)
         r.phase,r.reason,r.passenger,r.seat = "pickup",nil,false,nil
         r.entering,r.greeted,r.signalled = false,false,false
@@ -291,7 +285,6 @@ local function update(r, player, dt, command)
             if phase~="pickup" and phase~="board" then return cancel(r,"lost") end
             r.phase, phase, r.waiting, r.reason = "pickup","pickup",nil,nil
             r.queued, r.spawnDelay = 0,0
-            clearTipsy(r)
             w.releasePassenger()
             r.passenger, r.signalled, r.greeted, r.scan = false, false, false, 0
         end
@@ -413,17 +406,14 @@ local function update(r, player, dt, command)
         end
         r.distance = w.range(true)
         if r.distance <= w.radius and w.stopped() and w.leave() then
-            r.chat = nil
             r.phase, r.elapsed, r.retry, r.duration, r.confirm = "exit", 0, 8, r.elapsed, nil
             r.farewell = if r.bumped or r.motion.strikes>0 then "curt" else "bye"
             r.saidBye = speak(r,r.farewell,r.farewell)
         elseif complaint and r.complaintTimer<=0 then
             speak(r,complaint,"grumble")
             r.complaintTimer = 6
-            r.chat = nil
-        elseif r.chat and r.elapsed>=9 then
-            r.caption, r.captionTime = r.chat, 3.5
-            r.chat = nil
+        elseif r.chat and r.elapsed+EPSILON>=9 then
+            r.caption, r.captionTime, r.chat = r.chat, 3.5, nil
         end
     elseif phase == "exit" then
         r.elapsed += dt
