@@ -117,4 +117,28 @@ for _,lang in {"ru","en"} do
     end
     assert(#paths==3,"passenger subtitle loaded outside the language atlas")
     print("PASS",lang,"passenger subtitle in native HUD")
+    for _,result in {"bank","wallet","unknown"} do
+        table.clear(sprites)
+        local bill={result=result,amount=26,base=24,tip=2,stars=if result=="wallet" then nil else 4}
+        screen.hud(UI,{},"none",lang,"receipt",{bill=bill,rating=if bill.stars then 4.79 else nil,left=2})
+        local seen,nums,total={},"",""
+        for _,pic in sprites do
+            assert(pic.y-pic.h/2>=85 and pic.y+pic.h/2<=271 and pic.x-pic.w/2>=1439)
+            seen[pic.name]=(seen[pic.name] or 0)+1
+            local glyph=("0123456789$.,"):sub(pic.slot,pic.slot)
+            if pic.name=="digits.png" then nums..=glyph end
+            if pic.name=="hud_bill_paid.png" then total..=glyph end
+        end
+        assert(seen["hud_bill_card.png"]==1 and #paths==3)
+        local rating=if lang=="ru" then "4,79" else "4.79"
+        if result=="unknown" then
+            assert(seen["hud_bill_uncertain.png"] and total=="" and nums==rating and not seen["hud_bill_plus.png"])
+        else
+            assert(seen["hud_bill_"..result..".png"] and seen["hud_bill_plus.png"] and total=="$26")
+            assert(nums=="$24$2"..(if bill.stars then rating else ""))
+        end
+        if bill.stars then assert(seen["hud_bill_star.png"]==4 and seen["hud_bill_empty.png"]==1)
+        else assert(seen["hud_bill_unrated.png"]==2 and not seen["hud_bill_star.png"]) end
+    end
+    print("PASS",lang,"mini receipt location, confirmed totals, tips, stars and rating")
 end

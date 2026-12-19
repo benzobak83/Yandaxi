@@ -79,6 +79,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
     local state = Phone.new()
     local screen = Display and Display.new(host,Atlas)
     local foldedArmed, foldedOffer, stow = false, false, false
+    local miniReceipt
     local pose, handCamera, lastPose
     local menuControls = {}
     for _, key in {"ACCEPT","CANCEL","UP","DOWN","LEFT","RIGHT"} do
@@ -320,12 +321,14 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
             return
         end
         if not native.available() or not g.available() then
+            miniReceipt = nil
             pendingCleanup = Ride.active(ride)
             reset()
             return
         end
         GameUI.update()
-        if not launch and not exiting and not stow and state.page == "idle" and not Ride.active(ride) and not ride.caption then return end
+        if not launch and not exiting and not stow and state.page == "idle" and not Ride.active(ride)
+            and not ride.caption and not miniReceipt then return end
         now = host.stats().uptime_ms
         local loading = call("DLC::GET_IS_LOADING_SCREEN_ACTIVE", "->b") ~= false
             or call("STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS", "->b") ~= false
@@ -341,6 +344,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         end
         local changed = character and (character ~= ped or generation ~= key)
         if pendingCleanup or changed or not valid or loading or g.mission_flag() ~= false then
+            miniReceipt = nil
             Ride.reset(ride,changed or not valid)
             if not loading and not changed and valid then
                 ride.reason = if pendingCleanup then "offline" else "mission"
@@ -382,6 +386,10 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
             foldedArmed=false
         end
         if paused then return end
+        if miniReceipt then
+            miniReceipt.left -= math.clamp(dt,0,0.25)
+            if miniReceipt.left <= 0 or Phone.visible(state) then miniReceipt = nil end
+        end
         showCaption = safe
         if safe and ride.caption then
             ride.captionTime -= math.clamp(dt,0,0.25)
@@ -392,7 +400,13 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         if key == nil and not ride.tab and (command == "accept" or command == "skip") then
             ride.reason = "offline"
         elseif Ride.active(ride) or (Phone.visible(state) and command) then
+            local previous = ride.receipt
             local event, err = Ride.step(ride,ped,math.clamp(dt,0,0.25),command)
+            -- Search clears the phone receipt after 2 s. Keep the completed fare
+            -- independent of the next offer, even if its tariff changes.
+            if folded and ride.receipt and ride.receipt ~= previous then
+                miniReceipt = {bill=ride.receipt, rating=ride.rating, left=4}
+            end
             if safe and (event == "listen" or (event == "alert" and ride.sound)) then alert() end
             if command == "accept" and ride.tab == "profile" and not ride.sound then stopSound() end
             if event == "error" then log(err) end
@@ -402,6 +416,9 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         hint = safe and state.page == "idle" and UI.hint(ride)
             and call("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK", "h,b->b", ped, true) == false
         if screen and safe then
+            if folded and miniReceipt then
+                screen.hud(UI,ride,pad,language,"receipt",miniReceipt)
+            end
             foldedOffer=folded and ride.phase=="offer"
             if Phone.visible(state) then
                 screen.hud(UI,ride,pad,language,if state.held then "controls" else "compact")

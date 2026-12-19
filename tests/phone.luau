@@ -225,8 +225,8 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
         r.event = nil
         return r.render()
     end
-    function r.init(testHost)
-        install(testHost or host, game, app, Phone, UI, Ride, Game, sim.random, sim.dispatch,tracking and Glass)
+    function r.init(testHost,display)
+        install(testHost or host, game, app, Phone, UI, Ride, Game, sim.random, sim.dispatch,tracking and Glass,display)
         r.render()
         r.step()
     end
@@ -1134,6 +1134,63 @@ for _,lang in {"ru","en"} do
     assert(lines[4]==lines[1] and s.balance==228)
 end
 print("PASS three rotating RU/EN captions across four paid rides, one chat and tip draw per ride")
+
+for _,result in {"bank","wallet","unknown","open","failedSearch"} do
+    local p=rig()
+    local s=p.sim
+    s.rolls={1}
+    s.noBank=result=="wallet"
+    s.uncertain=result=="unknown"
+    local drawn={}
+    local screen={acquire=noop,detach=noop,hud=function(_,_,_,_,mode,notice)
+        drawn[mode]=notice or true
+    end}
+    p.init(nil,{new=function() return screen end})
+    p.begin()
+    p.finish()
+    press(p,"A")
+    p.step(2000)
+    press(p,"A")
+    s.at(1)
+    p.step()
+    if result~="open" then press(p,"B") end
+    s.inside,s.sitting,s.walking=true,2,false
+    p.step()
+    s.at(2)
+    p.step()
+    assert(not drawn.receipt and s.writes==0)
+    if result=="failedSearch" then
+        local resolve=p.host.native.resolve
+        p.host.native.resolve=function(name)
+            if s.writes==1 then error("search interrupted") end
+            return resolve(name)
+        end
+    end
+    s.inside,s.sitting,s.walking=false,nil,true
+    p.step()
+    assert(s.writes==1)
+    if result=="open" then
+        assert(drawn.compact and not drawn.receipt)
+    else
+        local first=assert(drawn.receipt)
+        assert(first.bill.result==(if result=="failedSearch" then "bank" else result))
+        assert(first.bill.amount==34 and first.rating==5 and first.left==4)
+        table.clear(drawn)
+        p.paused=true
+        p.step(5000)
+        assert(not drawn.receipt and first.left==4)
+        p.paused=false
+        p.step(2100)
+        table.clear(drawn)
+        p.step(10)
+        assert(drawn.receipt==first and (drawn.offer==true)==(result=="bank" or result=="wallet"))
+        p.step(1900)
+        table.clear(drawn)
+        p.step(100)
+        assert(not drawn.receipt and s.writes==1)
+    end
+end
+print("PASS mini receipt after exit, simultaneous offer, pause, expiry and open phone")
 
 do
     local p=rig()

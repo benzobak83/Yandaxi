@@ -152,6 +152,8 @@ function Display.new(host,atlas)
             UI.draw(surface,ride,pad,nil,nil,nil,nil,language)
         elseif mode=="offer" then
             UI.offer(surface,ride,pad,language)
+        elseif mode=="receipt" then
+            UI.miniReceipt(surface,pin,language)
         elseif mode=="banner" then
             UI.banner(surface,ride,1920,1080,language)
         elseif mode=="marker" then
