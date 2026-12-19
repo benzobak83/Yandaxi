@@ -199,6 +199,10 @@ function Game.new(host, dispatch)
         return false
     end
 
+    function world.hasFreeSeat()
+        return free(1) or free(2) or free(0)
+    end
+
     function world.check(player, requireSeat)
         if not exists(player) or call("PED::IS_PED_DEAD_OR_DYING", "h,b->b", player, true) ~= false then return "driver" end
         if call("PLAYER::GET_PLAYER_WANTED_LEVEL", "h->i32", player) ~= 0 then return "wanted" end
@@ -219,7 +223,7 @@ function Game.new(host, dispatch)
             frontFirst = capacity==1 or (ok and type(doors)=="number" and doors<=4)
             cab = current
         end
-        if requireSeat and not free(1) and not free(2) and not free(0) then return "full" end
+        if requireSeat and not world.hasFreeSeat() then return "full" end
         return nil
     end
 
@@ -521,6 +525,11 @@ function Game.new(host, dispatch)
             and not optionalFlag("PED::IS_PED_SWIMMING",ped)
     end
 
+    local function atSpawn(p)
+        return distance(p,pendingSpawn)<=3 and math.abs(p.z-pickup.z)<2
+            and call("PATH::IS_POINT_ON_ROAD","v3->b",p.x,p.y,p.z)==false
+    end
+
     -- Poll the requested spot separately. Streaming may hide a new arrival
     -- or omit it from the capped list of nearby entities.
     local function arrival(player)
@@ -530,9 +539,7 @@ function Game.new(host, dispatch)
             q.x,q.y,q.z,3,true,true,out,false,false,false,false) then return nil end
         local ped = buffer.readstring(out,0,16)
         if not eligible(ped,player) or call("ENTITY::GET_ENTITY_MODEL","h->u64",ped)~=spawnModel then return nil end
-        local p = position(ped)
-        if distance(p,q)>3 or math.abs(p.z-pickup.z)>=2
-            or call("PATH::IS_POINT_ON_ROAD","v3->b",p.x,p.y,p.z)~=false then return nil end
+        if not atSpawn(position(ped)) then return nil end
         return ped
     end
 
@@ -547,7 +554,7 @@ function Game.new(host, dispatch)
         local p = position(ped)
         local d = distance(p,pickup)
         if d>radius or math.abs(p.z-pickup.z)>3 then return nil end
-        local spawned = pendingSpawn and model==spawnModel and distance(p,pendingSpawn)<=3
+        local spawned = pendingSpawn and model==spawnModel and atSpawn(p)
         if not spawned and not call("ENTITY::IS_ENTITY_VISIBLE","h->b",ped) then return nil end
         local score = if car then distance(p,car) else d
         -- Prefer a walking passenger to someone seated at a cafe. A scenario
@@ -591,7 +598,7 @@ function Game.new(host, dispatch)
         return call("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",ped)==true
     end
 
-    function world.find(player,radius,stopped,excluded)
+    function world.find(player,radius,stopped,excluded,spawnOnly)
         if fare then return true end
         local count,errors,candidates = 0,0,0
         if pendingSpawn then
@@ -609,6 +616,7 @@ function Game.new(host, dispatch)
             if not ok then error(rows) end
             candidates,count,errors = #rows,n,failed
             for _,row in rows do
+                if spawnOnly and not row.spawned then continue end
                 local claimed,taken=pcall(claim,row.ped,row.spawned)
                 if claimed and taken then
                     fare,pendingSpawn = row.ped,nil

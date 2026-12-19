@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.5-pax.3 · Local test build
+
+- After the first failed pickup, the taxi requests a new pedestrian near the stop. The game has six seconds to load the replacement before other pedestrians become eligible again.
+
 ## 0.4.5-dispatch.1 · Local test build
 
 - Going online and searching after a trip now return an offer with an estimated pickup distance if route simulation fails. GPS still starts when you accept.

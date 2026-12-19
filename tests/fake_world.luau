@@ -56,7 +56,7 @@ local function create()
             return if a == player then "hero" else "model"
         end
         if name=="PED::GET_CLOSEST_PED" then
-            if not sim.arrival then return false end
+            if not sim.arrival or sim.listOnly then return false end
             assert(sig=="v3,f32,b,b,buf,b,b,b,b->b" and a==sim.spawn.x and b==sim.spawn.y)
             buffer.writestring(g,0,fare)
             return true
@@ -222,7 +222,8 @@ local function create()
         if name == "ENTITY::IS_ENTITY_A_MISSION_ENTITY" then return a == "mission" or sim.claimed == true or sim.busy == true end
         if name == "ENTITY::IS_ENTITY_A_PED" or name == "PED::IS_PED_HUMAN" then return true end
         if name=="PED::IS_PED_RAGDOLL" or name=="PED::IS_PED_SWIMMING" then return false end
-        if name == "PED::IS_PED_A_PLAYER" or name == "PATH::IS_POINT_ON_ROAD" then return false end
+        if name == "PATH::IS_POINT_ON_ROAD" then return sim.onRoad==true end
+        if name == "PED::IS_PED_A_PLAYER" then return false end
         if name == "ENTITY::SET_ENTITY_AS_MISSION_ENTITY" then
             if a=="refused" then
                 sim.refusals=(sim.refusals or 0)+1
@@ -261,6 +262,10 @@ local function create()
             assert(sim.claimed and buffer.readstring(a :: any,0,16) == fare)
             sim.claimed = false
             sim.releases += 1
+            if sim.nextWalker then
+                fare = sim.nextWalker
+                sim.fare,sim.nextWalker = fare,nil
+            end
             if sim.releaseError then error("lost release response") end
             return
         end
