@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.6-city.11 · Local test build
+
+- Even a brief mission signal now cancels the ride immediately without payment. Passenger and cancellation diagnostics remain in vise.log.
+
 ## 0.4.6-city.10 · Local test build
 
 - Prefer the front passenger seat in every car and check for occupants before boarding.

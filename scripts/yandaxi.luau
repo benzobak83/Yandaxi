@@ -126,8 +126,6 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
     local lastHud, viewportValid = -math.huge, false
     local interrupted, drawFailed, exiting = false, false, false
     local pendingCleanup, hint, showCaption = false, false, false
-    local missionSince
-    local MISSION_GRACE_MS = 2000
     local passengerMarker
     local message = buffer.create(128)
     local call = native.call
@@ -387,20 +385,6 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         local unsafe = pendingCleanup or changed or not valid or loading
         local mission
         if not unsafe then mission = g.mission_flag() end
-        -- A nearby encounter can briefly assert the mission flag. Hold the
-        -- existing drive only. Never advance the ride or pay during the hold.
-        if mission == true and ride.phase == "drive" then
-            if not missionSince then
-                missionSince = now
-                Ride.trace(ride,"mission_hold","mission=true")
-                reset()
-            end
-            if now - missionSince < MISSION_GRACE_MS then return end
-        end
-        if missionSince and mission == false then
-            Ride.trace(ride,"mission_clear","mission=false ms="..tostring(now-missionSince))
-        end
-        missionSince = nil
         if unsafe or mission ~= false then
             -- A mission can outlast the drive. Wait for a safe HUD in the
             -- same session, without repeatedly resetting the idle driver.
