@@ -1776,3 +1776,121 @@ do
     assert(r.phase=="pickup" and not s.refusals and s.claims==0 and not s.set)
 end
 print("PASS Rusty Anchor at 11 m without sidewalk, blocked pedestrian excluded, incomplete snapshot rejected")
+
+for _,mode in {"return","expiry","boundary","long frame","cab","wanted","death","damage","lost","reset","cancel","stolen"} do
+    local s,r=rig()
+    s.drive()
+    local stopped = s.stopped
+    s.driver,s.vehicle=nil,nil
+    s.speed=1
+    s.tick(0)
+    assert(r.phase=="drive" and r.driverWait==30 and s.stopped==stopped and s.leaves==0)
+    s.tick(3)
+    assert(r.driverWait==27 and #s.lines==1 and not r.caption)
+    if mode=="return" then
+        s.tick(25)
+        s.driver,s.vehicle=s.player,s.cab
+        s.tick(1)
+        assert(not r.driverWait and r.phase=="drive" and r.elapsed==29 and s.greeted==1)
+        assert(s.stopped==stopped and #s.routes==2 and #s.lines==1)
+        s.speed=0
+        complete(s)
+        assert(s.writes==1 and r.receipt.stars==5)
+        continue
+    elseif mode=="expiry" then s.tick(27)
+    elseif mode=="boundary" then s.driver,s.vehicle=s.player,s.cab; s.tick(27)
+    elseif mode=="long frame" then s.tick(40)
+    elseif mode=="cab" then s.vehicle="other"; s.tick()
+    elseif mode=="wanted" then s.wanted=1; s.tick()
+    elseif mode=="death" then s.dead=s.player; s.tick()
+    elseif mode=="damage" then s.drivable=false; s.tick()
+    elseif mode=="lost" then s.inside,s.sitting,s.walking=false,nil,true; s.tick(2)
+    elseif mode=="reset" then Ride.reset(r,false)
+    elseif mode=="cancel" then s.tick(0,"skip"); s.tick(0,"skip")
+    elseif mode=="stolen" then s.driver="thief"; s.tick() end
+    assert((r.phase=="home" or r.phase=="cancel") and not r.driverWait and s.writes==0 and s.leaves==0,mode)
+end
+print("PASS driver wait 29/30, missed frame, passenger loss, mission reset, stolen car and hard cancellations")
+
+for _,mode in {"paid","bank","unsafe","moving","manual","lost","timeout","mission","finish","wear","gap","continuous","nearby"} do
+    local s,r=rig()
+    s.drive()
+    s.speed=12
+    s.y+=550
+    s.body=0.90
+    s.tick(0.5)
+    assert(not r.earlyStop and r.crashes==1)
+    if mode=="continuous" then s.body=0.79 end
+    s.tick(if mode=="nearby" then 0.5 else 3)
+    if mode=="gap" then s.body=nil; s.tick(0.5) end
+    if mode=="finish" then s.at(2); s.speed=0 end
+    if mode=="wear" then s.engine=0.5 else s.body=0.65 end
+    s.tick(0.5)
+    if mode=="finish" then
+        assert(r.phase=="exit" and not r.earlyStop)
+        continue
+    elseif mode=="gap" or mode=="wear" or mode=="continuous" or mode=="nearby" then
+        assert(r.phase=="drive" and not r.earlyStop,mode)
+        continue
+    end
+    assert(r.earlyStop and r.phase=="drive" and s.leaves==0 and s.writes==0)
+    local partial=r.partial
+    assert(partial==15)
+    s.y+=120
+    s.tick(1)
+    assert(s.leaves==0 and r.partial==partial)
+    if mode=="manual" then s.tick(0,"skip"); s.tick(0,"skip")
+    elseif mode=="lost" then s.gone=s.fare; s.tick()
+    elseif mode=="mission" then Ride.reset(r,false)
+    else
+        s.speed=0
+        if mode=="unsafe" then
+            s.noPavement=true
+            s.tick(1)
+            assert(s.leaves==0 and r.phase=="drive")
+            s.noPavement=false
+        end
+        s.tick(1)
+        assert(r.phase=="exit" and s.leaves==1 and s.writes==0,mode)
+        if mode=="timeout" then s.tick(31)
+        else
+            if mode=="moving" then s.y+=6 end
+            s.uncertain=mode=="bank"
+            s.inside,s.walking,s.sitting=false,true,nil
+            s.tick()
+            if mode~="moving" then
+                assert(s.writes==1 and r.receipt.earlyStop and r.receipt.amount==partial)
+                assert(r.receipt.stars==1 and r.receipt.tip==0 and r.rating==1)
+                assert(r.income==(if mode=="bank" then 0 else partial))
+                s.tick(0)
+                assert(s.writes==1 and not r.earlyStop or (mode=="bank" and r.phase=="receipt" and s.writes==1))
+                continue
+            end
+        end
+    end
+    assert(s.writes==0 and not r.rating and not r.receipt,mode)
+end
+print("PASS distinct serious crashes, safe exit, frozen partial fare, ambiguous bank, no false payouts")
+
+for _,mode in {"normal","muted","busy"} do
+    local s,r=rig()
+    s.drive()
+    s.bump=true
+    s.tick(31)
+    assert(r.phase=="drive" and r.seatMissing and s.leaves==0 and s.writes==0)
+    s.bump=false
+    s.at(2)
+    s.y-=32
+    s.speed=10
+    s.mute=mode=="muted"
+    if mode=="busy" then s.playing=42 end
+    s.tick()
+    s.tick()
+    assert(not r.seatMissing and not r.caption and #s.lines==(if mode=="busy" then 0 else 1))
+    assert(r.thanked==(mode=="normal"))
+    s.speed=0
+    complete(s)
+    assert(s.writes==1 and r.receipt.stars==5)
+    if mode=="normal" then assert(#s.lines==2 and s.lines[2]==0x9AE2B3FC) end
+end
+print("PASS confirmed occupant during a sitting flag gap, approach thanks, mute and busy voice")

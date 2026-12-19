@@ -2,6 +2,8 @@
 local Ride = {}
 local OFFER, STALL = 15, 30
 local BOARD_LIMIT = 30
+local DRIVER_LIMIT = 30
+local MAJOR_BODY_LOSS = 0.08
 local EPSILON = 1e-6
 local TIP = 2
 local MAX_TIP, MAX_RUSH_TIP = 10, 100
@@ -45,6 +47,7 @@ end
 
 -- The profile owns the driver's choice. A car restriction lasts one order.
 local function clearOrder(r)
+    r.driverWait, r.earlyStop, r.kerb, r.partial = nil,nil,nil,nil
     if r.locked then r.economy = r.preferredEconomy end
     r.locked, r.preferredEconomy = false, nil
     r.tripMeters, r.tripEstimate, r.tripSource, r.client, r.options = nil, nil, nil, nil, nil
@@ -61,11 +64,12 @@ local function finish(r, reason)
     r.world.release()
 end
 
--- Losing the driver's seat while moving is a cancellation, never a drop-off.
+-- A cancellation is never a paid drop-off.
 -- Wait for a stop before requesting exit, and never settle this order.
 local function cancel(r, reason)
     Ride.trace(r,"cancel","reason="..reason)
     r.confirm = nil
+    r.driverWait, r.earlyStop, r.kerb, r.partial = nil,nil,nil,nil
     r.world.clearRoutes()
     clearRush(r)
     if r.passenger and r.world.alive() then
@@ -137,6 +141,7 @@ local function sampleDamage(r)
     -- A damaged engine may keep deteriorating. Require a clear engine
     -- step, or a fresh loss on both channels above body sensor noise.
     -- Missed samples widen the wear window but never erase a body hit.
+    local consecutive = r.missedSamples==0
     local wear = low.engine<1 and engine+EPSILON<0.005*(1+r.missedSamples)
     local combined = body>0.0001+EPSILON and not r.engineWear and r.missedSamples==0
     r.engineWear = wear and engine>EPSILON
@@ -148,10 +153,12 @@ local function sampleDamage(r)
     local newHit = hit and not r.takingDamage
     r.takingDamage = hit
     if hit then r.damageLoss += body+engine end
-    return newHit
+    -- Never infer a series of crashes from engine wear or a telemetry gap.
+    return newHit, newHit and consecutive and body+EPSILON>=MAJOR_BODY_LOSS
 end
 
 local function assess(r)
+    if r.earlyStop then return 1,0,"damage" end
     -- The first on-time stop decides the rating, even if health is unavailable.
     if r.rushWon then return 5, r.city.tip(5,r.regular,true), nil end
     if sampleDamage(r)==nil then return nil, 0, nil end
@@ -229,14 +236,15 @@ end
 
 local function settle(r,player)
     local stars, tip, why = assess(r)
+    local base = r.partial or r.amount
     local receipt = {id=r.id, from=r.from, to=r.to, why=why, result="unknown", income=r.income,
-        base=r.amount, tip=tip, stars=stars, amount=r.amount+tip}
+        base=base, tip=tip, stars=stars, amount=base+tip, earlyStop=r.earlyStop}
     if r.city then
-        receipt.tripMeters, receipt.tripEstimate = r.tripMeters, r.tripEstimate
+        if not r.earlyStop then receipt.tripMeters, receipt.tripEstimate = r.tripMeters, r.tripEstimate end
         receipt.demand, receipt.multiplier = r.demand, r.multiplier
         receipt.economy, receipt.locked = r.economy, r.locked
         receipt.client, receipt.regular = r.client, r.regular
-        receipt.urgent, receipt.seconds, receipt.rushWon = r.urgent, r.seconds, r.rushWon==true
+        receipt.urgent, receipt.seconds, receipt.rushWon = r.urgent and not r.earlyStop, r.seconds, r.rushWon==true
         if stars then receipt.review = r.city.review(stars,why,r.regular,receipt.rushWon) end
     end
     -- Commit terminal state before calling the external API. Even an exception
@@ -298,6 +306,8 @@ local function board(r, dt, player)
         r.missedSamples, r.engineWear = 0,false
         r.damageTimer, r.complaintTimer = 0,0
         r.distance = w.range(true)
+        r.initialGap, r.crashes, r.lastCrash = r.distance, 0, nil
+        r.waitVoice, r.thanked = false,nil
         r.phase, r.reason, r.unseated, r.seatMissing = "drive", nil, 0, false
         r.elapsed = 0
         return
@@ -394,8 +404,46 @@ local function account(r, command)
     return nil
 end
 
+-- The destination gap is available even when GPS returned no curve. Net
+-- progress never rewards detours. Freeze the reduced fare before the exit.
+local function requestStop(r)
+    r.earlyStop = true
+    r.kerbTimer = 0
+    r.rushWon, r.seconds = false, nil
+    r.world.clearRoutes()
+    local fraction = 1-r.distance/math.max(1,r.initialGap)
+    r.partial = math.clamp(math.floor(r.amount*fraction),1,math.floor(r.amount*0.9))
+    Ride.trace(r,"early_stop","reason=impacts amount="..r.partial)
+end
+
+local function driverAbsent(r,away,dt)
+    if not away and not r.driverWait then return false end
+    local left = (r.driverWait or DRIVER_LIMIT)-dt
+    if left<=EPSILON then
+        cancel(r,"driver")
+        return true
+    end
+    if not away then
+        Ride.trace(r,"returned","reason=driver")
+        r.driverWait = nil
+        return false
+    end
+    if not r.driverWait then
+        Ride.trace(r,"waiting","reason=driver")
+        r.motion.x,r.motion.fast,r.motion.turn,r.motion.time = nil,0,0,0
+    end
+    r.driverWait = left
+    if not r.waitVoice and left<=DRIVER_LIMIT-3 and r.complaintTimer<=0 and not r.earlyStop then
+        r.waitVoice = true
+        pcall(r.world.say,"waiting")
+        r.complaintTimer = 6
+    end
+    return true
+end
+
 local function update(r, player, dt, command)
     local w, phase = r.world, r.phase
+    local away = false
     if phase == "receipt" and command == "skip" then
         phase, r.phase, command = "home", "home", "accept"
     end
@@ -427,8 +475,9 @@ local function update(r, player, dt, command)
         end
         return
     else
-        local why = w.check(player, phase == "offer" or phase == "checking" or phase == "pickup")
-        if why then return cancel(r,why) end
+        local why = w.check(player, phase == "offer" or phase == "checking" or phase == "pickup",phase=="drive")
+        away = why=="away" and phase=="drive"
+        if why and not away then return cancel(r,why) end
         if r.passenger and not w.alive() then
             if phase~="pickup" and phase~="board" then return cancel(r,"lost") end
             replacePassenger(r)
@@ -526,8 +575,10 @@ local function update(r, player, dt, command)
         board(r,dt,player)
     elseif phase == "drive" then
         r.elapsed += dt
+        r.complaintTimer -= dt
         if r.urgent and r.rushWon==nil then
             r.seconds = math.max(0,r.limit-r.elapsed)
+            if away and r.seconds==0 then r.rushWon = false end
         end
         -- A seat lookup can lag behind the in-vehicle flag after boarding.
         local actual = w.passengerSeat(r.seat)
@@ -535,23 +586,56 @@ local function update(r, player, dt, command)
             if not r.seatMissing then Ride.trace(r,"seat_missing","mission=false") end
             r.seatMissing = true
             r.unseated += dt
-            if r.unseated >= STALL or (r.unseated >= 2 and w.clearOfVehicles()) then return cancel(r,"lost") end
+            if (r.unseated >= 2 and w.clearOfVehicles()) or
+                (r.unseated >= STALL and not (w.stillSeated and w.stillSeated(r.seat))) then
+                return cancel(r,"lost")
+            end
             -- Keep the last seat for retries. A confirmed passenger can still
             -- reach the first stop on the very frame the deadline expires.
-            if not r.urgent or not w.inCab() then return end
         else
+            if r.seatMissing then Ride.trace(r,"seat_found","mission=false") end
             r.seat, r.unseated, r.seatMissing = actual, 0, false
         end
+        if driverAbsent(r,away,dt) then return end
+        if actual==nil and (not r.urgent or not w.inCab() or r.earlyStop) then return end
         local strikes = r.motion.strikes
         comfort(r,dt)
         local complaint = if strikes<r.motion.strikes then r.motion.reason else nil
         r.damageTimer -= dt
-        r.complaintTimer -= dt
         r.distance = w.range(true)
         local arrived = r.distance <= w.radius and w.stopped()
+        local line = "grumble"
         if (r.damageTimer<=0 or arrived) and r.health then
             r.damageTimer = 0.5
-            if sampleDamage(r) then complaint = "damage" end
+            local hit,major = sampleDamage(r)
+            if hit then complaint = "damage" end
+            if major and not arrived and not r.earlyStop and actual~=nil then
+                line = "impact"
+                if not r.lastCrash or r.elapsed-r.lastCrash>=3 then
+                    r.crashes+=1
+                    r.lastCrash = r.elapsed
+                    if r.crashes>=2 then
+                        requestStop(r)
+                        if r.complaintTimer<=0 then pcall(w.say,"protest") end
+                        r.complaintTimer = 6
+                        return
+                    end
+                end
+            end
+        end
+        if r.earlyStop then
+            if not w.stopped() then return end
+            if not arrived then
+                r.kerbTimer -= dt
+                if r.kerbTimer>0 then return end
+                r.kerbTimer = 0.5
+                local ok,kerb = pcall(w.earlyKerb,r.seat)
+                if not ok or not kerb then return end
+                r.kerb = kerb
+            else
+                r.kerb = nil
+            end
+            arrived = true
         end
         -- Count the interval up to the first stop, including the deadline.
         -- A delayed exit task must not cost the driver the bonus.
@@ -559,14 +643,19 @@ local function update(r, player, dt, command)
             r.rushWon = arrived and r.elapsed<=r.limit+EPSILON
         end
         if arrived and w.leave() then
-            Ride.trace(r,"leave","reason=arrival")
+            Ride.trace(r,"leave",if r.earlyStop then "reason=early_stop" else "reason=arrival")
             r.phase, r.elapsed, r.retry, r.duration, r.confirm = "exit", 0, 8, r.elapsed, nil
             local unhappy = not r.rushWon and (r.damageLoss>0 or (not r.urgent and r.motion.strikes>0))
             r.farewell = if unhappy then "curt" else "bye"
-            r.saidBye = speak(r,r.farewell,r.farewell)
+            r.saidBye = speak(r,r.farewell,if r.thanked and not unhappy then "goodbye" else r.farewell)
         elseif complaint and r.complaintTimer<=0 then
-            speak(r,complaint,"grumble")
+            speak(r,complaint,line)
             r.complaintTimer = 6
+        elseif not arrived and r.thanked==nil and r.distance>w.radius and r.distance<=45
+            and r.elapsed>=15 and r.damageLoss==0 and r.motion.strikes==0 and r.complaintTimer<=0
+            and r.health and actual~=nil and not w.stopped() then
+            local ok,said = pcall(w.say,"thanks")
+            r.thanked = ok and said==true
         end
     elseif phase == "exit" then
         r.elapsed += dt
@@ -575,12 +664,12 @@ local function update(r, player, dt, command)
             r.damageTimer = 0.5
             sampleDamage(r)
         end
-        local ready = w.stopped() and w.range(true) <= w.radius
+        local ready = if r.kerb then w.atKerb(r.kerb) else w.stopped() and w.range(true) <= w.radius
         if r.elapsed >= STALL then
             cancel(r,"blocked")
         elseif w.outside() then
             if ready then
-                if not r.saidBye then pcall(w.say,r.farewell) end
+                if not r.saidBye then pcall(w.say,if r.thanked and r.farewell=="bye" then "goodbye" else r.farewell) end
                 settle(r,player)
             else cancel(r,"blocked") end
         elseif r.elapsed >= r.retry then

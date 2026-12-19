@@ -279,8 +279,18 @@ function Game.new(host, dispatch)
         bye={0x697B520F,0x6BAB3DDF},
         curt={0x3844C3A7,0x697B520F},
         grumble={0x26EE6CFC,0xE49E566B,0xD24FF087},
+        -- Use only existing ambient contexts. A voice may lack any of these.
+        impact={0xE49E566B,0x26EE6CFC},
+        waiting={0xD24FF087},
+        protest={0x26EE6CFC,0xE49E566B},
+        thanks={0x697B520F},
+        goodbye={0x9AE2B3FC},
     }
     function world.say(line)
+        if line~="hello" then
+            local playing = optional("AUDIO::_GET_PLAYING_SPEECH_CONTEXT","h->u32",fare)
+            if playing and playing~=0 then return false end
+        end
         local b = buffer.create(0x80)
         buffer.writeu32(b,0x18,0xFFFFFFFF)
         buffer.writeu32(b,0x1C,0xA7D938A5)
@@ -299,11 +309,19 @@ function Game.new(host, dispatch)
         return free(0) or free(1) or free(2)
     end
 
-    function world.check(player, requireSeat)
+    function world.check(player, requireSeat, allowWalk)
         if not exists(player) or call("PED::IS_PED_DEAD_OR_DYING", "h,b->b", player, true) ~= false then return "driver" end
         if call("PLAYER::GET_PLAYER_WANTED_LEVEL", "h->i32", player) ~= 0 then return "wanted" end
         local current = call("PED::GET_VEHICLE_PED_IS_USING", "h,b->h", player, false)
-        if not exists(current) or (cab and cab ~= current)
+        local away = false
+        if allowWalk and cab then
+            if not exists(cab) then return "damage" end
+            if current~=cab and current~=NO_ENTITY and exists(current) then return "driver" end
+            local driver = occupantAt(-1)
+            if driver and driver~=player then return "driver" end
+            away = current~=cab or driver~=player
+            current = cab
+        elseif not exists(current) or (cab and cab ~= current)
             or call("VEHICLE::GET_PED_IN_VEHICLE_SEAT", "h,i32->h", current, -1) ~= player then return "driver" end
         if call("ENTITY::IS_ENTITY_DEAD", "h->b", current) ~= false
             or call("VEHICLE::IS_VEHICLE_DRIVEABLE", "h,b,b->b", current, false, false) ~= true then return "damage" end
@@ -322,6 +340,7 @@ function Game.new(host, dispatch)
             comfort = if world.experimental then classify(model) else nil
         end
         if requireSeat and not world.hasFreeSeat() then return "full" end
+        if away then return "away" end
         return nil
     end
 
@@ -608,6 +627,17 @@ function Game.new(host, dispatch)
             local got, speed = pcall(call,"ENTITY::GET_ENTITY_SPEED","h->f32",cab)
             if got and type(speed)=="number" then speedText = string.format("%.2f",speed) end
         end
+        if checked and valid and fare and (event=="seat_missing" or event=="seat_found" or event=="cancel") then
+            local ok, state = pcall(function()
+                if not exists(fare) then return "gone" end
+                return string.format("inCab=%s onFoot=%s occupant=%s owned=%s",
+                    tostring(call("PED::IS_PED_IN_VEHICLE","h,h,b->b",fare,cab,false)),
+                    tostring(call("PED::IS_PED_ON_FOOT","h->b",fare)),
+                    tostring(seat~=nil and occupantAt(seat)==fare),
+                    tostring(call("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",fare)))
+            end)
+            if ok then details ..= " "..state end
+        end
         host.log(string.format("[Yandaxi] ride %s %s phase=%s route=%s->%s seat=%s pos=%s mps=%s",
             event,details,phase,tostring(world.from),tostring(world.to),tostring(seat),posText,speedText))
     end
@@ -796,6 +826,22 @@ function Game.new(host, dispatch)
         if bike then k = if (from.x-c.x)*fy - (from.y-c.y)*fx < 0 then -1.1 else 1.1 end
         local offset = if bike then -0.55 elseif seat==0 then 0.6 else -0.7
         return {x=c.x+fy*k+fx*offset, y=c.y-fx*k+fy*offset, z=c.z}
+    end
+
+    -- Early termination needs a nearby dry, off-road place on the exit side.
+    -- Normal destination stops continue to use the catalog's validated kerb.
+    function world.earlyKerb(seat)
+        if seat==nil or not world.stopped() then return false end
+        local p = door(seat,position(fare))
+        local q = safePoint(p,true) or safePoint(p,false)
+        if not q or distance(q,p)>3.5 or math.abs(q.z-p.z)>1.25 then return false end
+        local c = position(cab)
+        if (q.x-c.x)*(p.x-c.x)+(q.y-c.y)*(p.y-c.y)>0 then return c end
+        return false
+    end
+
+    function world.atKerb(point)
+        return world.stopped() and distance(position(cab),point)<=2
     end
 
     local function plan(player,range,now)
@@ -1126,6 +1172,15 @@ function Game.new(host, dispatch)
             end
         end
         return nil
+    end
+
+    -- The sitting animation can briefly disappear near scripted transitions.
+    -- Keep only the original fare and seat. Never reseat a pedestrian or
+    -- trigger a drop-off while the animation is unconfirmed.
+    function world.stillSeated(seat)
+        return seat~=nil and occupantAt(seat)==fare
+            and call("PED::IS_PED_IN_VEHICLE","h,h,b->b",fare,cab,false)==true
+            and call("PED::IS_PED_ON_FOOT","h->b",fare)==false
     end
 
     function world.entering()

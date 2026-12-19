@@ -192,6 +192,7 @@ local function create()
             if sim.noTurn then error("turn unavailable") end
             return
         end
+        if name == "AUDIO::_GET_PLAYING_SPEECH_CONTEXT" then return sim.playing or 0 end
         if name == "AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE" then
             local context=buffer.readu32(b,0x10)
             assert(a==fare and sim.claimed)
