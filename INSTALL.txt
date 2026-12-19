@@ -1,9 +1,8 @@
-YANDAXI TAXI 0.4.6-city.11   |   Windows x64   |   GTA VI 1.0.2.1
+YANDAXI TAXI 0.4.6-city.12   |   Windows x64   |   GTA VI 1.0.2.1
 
 РУССКИЙ
 
 Для одиночной игры нужны VODKA и VISE 0.9.0 с Luau.
-В разделе [vise] файла vise.ini оставьте game_tick = frame.
 Перед первой поездкой сделайте отдельное сохранение. Персонаж
 получит игровые деньги.
 
@@ -22,14 +21,23 @@ YANDAXI TAXI 0.4.6-city.11   |   Windows x64   |   GTA VI 1.0.2.1
 убран, Enter / A принимает новый заказ, Delete / X пропускает.
 Справа вверху на четыре секунды появляется уведомление об отмене
 заказа, автоматическом снятии с линии, проблеме с посадкой или
-истечении времени срочного заказа. Чек имеет приоритет.
+истечении времени срочного заказа. Чек имеет приоритет. Пока телефон
+убран, надпись «Ищем заказ» показывает, что поиск продолжается.
 
 Примите заказ (Enter / A / ×) и следуйте по GPS. Мод заранее готовит
-пассажира у места подачи. Если вся площадка в кадре, поверните камеру,
+пассажира у места подачи. Если при близкой подаче вся площадка в кадре, поверните камеру,
 чтобы освободить место для его появления. С первой остановки в зоне
 подачи на посадку даётся 30 секунд. Оставьте проход к передней
 пассажирской двери. Если посадка не удалась, клиент попробует
 другое свободное место. При отмене по таймеру оплаты нет.
+
+Если вы вышли из машины во время поездки, вернитесь за руль той же
+машины до конца отсчёта в 30 секунд. Пересадка в другую машину отменяет
+заказ. Срок срочного заказа продолжает идти. Пауза останавливает оба таймера.
+После двух сильных ударов пассажир может попросить завершить поездку.
+Остановитесь у безопасной обочины. После высадки вы получите частичную
+оплату и одну звезду без чаевых и бонуса за срочность.
+
 После оплаты поиск продолжится сам. Чтобы уйти с линии,
 откройте Yandaxi Taxi и нажмите Enter / A на чеке или Delete / X во время поиска.
 
@@ -60,7 +68,6 @@ Backspace / B возвращает в профиль. Настройки дей�
 ENGLISH
 
 You need single-player GTA VI, VODKA and VISE 0.9.0 with Luau.
-Keep game_tick = frame under [vise] in vise.ini.
 Make a separate save before your first trip. Fares pay in-game money.
 
 1. Close the game and extract this ZIP into a separate folder.
@@ -77,14 +84,23 @@ a trip press Backspace or B to stow the phone. GPS stays active.
 With the phone away press Enter / A to accept, Delete / X to skip.
 Four-second notices at the top right explain cancellations, automatic
 offline status, blocked pickups and missed rush deadlines.
-The receipt takes priority.
+The receipt takes priority. A small search indicator appears while
+the phone is away and Yandaxi is looking for the next order.
 
 Accept an order (Enter / A / ×) and follow the GPS. The passenger is prepared
-as you approach. If the entire pickup area is in view, turn the camera
+as you approach. For nearby pickups with the entire area in view, turn the camera
 to leave room for the passenger to appear off screen. Boarding has a single
 30-second limit from the first stop in the pickup zone. Leave room at the
 front passenger door. If entry fails, the passenger tries another available
 seat. A timeout cancels the order without payment.
+
+If you step out mid-trip, return to the same driver's seat before the
+30-second countdown ends. Switching vehicles cancels the ride. Rush time
+keeps running while you are away. Pausing the game freezes both timers.
+After two serious impacts the passenger may ask to end the trip early.
+Pull over somewhere safe. After the passenger exits, you receive a partial
+fare and one star with no tip or rush bonus.
+
 Orders resume after payment. To go offline, open Yandaxi Taxi and
 press Enter / A on the receipt or Delete / X while searching.
 
