@@ -85,6 +85,46 @@ local function rig()
     return s,r
 end
 
+for _,mode in {"wait","late","partial","destination"} do
+    local s,r=rig()
+    s.drive()
+    assert(r.urgent and r.seconds==10)
+    if mode=="wait" or mode=="late" then
+        s.vehicle,s.driver=nil,nil
+        s.tick(2)
+        assert(r.driverWait==28 and r.seconds==8)
+        s.tick(0)
+        assert(r.driverWait==28 and r.seconds==8)
+        s.tick(if mode=="late" then 9 else 2)
+        s.driver,s.vehicle=s.player,s.cab
+        local receipt=s.drop(1)
+        assert(receipt.rushWon==(mode=="wait") and s.writes==1)
+    else
+        s.body=0.89
+        s.tick(0.5)
+        s.tick(3)
+        if mode=="destination" then s.at(2) else s.y+=550 end
+        s.body=0.78
+        s.tick(0.5)
+        if mode=="partial" then
+            assert(r.earlyStop and r.rushWon==false and not r.seconds and s.writes==0)
+            s.tick(1)
+        end
+        assert(r.phase=="exit")
+        s.inside,s.walking,s.sitting=false,true,nil
+        s.tick(0)
+        local bill=r.receipt
+        if mode=="partial" then
+            assert(bill.earlyStop and not bill.urgent and not bill.tripMeters and bill.review=="damage")
+            assert(bill.tip==0 and bill.base==bill.amount and bill.amount==30 and s.saved=="41")
+        else
+            assert(not bill.earlyStop and bill.rushWon and bill.stars==5 and s.saved=="45")
+        end
+        assert(s.writes==1 and #r.history==1)
+    end
+end
+print("PASS urgent countdown through driver absence, early receipt and destination precedence")
+
 do
     local s,r = rig()
     assert(r.dev.experimental)
