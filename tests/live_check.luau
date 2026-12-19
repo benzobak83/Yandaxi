@@ -5,7 +5,7 @@ local Ride = require("../scripts/lib/yandaxi_ride")
 local start = require("./live")
 local scenario = require("./scenario")
 
-local function simulate(mode, mutate, seed, tipRoll)
+local function simulate(mode, mutate, seed, tipRoll, passenger)
     local s = create()
     s.x,s.y,s.nodes = 1715.5,174.1,true
     local tick, report, spawned, current
@@ -69,12 +69,28 @@ local function simulate(mode, mutate, seed, tipRoll)
         return world
     end}
     local controller = table.clone(Ride)
+    local legacyRoll
     controller.new = function(world,ratings,saveRatings,random)
         assert(ratings==nil and saveRatings==nil,"unexpected rating storage")
-        current = Ride.new(world,ratings,saveRatings,random)
+        current = Ride.new(world,ratings,saveRatings,function(low,high)
+            -- Emulate the boarding contract only on the pre-I-07 Ride.
+            if passenger~=nil and low==1 and high==3 then
+                legacyRoll = random(1,30)
+                return 3
+            end
+            return random(low,high)
+        end)
         return current
     end
-    start(host,adapter,controller,mode=="allowed" or mode=="unknown",seed and scenario,seed,tipRoll)
+    controller.step = function(r,...)
+        local event,err = Ride.step(r,...)
+        if r.phase=="drive" then
+            if legacyRoll and legacyRoll>=28 then r.caption = "tipsy" end
+            if mode=="wrong-caption" then r.caption = "hello" end
+        end
+        return event,err
+    end
+    start(host,adapter,controller,mode=="allowed" or mode=="unknown",seed and scenario,seed,tipRoll,passenger)
     for _=1,1500 do
         tick(0.1)
         if s.leaves>0 and mode~="no-exit" then
@@ -118,6 +134,20 @@ assert(invalid.status=="FAIL" and invalid.payments==0)
 local a,b = simulate("normal",nil,130),simulate("normal",nil,130)
 assert(a.status=="PASS" and b.status=="PASS" and a.amount==b.amount)
 print("PASS one seeded live offer, with and without tips, invalid inputs never pay")
+
+for _,kind in {"tipsy","regular"} do
+    local result = simulate("normal",nil,130,100,kind)
+    assert(result.status=="PASS" and result.amount==32,tostring(result.message))
+    assert(result.preset.passenger==kind and result.passenger==kind)
+    assert((result.passengerRoll>=28)==(kind=="tipsy"))
+    local seeded = simulate("normal",nil,130,nil,kind)
+    assert(seeded.status=="PASS" and seeded.amount==a.amount)
+end
+local mismatch = simulate("wrong-caption",nil,130,1,"tipsy")
+assert(mismatch.status=="FAIL" and mismatch.payments==0 and mismatch.passenger=="regular")
+local unknown = simulate("normal",nil,130,1,"unknown")
+assert(unknown.status=="FAIL" and unknown.payments==0)
+print("PASS requested and observed passenger, caption mismatch and invalid preset never pay")
 
 local function failed(mode,reason,mutate)
     local result = simulate(mode,mutate)

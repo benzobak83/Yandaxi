@@ -1,5 +1,6 @@
 """Launch a disposable, offline VISE session. Keep all test scripts out of the ZIP."""
 import argparse
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = Path.home() / "Downloads/GTA.6.Recomp-InsaneRamZes/Vodka-v0.5.5"
+PASSENGERS = ("tipsy", "regular")
 
 
 def _check_path(path):
@@ -35,11 +37,17 @@ def _copy_tree(source, dest, *patterns):
     shutil.copytree(source, dest, ignore=checked)
 
 
-def stage(source, runtime, allow_mission=False, *, seed=None, tip_roll=None):
+def _validate_preset(seed, tip_roll, passenger):
     if seed is not None and (type(seed) is not int or not 1 <= seed <= 2147483646):
         raise ValueError("seed must be an integer from 1 to 2147483646")
     if tip_roll is not None and (seed is None or type(tip_roll) is not int or not 1 <= tip_roll <= 100):
         raise ValueError("tip roll requires a seed and an integer from 1 to 100")
+    if passenger is not None and (seed is None or type(passenger) is not str or passenger not in PASSENGERS):
+        raise ValueError("--passenger requires --seed and either tipsy or regular")
+
+
+def stage(source, runtime, allow_mission=False, *, seed=None, tip_roll=None, passenger=None):
+    _validate_preset(seed, tip_roll, passenger)
     source = source.resolve(strict=True)
     if runtime.resolve().is_relative_to(source):
         raise ValueError("Use an empty runtime outside the source directory")
@@ -81,6 +89,8 @@ def stage(source, runtime, allow_mission=False, *, seed=None, tip_roll=None):
     if seed is not None:
         shutil.copy2(ROOT / "tests/scenario.luau", lib / "scenario.luau")
         extra = f',require("scenario"),{seed},{tip_roll if tip_roll is not None else "nil"}'
+        if passenger is not None:
+            extra += "," + json.dumps(passenger)
     (runtime / "scripts/yandaxi_live.luau").write_text(
         'local start = require("live_scenario")\n'
         f'start(vise,require("yandaxi_game"),require("yandaxi_ride"),{json.dumps(allow_mission)}{extra})\n',
@@ -99,10 +109,16 @@ def _read_state(report):
     return state
 
 
-def _read_report(report, allow_mission):
+def _read_report(report, allow_mission, *, passenger=None):
     state = _read_state(report)
     if not state or state["status"] != "PASS":
         return state
+    if passenger is not None:
+        preset, roll = state.get("preset"), state.get("passengerRoll")
+        if (not isinstance(preset, dict) or preset.get("passenger") != passenger
+                or state.get("passenger") != passenger or type(roll) is not int
+                or not 1 <= roll <= 30 or (roll >= 28) != (passenger == "tipsy")):
+            return None
     trace = state.get("trace")
     if not isinstance(trace, list) or trace[-4:] != ["board", "drive", "exit", "receipt"]:
         return None
@@ -172,18 +188,28 @@ def run(source, timeout, allow_mission, *, prepare=None, read_report=_read_repor
     return _monitor(process, report, timeout, allow_mission, read_report)
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+def _parse_args(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--source", type=Path, default=DEFAULT)
     parser.add_argument("--timeout", type=int, default=1200)
     parser.add_argument("--seed", type=int, help="Local RNG for the first QA offer")
     parser.add_argument("--tip-roll", type=int, help="Fix the 1..100 tip roll for --seed")
+    parser.add_argument("--passenger", choices=PASSENGERS, help="Fix the first passenger for --seed")
     parser.add_argument("--allow-mission", action="store_true",
                         help="Exercise ride modules even if the copied save opens in a mission")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
-        def prepare(source, runtime, allow):
-            stage(source, runtime, allow, seed=args.seed, tip_roll=args.tip_roll)
-        raise SystemExit(run(args.source, args.timeout, args.allow_mission, prepare=prepare))
+        _validate_preset(args.seed, args.tip_roll, args.passenger)
+    except ValueError as error:
+        parser.error(str(error))
+    return args
+
+
+if __name__ == "__main__":
+    args = _parse_args()
+    try:
+        prepare = partial(stage, seed=args.seed, tip_roll=args.tip_roll, passenger=args.passenger)
+        read_report = partial(_read_report, passenger=args.passenger)
+        raise SystemExit(run(args.source, args.timeout, args.allow_mission, prepare=prepare, read_report=read_report))
     except (OSError, ValueError) as error:
         parser.exit(2, f"No verdict: {error}\n")

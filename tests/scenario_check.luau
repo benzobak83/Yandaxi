@@ -5,10 +5,13 @@ local create = require("./fake_world")
 local scenario = require("./scenario")
 
 -- Use real catalog coordinates, including the stop labels shown to the driver.
-local function replay(seed, roll, skip)
+local function replay(seed, roll, skip, passenger)
     local s = create()
-    local settings = {seed=seed, pickup=1, destination=3, tipRoll=roll}
-    local dispatch, random = scenario(settings, places, s.dispatch, s.random)
+    local settings = {seed=seed, pickup=1, destination=3, tipRoll=roll, passenger=passenger}
+    local dispatch, random = scenario(settings, places, s.dispatch, function(low,high)
+        if low==1 and high==30 then return 19 end
+        return s.random(low,high)
+    end)
     settings.destination = 2
     local r = Ride.new(Game.new(s.host, dispatch), nil, nil, random)
     local function step(command, dt)
@@ -46,6 +49,7 @@ local function replay(seed, roll, skip)
     assert(r.phase=="checking" and r.delay==9)
     step(nil, 9)
     assert(r.phase=="offer" and r.from==45 and r.to==164)
+    assert(random(1,30)==19)
     assert(random(1,100)==80 and s.draws==1)
     return delay, chat, tip
 end
@@ -55,7 +59,7 @@ local d,e,f = replay(130,50,false)
 assert(a==d and b==e and c==2 and f==2)
 local alt,_,noTip = replay(131,51,false)
 assert(alt~=a and noTip==0)
-replay(130,1,true)
+replay(130,1,true,"tipsy")
 local seedDelay,seedChat,seedTip = replay(130,nil,false)
 local againDelay,againChat,againTip = replay(130,nil,false)
 assert(seedDelay==againDelay and seedChat==againChat and seedTip==againTip and seedTip==2)
@@ -68,9 +72,32 @@ end
 print("PASS deterministic offer, tip boundary, automatic next order and skip")
 
 local s = create()
+for _,kind in {"tipsy","regular"} do
+    -- Seed 27 naturally rolls tipsy, seed 130 naturally rolls regular.
+    local seed = if kind=="regular" then 27 else 130
+    local options = {seed=seed,pickup=1,destination=3,passenger=kind}
+    local dispatch,draw = scenario(options,places,s.dispatch,s.random)
+    options.passenger = nil
+    local plain,control = scenario(options,places,s.dispatch,s.random)
+    dispatch()
+    plain()
+    assert((control(1,30)>=28)~=(kind=="tipsy"))
+    local roll = draw(1,30)
+    assert(roll>=1 and roll<=30 and (roll>=28)==(kind=="tipsy"))
+    assert(draw(1,100)==control(1,100) and draw(1,30)==control(1,30))
+end
+local start,draw = scenario({seed=130,pickup=1,destination=3,passenger="tipsy",tipRoll=51},
+    places,s.dispatch,s.random)
+start()
+assert(draw(1,100)==51 and draw(1,3)==2 and draw(2,30)==19)
+assert(draw(1,30)>=28 and draw(1,100)==51 and draw(1,30)==16)
+print("PASS one boarding override only, unchanged seeded and explicit tips")
+
 for _,bad in {
     {seed=0}, {seed=1.5}, {seed=math.huge}, {pickup=0}, {destination=1},
     {destination=#places+1}, {tipRoll=0}, {tipRoll=101}, {tipRoll=false}, {typo=true},
+    {passenger=false}, {passenger=1}, {passenger={}}, {passenger=""}, {passenger="Tipsy"},
+    {passenger="regular "}, {passenger="unknown"},
 } do
     local config:any = {seed=1, pickup=1, destination=3}
     for key,value in bad do config[key] = value end

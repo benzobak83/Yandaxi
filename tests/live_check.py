@@ -56,6 +56,34 @@ class Staging(unittest.TestCase):
         self.assertIn(b'false,require("scenario"),130,100)', staged["scripts/yandaxi_live.luau"])
         self.assertEqual(staged["scripts/lib/scenario.luau"], (live.ROOT / "tests/scenario.luau").read_bytes())
 
+    def test_passenger_cli_and_staging(self):
+        before = files(self.source)
+        for kind, extra, roll in (("tipsy", [], "nil"), ("regular", ["--tip-roll", "1"], "1")):
+            args = live._parse_args(["--source", str(self.source), "--seed", "130", "--passenger", kind, *extra])
+            runtime = self.runtime / kind
+            live.stage(args.source, runtime, args.allow_mission, seed=args.seed, tip_roll=args.tip_roll,
+                       passenger=args.passenger)
+            staged = files(runtime)
+            entry = (runtime / "scripts/yandaxi_live.luau").read_text("ascii")
+            self.assertTrue(entry.endswith(f'false,require("scenario"),130,{roll},"{kind}")\n'))
+            self.assertNotIn("scripts/.data/yandaxi.json", staged)
+            self.assertIn("scripts/lib/scenario.luau", staged)
+        self.assertEqual(files(self.source), before)
+
+    def test_passenger_rejected_before_copy(self):
+        injection = 'tipsy"); error("injected") --'
+        with patch("sys.stderr"):
+            for argv in (["--passenger", "tipsy"], ["--seed", "0", "--passenger", "regular"],
+                         ["--seed", "1", "--passenger", "Tipsy"], ["--seed", "1", "--passenger", injection]):
+                with self.subTest(argv=argv), self.assertRaises(SystemExit) as error:
+                    live._parse_args(argv)
+                self.assertEqual(error.exception.code, 2)
+        for seed, kind in ((None, "regular"), (1, ""), (1, "tipsy "), (1, True), (1, 1),
+                           (1, ["tipsy"]), (1, "unknown"), (1, injection)):
+            with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, "passenger"):
+                live.stage(self.source, self.runtime, seed=seed, passenger=kind)
+        self.assertEqual(files(self.runtime), {})
+
     def test_isolated_copy(self):
         before = files(self.source)
         live.stage(self.source, self.runtime)
@@ -210,6 +238,20 @@ class Monitor(unittest.TestCase):
         self.assertEqual(live._monitor(self.process, self.report, 1, True), 0)
         self.write(status="PASS")
         self.assertEqual(live._monitor(self.process, self.report, 1, True), 2)
+
+    def test_passenger_verdict_requires_matching_preset_roll_and_observation(self):
+        self.write(**RECEIPT)
+        self.assertIsNone(live._read_report(self.report, False, passenger="tipsy"))
+        for kind, roll in (("regular", 1), ("regular", 27), ("tipsy", 28), ("tipsy", 30)):
+            result = RECEIPT | dict(preset={"passenger": kind}, passenger=kind, passengerRoll=roll)
+            self.write(**result)
+            self.assertEqual(live._read_report(self.report, False, passenger=kind), result)
+            other = "regular" if kind == "tipsy" else "tipsy"
+            for change in (dict(preset={"passenger": other}), dict(passenger=other),
+                           dict(passengerRoll=28 if kind == "regular" else 27), dict(passengerRoll=True),
+                           dict(passengerRoll=0), dict(passengerRoll=31)):
+                self.write(**(result | change))
+                self.assertIsNone(live._read_report(self.report, False, passenger=kind))
 
     def test_timeout_does_not_stop_process_or_accept_late_pass(self):
         self.write(status="RUNNING", phase="waiting for free roam")
