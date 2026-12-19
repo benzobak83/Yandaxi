@@ -255,12 +255,19 @@ do
     s.noOutfit=true
     s.accept()
     s.at(1)
+    s.realPosition=true
+    s.x+=90
     local first=s.loading
     s.noOutfit=false
     s.tick(0.5)
     assert(s.spawns==0 and s.loading~=first and s.outfit)
     s.tick(0.25)
     assert(s.claims==1 and s.spawns==1 and not s.outfit and s.freed==1)
+    local expected
+    for _,entry in require("../scripts/lib/yandaxi_models") do
+        if entry.model==s.spawn.model then expected=entry.idle end
+    end
+    assert(expected and s.scenario==expected)
 end
 do
     local s,r=rig()

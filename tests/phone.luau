@@ -227,18 +227,26 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
         r.event = nil
         return r.render()
     end
-    function r.init(testHost,display,city)
+    function r.init(testHost,display,city,packaged)
         local render = table.clone(UI)
         function render.draw(surface,view,...)
             r.view = view
             return UI.draw(surface,view,...)
         end
-        install(testHost or host, {
+        local inputs = {
             gameUI=game, phoneApp=app, phone=Phone, ui=render, ride=Ride, game=Game,
             random=sim.random, dispatch=sim.dispatch, glass=tracking and Glass, display=display,
             controls=if city then require("../scripts/lib/yandaxi_controls") else nil,
             city=if city then require("../scripts/lib/yandaxi_city") else nil,
-        })
+        }
+        if packaged then
+            local deps=table.clone(packaged.deps)
+            deps.gameUI,deps.phoneApp,deps.ui=game,app,render
+            deps.random,deps.dispatch,deps.display=sim.random,sim.dispatch,display
+            packaged.install(testHost or host,deps)
+        else
+            install(testHost or host,inputs)
+        end
         r.render()
         r.step()
     end
@@ -803,13 +811,13 @@ print("PASS City profile, offer, payment, reviews, history and independent stora
 
 -- Use the actual City, Game and Ride together. The simulated coordinates
 -- describe a straight road of 1144 m, distinct from the pickup ETA of 1234.
-for _,mode in {"measured","broken","late","unknown","damaged","paused"} do
+local function sampledRide(mode,packaged)
     local p=rig("ru")
     local s=p.sim
     s.random=function(low) return low end
     s.blank=if mode=="broken" then 2 else nil
     s.uncertain=mode=="unknown"
-    p.init(nil,nil,true)
+    p.init(nil,nil,true,packaged)
     p.begin()
     p.finish()
     assert(p.view.dev.experimental and p.view.dev.urgent==nil)
@@ -821,7 +829,7 @@ for _,mode in {"measured","broken","late","unknown","damaged","paused"} do
         assert(ride.amount==32 and not ride.urgent and not ride.tripMeters)
         press(p,"X")
         assert(s.writes==0)
-        continue
+        return
     end
     assert(ride.tripSource=="curve" and math.round(ride.tripMeters)==1144)
     assert(ride.amount==30 and ride.urgent and math.ceil(ride.seconds)==85)
@@ -859,6 +867,7 @@ for _,mode in {"measured","broken","late","unknown","damaged","paused"} do
     p.step(1600)
     assert(s.writes==1)
 end
+for _,mode in {"measured","broken","late","unknown","damaged","paused"} do sampledRide(mode,nil) end
 print("PASS City sampled path and deadline through phone, fallback, pause, driving fault and uncertain credit")
 
 for _,mode in {"pulse","sustained","session","loading","unknown","lost","log failure","stopped","arrived","retry"} do
@@ -1538,7 +1547,8 @@ for _,mode in {"driver","wanted","damage","stall","late","mission","skip","expir
         p.step(3600)
         table.clear(drawn)
         p.step()
-        assert(not drawn.receipt and drawn.notice.reason==(if mode=="next" then "full" else "driver"))
+        assert(not drawn.receipt and drawn.notice.kind=="offline")
+        assert(drawn.notice.reason==(if mode=="next" then "full" else "driver"))
     end
 end
 print("PASS folded notices, auto offline, approach, cancellation, deadline, receipt priority and quiet skips")
@@ -1578,3 +1588,9 @@ do
     assert(p.lines==0)
 end
 print("PASS no parking overlay, waiting status, passenger marker and drop-off")
+
+return function(packaged)
+    assert(packaged and packaged.deps.city)
+    sampledRide("damaged",packaged)
+    print("PASS packaged ride")
+end

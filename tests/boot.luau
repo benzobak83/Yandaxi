@@ -3,14 +3,13 @@ local function noop() end
 local function yes() return true end
 local registered = false
 local tick, unload
-local builtin = {
-    update=noop,
+local gameUI = {update=noop, close_all=function() registered=false end}
+local phoneApp = {
     register_home=function(tile)
         assert(tile.id=="yandaxi" and tile.icon_key==42 and not registered)
         registered=true
         return 1
     end,
-    close_all=function() registered=false end,
 }
 local host = {
     on_tick=function(fn) tick=fn end,
@@ -30,7 +29,7 @@ local host = {
     },
 }
 return function(start)
-    start(host,builtin)
+    start(host,gameUI,phoneApp)
     assert(tick and unload)
     tick(0.016)
     assert(registered)

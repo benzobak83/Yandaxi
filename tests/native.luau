@@ -85,7 +85,7 @@ for _,lang in {"ru","en"} do
         table.clear(sprites)
         local economy=case[1]=="none"
         local offer={from=259,to=17,amount=if economy then 24 else 32,economy=economy,
-            remaining=case[3],offerDuration=15,meters=if economy then 1049.5 else 5.6,estimate=economy}
+            remaining=case[3],offerDuration=20,meters=if economy then 1049.5 else 5.6,estimate=economy}
         screen.hud(UI,offer,case[1],lang,"offer")
         local seen,addresses={},{}
         local digits,distance="",""
@@ -105,7 +105,7 @@ for _,lang in {"ru","en"} do
         assert(#addresses==2 and addresses[1]==offer.from and addresses[2]==offer.to)
         local fill=seen["hud_fill.png"]
         if case[3]==0 then assert(not fill)
-        else assert(math.abs(fill.w-198*case[3]/15)<1e-5) end
+        else assert(math.abs(fill.w-198*case[3]/20)<1e-5) end
     end
     assert(#paths==3)
     print("PASS",lang,"folded card anchor, tariff, pickup, endpoints, device buttons and countdown")

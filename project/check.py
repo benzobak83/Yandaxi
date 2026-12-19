@@ -45,8 +45,37 @@ def manifest():
     return runpy.run_path(str(ROOT / "tools/release.py"))
 
 
-# Project convention: literal imports only. The VISE entry point uses bare names.
-IMPORT = re.compile(r"""\brequire\b\s*\(\s*["']([a-z0-9_]+)["']\s*\)""")
+def imports(path):
+    """Return VISE module names and byte ranges of actual Luau require calls."""
+    tree = json.loads(command(tool("luau-ast"), path))
+    lines = path.read_bytes().replace(b"\r\n", b"\n").split(b"\n")
+    offsets = [0]
+    for line in lines:
+        offsets.append(offsets[-1] + len(line) + 1)
+
+    def offset(pos):
+        line, column = map(int, pos.split(","))
+        return offsets[line] + column
+
+    def walk(node):
+        if isinstance(node, list):
+            for item in node:
+                yield from walk(item)
+        elif isinstance(node, dict):
+            if node.get("type") == "AstExprCall" and node["func"].get("global") == "require":
+                args = node["args"]
+                if (len(args) != 1 or args[0]["type"] != "AstExprConstantString"
+                        or not re.fullmatch("[a-z0-9_]+", args[0]["value"])):
+                    raise ValueError(f"{path}: use literal module names")
+                start, end = node["location"].split(" - ")
+                yield args[0]["value"], offset(start), offset(end)
+                return
+            if node.get("global") == "require":
+                raise ValueError(f"{path}: use direct literal imports")
+            for child in node.values():
+                yield from walk(child)
+
+    return sorted(walk(tree["root"]), key=lambda item: item[1])
 
 
 def dependencies(files, root=ROOT):
@@ -55,14 +84,12 @@ def dependencies(files, root=ROOT):
     def visit(path, chain):
         if path not in files:
             raise ValueError("missing module: " + " -> ".join([*chain, path]))
+        if path in chain:
+            raise ValueError("import cycle: " + " -> ".join([*chain, path]))
         if path in visited:
             return
         visited.add(path)
-        source = (root / path).read_text("utf8")
-        source = re.sub(r"--[^\n]*", "", source)
-        if re.search(r"\brequire\b", IMPORT.sub("", source)):
-            raise ValueError(f"{path}: use literal module names")
-        for name in IMPORT.findall(source):
+        for name, _, _ in imports(root / path):
             if name not in ("game_ui", "phone_app"):
                 visit(f"scripts/lib/{name}.luau", [*chain, path])
 
@@ -80,7 +107,10 @@ SUPPORT = {"boot.luau", "controller.luau", "game.luau", "fake_world.luau", "scen
 
 
 def validate_sources():
-    known = SUPPORT | {n + ".luau" for n in LUAU} | {n + ".py" for n in PYTHON}
+    suites = [n + ".luau" for n in LUAU] + [n + ".py" for n in PYTHON]
+    if len(set(suites)) != len(suites) or SUPPORT.intersection(suites):
+        raise ValueError("duplicate or non-executable test in offline suites")
+    known = SUPPORT.union(suites)
     present = {p.name for p in (ROOT / "tests").iterdir() if p.suffix in (".luau", ".py")}
     if present != known:
         raise ValueError(f"unregistered or missing test files: {sorted(present ^ known)}")
@@ -140,7 +170,9 @@ def main():
     def check(name, run):
         nonlocal failed
         if name in results:
-            raise ValueError(f"duplicate check: {name}")
+            failed = True
+            results[name + ".duplicate"] = dict(status="FAIL", detail=f"duplicate check: {name}")
+            return
         try:
             detail = run()
             status = "PASS"
@@ -150,10 +182,11 @@ def main():
         print(name, status, detail)
 
     check("sources", validate_sources)
-    for name in LUAU:
-        check(name, lambda: suite(name))
-    for name in PYTHON:
-        check(name + ".py", lambda: command(sys.executable, "-B", f"tests/{name}.py").strip())
+    if not failed:
+        for name in LUAU:
+            check(name, lambda: suite(name))
+        for name in PYTHON:
+            check(name + ".py", lambda: command(sys.executable, "-B", f"tests/{name}.py").strip())
     for sheet in ("city_ui", "dev_controls"):
         check(sheet + ".sprites", lambda: command(sys.executable, "-B", f"tools/{sheet}.py", "--check").strip())
     check("analyze", lambda: command(tool("luau-analyze"), "scripts", "tests",

@@ -20,7 +20,7 @@ local function checkStorage(value,depth)
     return count
 end
 
-local function simulate(mode)
+local function simulate(mode, staged)
     local tick,unload,report
     local active,created,deleted = {},0,0
     local player,mission = 1,mode=="mission" or mode=="allowed"
@@ -96,7 +96,8 @@ local function simulate(mode)
         on_tick=function(fn) tick=fn end,
         on_unload=function(fn) unload=fn end,
     }
-    Geo.start(host,Game,places,"simulator",mode=="allowed" or mode=="unknown")
+    if staged then staged(host)
+    else Geo.start(host,Game,places,"simulator",mode=="allowed" or mode=="unknown") end
     for i=1,100 do
         tick(0.25)
         if i==12 then
@@ -139,6 +140,8 @@ assert(far.pickup.direct<100 and far.trip.direct>1800 and far.legacyEstimate==tr
 assert(port.trip.metric.value>1.7*port.trip.direct)
 assert(rural.trip.attempts[1].orientation=="reverse" and rural.trip.attempts[1].dir0.x==-1)
 for _,row in normal.rows do
+    assert(row.trip.source=="curve" and row.trip.estimate)
+    close(row.trip.planned,row.trip.metric.value)
     for _,key in {"pickup","trip"} do
         local leg = row[key]
         local p = leg.attempts[1]
@@ -167,6 +170,7 @@ assert(retry.rows[1].elapsed>=1.5 and retry.rows[1].elapsed<3)
 print("PASS missing ETA, alternate road, new probe and cleanup")
 
 local lost = simulate("no-road")
+assert(lost.rows[1].legacyEstimate==nil)
 assert(lost.status=="FAIL" and lost.failures==4 and lost.rows[1].legacyPickup==false)
 assert(lost.rows[1].trip.attempts[1].status=="no-id" and lost.rows[1].elapsed==3)
 local silent = simulate("silent")
@@ -212,3 +216,9 @@ assert(simulate("interrupted").status=="FAIL")
 assert(simulate("exception").status=="FAIL")
 assert(simulate("delete-error").cleanupFailed)
 print("PASS mission gate, unload, stale IDs, interruption, native and deletion errors")
+
+return function(staged)
+    local report=simulate("normal",staged)
+    assert(report.status=="PASS" and report.source=="VISE" and #report.rows==4)
+    print("PASS staged geo")
+end

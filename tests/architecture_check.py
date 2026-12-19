@@ -2,7 +2,6 @@
 import contextlib
 import io
 import json
-import re
 from pathlib import Path
 import sys
 import tempfile
@@ -12,6 +11,17 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "project"))
 import check
 import live
+import geo
+import live_check
+
+
+def relative_imports(path, prefix="./lib/"):
+    # luau-ast columns are byte offsets, including after non-ASCII text.
+    data = path.read_bytes().replace(b"\r\n", b"\n")
+    for module, start, end in reversed(check.imports(path)):
+        replacement = module if module in ("game_ui", "phone_app") else f'require("{prefix}{module}")'
+        data = data[:start] + replacement.encode() + data[end:]
+    return data.decode("utf8")
 
 
 class Architecture(unittest.TestCase):
@@ -37,40 +47,79 @@ class Architecture(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "literal"):
                 check.dependencies(files, root)
 
+            game.write_text('local msg="-- require"; require("yandaxi_child")')
+            with self.assertRaisesRegex(ValueError, "child.luau"):
+                check.dependencies(files, root)
+            game.write_text('--[=[\nrequire("missing")\n]=]\nreturn "require"')
+            self.assertEqual(check.dependencies(files, root), 2)
+            game.write_text('require("yandaxi_game")')
+            with self.assertRaisesRegex(ValueError, "cycle"):
+                check.dependencies(files, root)
+
     def test_entry_boots_with_only_shipped_modules(self):
-        # Luau CLI resolves relative paths. Supply VISE's two built-ins and run
-        # the actual entry, registration tick and teardown in a disposable tree.
-        with tempfile.TemporaryDirectory() as tmp:
+        # Use the real entry for registration. Capture its assembled dependencies
+        # at the install boundary for the deterministic phone simulator.
+        with tempfile.TemporaryDirectory(dir=check.ROOT) as tmp:
             root = Path(tmp)
             (root / "scripts/lib").mkdir(parents=True)
             for name in check.manifest()["FILES"]:
                 if not name.endswith(".luau"):
                     continue
-                source = (check.ROOT / name).read_text("utf8")
-
-                def relative(match):
-                    module = match[1]
-                    if module in ("game_ui", "phone_app"):
-                        return "builtin"
-                    prefix = "./lib/" if name == "scripts/yandaxi.luau" else "./"
-                    return f'require("{prefix}{module}")'
-
-                source = check.IMPORT.sub(relative, source)
-                if name == "scripts/yandaxi.luau":
-                    fixture = (check.ROOT / "tests/boot.luau").read_text("utf8")
-                    (root / "scripts/boot.luau").write_text(fixture, "utf8")
-                    source = 'require("./boot")(function(vise, builtin)\n' + source + '\nend)\n'
+                entry = name == "scripts/yandaxi.luau"
+                source = relative_imports(check.ROOT / name, "./lib/" if entry else "./")
+                if name == "scripts/lib/yandaxi_game.luau":
+                    # Assert real assignments, not matching text in comments.
+                    checks = [f'assert(parts.{part} == require("./yandaxi_{part}"))'
+                              for part in live.GAME_PARTS]
+                    binding = "return function(parts)"
+                    self.assertIn(binding, source)
+                    source = source.replace(binding, "\n".join([binding, *checks]), 1)
+                if entry:
+                    source = source.replace("if vise then", """if vise then
+    local actual = install
+    local function install(host, deps)
+        for _, name in {"phone","ui","game","dispatch","ride","city","display","atlas","controls"} do
+            assert(deps[name], "missing dependency " .. name)
+        end
+        captured = {install=actual, deps=deps}
+        return actual(host, deps)
+    end""", 1)
+                    source = ("local captured\nrequire('../../tests/boot')(function(vise, game_ui, phone_app)\n"
+                              + source + "\nend)\nrequire('../../tests/phone')(captured)\n")
                 (root / name).write_text(source, "utf8")
             output = check.command(check.tool("luau"), root / "scripts/yandaxi.luau")
             self.assertIn("PASS registration", output)
+            self.assertIn("PASS packaged ride", output)
+            path = root / "scripts/yandaxi.luau"
+            original = path.read_text("utf8")
+            for binding, wrong in (("gameUI=game_ui", "gameUI=phone_app"),
+                                   ('models=require("./lib/yandaxi_models")', "models=nil"),
+                                   ('require("./lib/yandaxi_quality")', "nil")):
+                with self.subTest(binding=binding), contextlib.redirect_stdout(io.StringIO()):
+                    self.assertIn(binding, original)
+                    path.write_text(original.replace(binding, wrong), "utf8")
+                    with self.assertRaises(ValueError):
+                        check.command(check.tool("luau"), path)
 
-    def test_world_bindings_match_disposable_game(self):
-        for name in ("scripts/yandaxi.luau", "tests/game.luau"):
-            text = (check.ROOT / name).read_text("utf8").replace("../scripts/lib/", "")
-            start = text.index('require("yandaxi_game")')
-            binding = text[start:text.index("})", start)+2]
-            assignments = re.findall(r'(\w+)\s*=\s*require\("yandaxi_(\w+)"\)', binding)
-            self.assertCountEqual(assignments, [(part, part) for part in live.GAME_PARTS], name)
+    def test_staged_entries(self):
+        fixture = live_check.Staging()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        for name, stage in (("live", live.stage), ("geo", geo.stage)):
+            with self.subTest(name=name), tempfile.TemporaryDirectory(dir=check.ROOT) as tmp:
+                stage(fixture.source, Path(tmp))
+                entry = Path(tmp) / "scripts/yandaxi_live.luau"
+                source = relative_imports(entry)
+                entry.write_text(f'require("../../tests/{name}_check")(function(vise)\n{source}\nend)', "utf8")
+                self.assertIn("PASS staged", check.command(check.tool("luau"), entry))
+
+    def test_invalid_registration_stops_before_offline_suites(self):
+        for names in (("live",), ("geo", "geo")):
+            with patch.object(check, "PYTHON", names), patch.object(check, "suite") as suite, \
+                    patch.object(check, "command", return_value="OK"), patch.object(sys, "argv", ["check.py"]), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(check.main(), 1)
+                suite.assert_not_called()
 
     def test_failed_luau_result_survives_sprite_check(self):
         def simulate(name):
@@ -81,11 +130,13 @@ class Architecture(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(check, "ROOT", Path(tmp)), \
                 patch.object(check, "suite", simulate), patch.object(check, "command", return_value="OK"), \
                 patch.object(check, "validate_sources", return_value="OK"), \
+                patch.object(check, "LUAU", ("city_ui", "city_ui")), \
                 patch.object(sys, "argv", ["check.py", "--record"]), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(check.main(), 1)
             results = json.loads((Path(tmp) / "local-only/checks.jsonl").read_text("utf8"))["checks"]
             self.assertEqual(results["city_ui"]["status"], "FAIL")
             self.assertEqual(results["city_ui.sprites"]["status"], "PASS")
+            self.assertEqual(results["city_ui.duplicate"]["status"], "FAIL")
 
 
 if __name__ == "__main__":

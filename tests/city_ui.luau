@@ -22,6 +22,7 @@ local function render(ride,lang,page,pad)
     local hud=folded or page=="timer" or page=="mini"
     local w,h=if hud then 1920 else 410,if hud then 1080 else 838
     local rushReviews=0
+    local fillWidth
     local clip,places,tiles,digits,images,content=nil,{},{},{},{},{}
     local function trace(...)
         if preview==lang then print(...) end
@@ -36,6 +37,7 @@ local function render(ride,lang,page,pad)
             assert(not clip)
             bounds(x,y,width,height)
             clip={x,y,width,height}
+            if page=="offer" and height==70 then fillWidth=width end
             trace("clip",x,y,width,height)
         end,
         pop_clip_rect=function()
@@ -96,6 +98,9 @@ local function render(ride,lang,page,pad)
     else
         ride.phase=page
         assert(UI.draw(canvas,ride,pad,0,0,1,1,lang))
+    end
+    if page=="offer" and ride.remaining>0 then
+        assert(fillWidth and math.abs(fillWidth-362*ride.remaining/ride.offerDuration)<0.01)
     end
     assert(not clip)
     for _,place in places do
@@ -183,6 +188,7 @@ for _,lang in {"ru","en"} do
     local _,_,_,tiles=render(ride,lang,"timer","none")
     assert(#tiles==0)
     ride.tripMeters,ride.seconds=nil,nil
+    ride.offerDuration=24
     local regular,partial=render(ride,lang,"offer","none")
     assert(partial:find("~532m",1,true) and not partial:find("km",1,true))
     ride.urgent=true

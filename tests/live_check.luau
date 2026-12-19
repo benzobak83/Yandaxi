@@ -5,7 +5,7 @@ local Ride = require("./controller")
 local start = require("./live")
 local scenario = require("./scenario")
 
-local function simulate(mode, mutate, seed, tipRoll)
+local function simulate(mode, mutate, seed, tipRoll, staged)
     local s = create()
     s.x,s.y,s.nodes = 1715.5,174.1,true
     local tick, report, spawned, current
@@ -74,7 +74,8 @@ local function simulate(mode, mutate, seed, tipRoll)
         current = Ride.new(world,ratings,saveRatings,random)
         return current
     end
-    start(host,adapter,controller,mode=="allowed" or mode=="unknown",seed and scenario,seed,tipRoll)
+    if staged then staged(host)
+    else start(host,adapter,controller,mode=="allowed" or mode=="unknown",seed and scenario,seed,tipRoll) end
     for _=1,1500 do
         tick(0.1)
         if s.leaves>0 and mode~="no-exit" then
@@ -96,7 +97,7 @@ local function simulate(mode, mutate, seed, tipRoll)
     if mode=="stuck" then assert(#s.entered>0 and s.releases>0) end
     if mode=="no-exit" then assert(s.leaves>0 and report.phase=="exit") end
     if report.status=="PASS" then
-        assert(current and #current.ratings==1 and current.saveRatings==nil)
+        if not staged then assert(current and #current.ratings==1 and current.saveRatings==nil) end
         assert(report.phase=="receipt" and report.paidOutside and report.payments==1)
         if not seed then assert(report.amount==34) end
         assert(s.leaves==1 and s.releases==1)
@@ -166,3 +167,8 @@ local duplicate = simulate("duplicate",function(_,world)
 end)
 assert(duplicate.status=="FAIL" and duplicate.payments==1 and duplicate.message=="early or duplicate payment")
 print("PASS unknown calls, lookups, bad cash signature, early and repeated credits blocked")
+
+return function(staged)
+    assert(simulate("normal",nil,nil,nil,staged).status=="PASS")
+    print("PASS staged live")
+end
