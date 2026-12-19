@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -10,6 +11,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "project"))
 import check
+import live
 
 
 class Architecture(unittest.TestCase):
@@ -34,6 +36,41 @@ class Architecture(unittest.TestCase):
             game.write_text("require(name)")
             with self.assertRaisesRegex(ValueError, "literal"):
                 check.dependencies(files, root)
+
+    def test_entry_boots_with_only_shipped_modules(self):
+        # Luau CLI resolves relative paths. Supply VISE's two built-ins and run
+        # the actual entry, registration tick and teardown in a disposable tree.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "scripts/lib").mkdir(parents=True)
+            for name in check.manifest()["FILES"]:
+                if not name.endswith(".luau"):
+                    continue
+                source = (check.ROOT / name).read_text("utf8")
+
+                def relative(match):
+                    module = match[1]
+                    if module in ("game_ui", "phone_app"):
+                        return "builtin"
+                    prefix = "./lib/" if name == "scripts/yandaxi.luau" else "./"
+                    return f'require("{prefix}{module}")'
+
+                source = check.IMPORT.sub(relative, source)
+                if name == "scripts/yandaxi.luau":
+                    fixture = (check.ROOT / "tests/boot.luau").read_text("utf8")
+                    (root / "scripts/boot.luau").write_text(fixture, "utf8")
+                    source = 'require("./boot")(function(vise, builtin)\n' + source + '\nend)\n'
+                (root / name).write_text(source, "utf8")
+            output = check.command(check.tool("luau"), root / "scripts/yandaxi.luau")
+            self.assertIn("PASS registration", output)
+
+    def test_world_bindings_match_disposable_game(self):
+        for name in ("scripts/yandaxi.luau", "tests/game.luau"):
+            text = (check.ROOT / name).read_text("utf8").replace("../scripts/lib/", "")
+            start = text.index('require("yandaxi_game")')
+            binding = text[start:text.index("})", start)+2]
+            assignments = re.findall(r'(\w+)\s*=\s*require\("yandaxi_(\w+)"\)', binding)
+            self.assertCountEqual(assignments, [(part, part) for part in live.GAME_PARTS], name)
 
     def test_failed_luau_result_survives_sprite_check(self):
         def simulate(name):

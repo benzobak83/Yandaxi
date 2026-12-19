@@ -61,7 +61,8 @@ local function rig()
     end
     local r = Ride.new(w,"4",function(value) s.saved=value end,s.random,city)
     function s.tick(dt,command)
-        local event, err = Ride.step(r,s.player,dt,command)
+        local event, err, settled = Ride.step(r,s.player,dt,command)
+        s.settled = settled
         assert(event~="error",tostring(err))
         return event
     end
@@ -86,6 +87,7 @@ local function rig()
         assert(r.phase=="exit")
         s.inside, s.walking, s.sitting = false,true,nil
         s.tick(3)
+        assert(s.settled==r.receipt)
         return assert(r.receipt)
     end
     return s,r
@@ -406,3 +408,13 @@ for _,mode in {"skip","exit","throw","uncertain"} do
     end
 end
 print("PASS cancelled or failed exit never pays, uncertain payment never repeats or records a customer")
+
+do
+    local s,r = rig()
+    s.drive()
+    local bill = s.drop(1)
+    assert(r.phase=="checking" and s.settled==bill)
+    s.tick(0.1)
+    assert(r.receipt==bill and not s.settled and s.writes==1)
+end
+print("PASS settlement signal is emitted once while the completed receipt stays visible")

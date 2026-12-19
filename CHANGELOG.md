@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.6-city.12 · Local test build
+
+- Split routing, vehicle checks, passenger preparation, payments and ride quality into dedicated modules. Gameplay rules and save formats remain unchanged.
+- Check the release entry point, module bindings and separate QA results offline.
+
 ## 0.4.6-beta.1 · City fares
 
 [Full release notes in Russian and English](RELEASE.md) · Changes since 0.4.5-beta.2

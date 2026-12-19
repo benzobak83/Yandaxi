@@ -45,7 +45,7 @@ end
 
 -- Observe transitions once, including cancellations that still need to unload
 -- a passenger. Never advance the order or repeat the reason on return home.
-local function noticeEvent(ride, phase, timedOut, warned)
+local function noticeEvent(ride, phase, timedOut, warned, settled)
     if phase=="cancel" or phase=="home" or phase=="receipt" then return end
     if ride.phase=="home" or ride.phase=="cancel" then
         local why = if ride.phase=="cancel" then ride.cancelReason else ride.reason
@@ -53,7 +53,7 @@ local function noticeEvent(ride, phase, timedOut, warned)
         if why=="driver" or why=="damage" or why=="wanted" then return "offline",why end
         if why=="road" or why=="full" or why=="lost" or why=="blocked" then
             if phase=="exit" and why=="blocked" then why="exit" end
-            if phase=="checking" or (phase=="offer" and why~="road") then return "offline",why end
+            if settled or phase=="checking" or (phase=="offer" and why~="road") then return "offline",why end
             return "cancel",why
         end
         return "offline","unavailable"
@@ -478,11 +478,9 @@ local function install(host, deps)
             if settled then
                 notice=nil
                 if folded then miniReceipt = {bill=settled, rating=ride.rating, left=4} end
-                -- Settlement can also end the next search on this same tick.
-                phase="checking"
             end
             if screen and not Phone.visible(state) then
-                local kind, reason = noticeEvent(ride,phase,timedOut,warnedOrder==ride.id)
+                local kind, reason = noticeEvent(ride,phase,timedOut,warnedOrder==ride.id,settled)
                 if kind then
                     if kind=="approach" then warnedOrder=ride.id end
                     notice={kind=kind,reason=reason,left=4}

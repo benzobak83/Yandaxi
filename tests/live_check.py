@@ -133,11 +133,15 @@ class Staging(unittest.TestCase):
 
     def test_direct_host_access_rejected(self):
         shutil.copytree(live.ROOT / "scripts/lib", self.root / "scripts/lib")
-        module = self.root / "scripts/lib/yandaxi_game.luau"
-        module.write_bytes(b'local rawCall = vise.native.call\n' + module.read_bytes())
-        with patch.object(live, "ROOT", self.root), self.assertRaisesRegex(ValueError, "injected host"):
-            live.stage(self.source, self.runtime)
-        self.assertFalse(any(self.runtime.iterdir()))
+        for name in ("game", "ride", "quality", *live.GAME_PARTS):
+            module = self.root / f"scripts/lib/yandaxi_{name}.luau"
+            original = module.read_bytes()
+            module.write_bytes(b'local rawCall = vise.native.call\n' + original)
+            with self.subTest(name=name), patch.object(live, "ROOT", self.root), \
+                    self.assertRaisesRegex(ValueError, "injected host"):
+                live.stage(self.source, self.runtime)
+            self.assertFalse(any(self.runtime.iterdir()))
+            module.write_bytes(original)
 
     @patch("live.subprocess.Popen")
     def test_launch_environment_and_mission_opt_in(self, launch):

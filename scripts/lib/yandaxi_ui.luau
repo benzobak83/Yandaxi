@@ -2,6 +2,18 @@
 -- Use an immutable PT Sans Bold strip, 64x96 per cell. Loading fonts during
 -- HUD drawing can rebuild the shared DX12 font atlas.
 local UI = {}
+
+-- Small projection types keep rendering independent of the native world.
+type Order = {
+    client:number?, regular:boolean?, urgent:boolean?, rushWon:boolean?, seconds:number?,
+    demand:number?, multiplier:number?, tripMeters:number?, tripEstimate:boolean?, economy:boolean?,
+}
+type Offer = Order & {
+    from:number, to:number, amount:number, meters:number, estimate:boolean?, locked:boolean?,
+    remaining:number, offerDuration:number,
+}
+type Hint = {phase:string, reason:string?, waiting:number?, radius:number, distance:number?}
+type Timer = {phase:string, urgent:boolean?, rushWon:boolean?, seconds:number?}
 local root = "media/yandaxi/"
 local shared = {e04_star=true, r_places=true, v2_on=true, v2_off=true}
 
@@ -107,7 +119,7 @@ local function distanceText(meters:number,estimate:boolean?,language:string?):st
     return (if estimate then "~" else "")..decimal(shown,language)
 end
 
-local function cityOrder(order:any):boolean
+local function cityOrder(order:Order):boolean
     return order.client~=nil
 end
 
@@ -133,12 +145,12 @@ local function cityPanel(ui:any,x:number,y:number,k:number,language:string?)
         fit(string.format("%02d",math.floor(total/60)),cx-offset,cy,size,50,white)
         fit(string.format("%02d",total%60),cx+offset,cy,size,50,white)
     end
-    local function passenger(order:any,l:number,t:number,scale:number?)
+    local function passenger(order:Order,l:number,t:number,scale:number?)
         local s=scale or 1
         if order.client then tile("name"..order.client,l,t,s) end
         if order.regular then tile("regular",l+84*s,t+s,s) end
     end
-    local function rush(order:any,l:number,t:number)
+    local function rush(order:Order,l:number,t:number)
         if not order.urgent then return end
         if order.rushWon then
             tile("won",l,t)
@@ -156,12 +168,12 @@ local function cityPanel(ui:any,x:number,y:number,k:number,language:string?)
             tile("missing",cx-21,cy-18)
         end
     end
-    local function factors(order:any,l:number,t:number)
+    local function factors(order:Order,l:number,t:number)
         tile("factors",l,t)
         fit(decimal(string.format("%.1f",order.demand or 1),language),l+133,t+22,23,54)
         fit(decimal(string.format("%.2f",order.multiplier or 1),language),l+311,t+22,23,66)
     end
-    local function trip(order:any,l:number,t:number)
+    local function trip(order:Order,l:number,t:number)
         tile(if order.economy then "eco" else "plus",l,t)
         tile("trip",l+121,t)
         distance(order.tripMeters,order.tripEstimate,l+283,t+18,24,124)
@@ -170,7 +182,7 @@ local function cityPanel(ui:any,x:number,y:number,k:number,language:string?)
 end
 
 -- Both offers show the same pre-tip quote and the complete route breakdown.
-local function cityOffer(ui:any,ride:any,x:number,y:number,k:number,fareTop:number,language:string?)
+local function cityOffer(ui:any,ride:Offer,x:number,y:number,k:number,fareTop:number,language:string?)
     local panel=cityPanel(ui,x,y,k,language)
     if ride.urgent then panel.tile("declineRush",21,-56) end
     panel.tile("summary",0,0)
@@ -189,7 +201,7 @@ local function cityOffer(ui:any,ride:any,x:number,y:number,k:number,fareTop:numb
 end
 
 -- Independent of UI.hint. Keep the 12%-height zone banner and captions clear.
-function UI.timer(ui:any,ride:any,w:number,h:number,language:string?)
+function UI.timer(ui:any,ride:Timer,w:number,h:number,language:string?)
     -- Arrival wins even at zero seconds. A failed exit task can leave phase=drive.
     if ride.rushWon or not (ride.phase=="drive" and ride.urgent and ride.seconds and w>0 and h>0) then return end
     local k=math.min(w*0.9/300,h/1080)
@@ -236,13 +248,13 @@ function UI.passengerMarker(ui:any,pin:any)
     end
 end
 
-function UI.hint(ride:any):string?
+function UI.hint(ride:Hint):string?
     if ride.reason=="move" then return "move" end
     local phase = ride.phase
     if phase=="pickup" and ride.waiting~=nil then return "searching" end
     if phase=="board" and ride.reason then return ride.reason end
     if phase=="board" or phase=="exit" then return phase end
-    if (phase=="pickup" or phase=="drive") and ride.distance<=100 then
+    if (phase=="pickup" or phase=="drive") and ride.distance and ride.distance<=100 then
         return if ride.distance<=ride.radius then "stop" else phase
     end
     return nil
@@ -322,7 +334,7 @@ function UI.miniReceipt(ui:any,notice:any,language:string?)
 end
 
 -- Short dispatch card for driving with the phone put away.
-function UI.offer(ui:any,ride:any,pad:string,language:string?)
+function UI.offer(ui:any,ride:Offer,pad:string,language:string?)
     -- Keep the bottom-right anchor. Rounded layers are baked by tools/offer-card.cjs.
     local x,y=1440,722
     local dir=assets(language)

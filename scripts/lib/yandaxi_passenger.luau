@@ -1,5 +1,14 @@
 -- Owns one spawn request, the confirmed passenger, and the walk to the cab.
 -- A replacement releases one attempt. A stale save must never touch old ped handles.
+type Point = {x:number, y:number, z:number}
+type Stage = {
+    offset:number, replacing:boolean, retry:number, reported:{[string]:boolean},
+    model:string?, requested:number?, loaded:boolean?, outfit:string?, dressed:string?,
+    hint:Point?, wait:Point?, opposite:boolean?, point:Point?, target:Point?, car:Point?,
+    path:number?, pathSeat:number?, blockedDoor:number?, since:number?, toCab:boolean?,
+    walking:boolean?, activity:("idle" | "face" | "walk")?, reason:string?, logged:boolean?,
+}
+
 return function(world, api, vehicle, routes, models)
     local native, host = api.native, api.host
     local call: (...any) -> ...any = native.call
@@ -79,7 +88,7 @@ return function(world, api, vehicle, routes, models)
     end
 
     local cast = 0
-    local stage: any
+    local stage: Stage?
     local function unload()
         if stage and stage.loaded then
             pcall(call,"STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED","u64->",stage.model)

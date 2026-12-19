@@ -25,7 +25,8 @@ end
 
 local function new(quality, world, ratings, saveRatings, random, city)
     ratings = ratings or ""
-    return {world=world, quality=quality, radius=world.radius, offerDuration=OFFER, phase="home", id=0, income=0, amount=32, remaining=0,
+    return {world=world, quality=quality, radius=world.radius, offerDuration=OFFER,
+        phase="home", id=0, income=0, amount=32, remaining=0,
         city=city, dev={experimental=true}, demand=1, multiplier=1, locked=false,
         regular=false, urgent=false,
         ratings=ratings, rating=average(ratings), saveRatings=saveRatings, random=random or math.random,
@@ -52,6 +53,7 @@ local function clearOrder(r)
     r.locked, r.preferredEconomy = false, nil
     r.tripMeters, r.tripEstimate, r.tripSource, r.client, r.options = nil, nil, nil, nil, nil
     r.demand, r.multiplier, r.regular = 1, 1, false
+    r.samples = nil
     clearRush(r)
 end
 
@@ -60,7 +62,6 @@ local function finish(r, reason)
     r.confirm, r.tab = nil, nil
     r.phase, r.reason, r.passenger = "home", reason, false
     r.seat, r.entering, r.remaining = nil, false, 0
-    r.samples = nil
     r.world.release()
 end
 
@@ -402,7 +403,7 @@ local function update(r, player, dt, command)
         end
         if r.meters and r.elapsed+EPSILON >= r.delay then
             if r.city and not quote(r) then return finish(r,"money") end
-            r.phase, r.remaining, r.receipt = "offer", OFFER, nil
+            r.phase, r.remaining, r.receipt = "offer", r.offerDuration, nil
             r.from,r.to = w.from,w.to
             w.remember(false)
             return "alert"

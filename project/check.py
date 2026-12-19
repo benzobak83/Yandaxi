@@ -75,7 +75,7 @@ LUAU = ("contracts", "ride", "phone", "native", "scenario_check", "geo_check", "
         "city_clients", "city_roads", "city_ride", "city_ui")
 PYTHON = ("live_check", "geo_check", "geo", "preview_check", "architecture_check", "captions_check")
 # Helpers and manual runners are never auto-executed, even if a new file appears.
-SUPPORT = {"controller.luau", "game.luau", "fake_world.luau", "scenario.luau", "passenger_hud.luau", "geo.luau", "live.luau",
+SUPPORT = {"boot.luau", "controller.luau", "game.luau", "fake_world.luau", "scenario.luau", "passenger_hud.luau", "geo.luau", "live.luau",
            "live.py", "installer.py"}
 
 
