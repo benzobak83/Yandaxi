@@ -22,6 +22,7 @@ local function render(ride,lang,page,pad)
     local hud=folded or page=="timer" or page=="mini"
     local w,h=if hud then 1920 else 410,if hud then 1080 else 838
     local rushReviews=0
+    local trip={}
     local clip,places,tiles,digits,images,content=nil,{},{},{},{},{}
     local function trace(...)
         if preview==lang then print(...) end
@@ -47,8 +48,8 @@ local function render(ride,lang,page,pad)
             bounds(...)
             trace("rect",...)
         end,
-        draw_image=function(path,x,y,width,height,...)
-            trace("image",path,x,y,width,height,...)
+        draw_image=function(path,x,y,width,height,r,g,b,a)
+            trace("image",path,x,y,width,height,r,g,b,a)
             local name=path:match("([^/]+)%.png$")
             images[name]=true
             if not name:find("_kb_") and not name:find("_xbox_") and not name:find("_ps_")
@@ -57,6 +58,11 @@ local function render(ride,lang,page,pad)
             end
             if not clip then
                 bounds(x,y,width,height)
+            elseif name=="atlas_trip" then
+                local k=width/384
+                local u,v=(clip[1]-x)/k,(clip[2]-y)/k-(if lang=="ru" then 0 else 256)
+                assert(u>=0 and v>=0 and u+clip[3]/k<=384 and v+clip[4]/k<=256)
+                table.insert(trip,{u=u,v=v,rect=clip,alpha=a})
             elseif isCity(path) then
                 assert(path=="media/yandaxi/atlas_city_"..lang..".png")
                 local u,v=math.round((clip[1]-x)*1024/width),math.round((clip[2]-y)*1024/height)
@@ -113,7 +119,66 @@ local function render(ride,lang,page,pad)
         local row=if page=="record" then ride.history[ride.cursor] else ride.receipt
         assert(rushReviews==(if row.review=="rush" then 1 else 0),page)
     end
-    return table.concat(content),table.concat(digits),images,tiles
+    return table.concat(content),table.concat(digits),images,tiles,trip
+end
+
+local function tripPrompts(lang)
+    local ride=fixture()
+    ride.phase,ride.earlyStop,ride.distance,ride.reason="drive",true,0,"move"
+    for _,left in {30,29.1,1,0.1,0} do
+        ride.driverWait=left
+        local expected=string.format("0%02d",math.ceil(left))
+        local _,numbers,images,tiles,sprites=render(ride,lang,"timer","none")
+        assert(numbers=="0124"..expected and not images.r_zone_stop and not images.r_zone_move)
+        assert(#sprites==1 and sprites[1].v==2 and tiles[1][2]+tiles[1][4]<sprites[1].rect[2])
+        local _,phone,_,_,row=render(ride,lang,"drive","xbox")
+        assert(phone:sub(-3)==expected and row[1].v==2 and row[1].rect[2]==683)
+    end
+    ride.urgent,ride.distance,ride.driverWait=false,600,9.1
+    local _,countdown=render(ride,lang,"timer","none")
+    assert(countdown=="010")
+    ride.urgent,ride.seconds,ride.rushWon=true,0,false
+    local _,late=render(ride,lang,"timer","none")
+    assert(late=="0000010")
+    ride.distance,ride.seconds,ride.rushWon=0,83.2,nil
+    ride.driverWait=nil
+    for _,urgent in {true,false} do
+        ride.urgent=urgent
+        local _,digits,_,_,task=render(ride,lang,"timer","none")
+        assert(digits==(if urgent then "0124" else "") and #task==1 and task[1].v==66)
+        local _,_,_,_,phone=render(ride,lang,"drive","dualsense")
+        assert(phone[1].v==66)
+    end
+    ride.earlyStop,ride.reason=nil,nil
+    assert(UI.hint(ride)=="stop")
+    local bill=ride.receipt
+    bill.earlyStop,bill.why,bill.review,bill.rushWon=true,"damage","damage",false
+    for _,page in {"receipt","record","mini"} do
+        local _,_,_,tiles,tag=render(ride,lang,page,"none")
+        assert(#tag==1 and tag[1].v==130)
+        local t=tag[1].rect
+        for _,other in tiles do
+            assert(other[2]+other[4]<=t[2] or t[2]+t[4]<=other[2],"partial fare overlaps review or rush")
+        end
+    end
+    ride.receipt=table.clone(bill)
+    ride.receipt.earlyStop=nil
+    local _,_,_,_,ordinary=render(ride,lang,"receipt","none")
+    local _,_,_,_,archived=render(ride,lang,"record","none")
+    assert(#ordinary==0 and #archived==1)
+    ride.receipt.client,ride.receipt.earlyStop=nil,true
+    local _,_,legacy,_,partial=render(ride,lang,"receipt","none")
+    assert(legacy.r_damage and #partial==1)
+    ride.phase="checking"
+    assert(not UI.hint(ride))
+    ride.receipt,ride.elapsed=nil,0
+    local _,_,_,_,first=render(ride,lang,"timer","none")
+    ride.elapsed=0.4
+    local _,_,_,_,nextFrame=render(ride,lang,"timer","none")
+    assert(#first==4 and first[1].v==170 and first[1].rect[3]==176)
+    assert(first[2].u==194 and first[2].alpha>first[3].alpha and nextFrame[2].alpha<nextFrame[3].alpha)
+    assert(first[2].rect[2]<nextFrame[2].rect[2])
+    print("PASS",lang,"driver countdown, rush clearance, safe stop, partial fare and animated search")
 end
 
 if preview then
@@ -135,6 +200,7 @@ if preview then
 end
 
 for _,lang in {"ru","en"} do
+    tripPrompts(lang)
     local ride=fixture()
     local dec=if lang=="ru" then "," else "."
     for _,pad in {"none","xbox","dualsense"} do
@@ -228,15 +294,16 @@ for _,lang in {"ru","en"} do
     print("PASS",lang,"city offer, trip, timers, receipt replay, review keys, bounds and address clearance")
 
     -- Test the actual native sprite path and texture budget without any game calls.
-    local paths,freed,city={},0,0
+    local paths,freed,city,trip={},0,0,0
     local screen=Display.new({
         native={call=function(name,_,id,_,x,y,w,h,_,_,_,_,_,u,v,right,bottom)
             if name:find("MODEL") then return 42 end
             if name:find("RIGHT_HAND") then return 1 end
             if name:find("GET_ENTITY_RENDER_TARGET_ID") then return 71 end
             if name:find("_ALLOCATE_RENDER_TARGET") then return 72 end
-            if name:find("SPRITE") and paths[id]=="media/yandaxi/atlas_city_"..lang..".png" then
-                city+=1
+            if name:find("SPRITE") and (paths[id]=="media/yandaxi/atlas_city_"..lang..".png"
+                or paths[id]=="media/yandaxi/atlas_trip.png") then
+                if paths[id]=="media/yandaxi/atlas_trip.png" then trip+=1 else city+=1 end
                 assert(u>=0 and v>=0 and right<=1 and bottom<=1 and u<right and v<bottom)
                 assert(x-w/2>=-1e-6 and y-h/2>=-1e-6 and x+w/2<=1.000001 and y+h/2<=1.000001)
             end
@@ -254,8 +321,16 @@ for _,lang in {"ru","en"} do
         if page=="checking" then ride.receipt=nil elseif page=="receipt" then ride.receipt=ride.history[1] end
         assert(screen.draw(UI,ride,"none",lang))
         screen.hud(UI,ride,"none",lang,"controls")
+        if page=="checking" then
+            screen.hud(UI,ride,"none",lang,"banner")
+            assert(trip==4)
+        end
         if page=="offer" then screen.hud(UI,ride,"none",lang,"offer") end
         if page=="drive" then
+            ride.driverWait=30
+            screen.hud(UI,ride,"none",lang,"banner")
+            assert(trip==5 and screen.draw(UI,ride,"none",lang) and trip==6)
+            ride.driverWait=nil
             local before=city
             screen.hud(UI,ride,"none",lang,"timer")
             assert(city==before+1)

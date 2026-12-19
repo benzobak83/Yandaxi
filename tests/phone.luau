@@ -166,7 +166,7 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
                     local index = math.round((r.clipLeft-x)/r.clipWidth)+1
                     local glyphs = if path:find("/en/",1,true) then "0123456789$.,kms~" else "0123456789$.,kmc~"
                     r.digits ..= glyphs:sub(index,index)
-                elseif r.clip==1 and (path:find("dev_") or path:find("city_")) then
+                elseif r.clip==1 and (path:find("dev_") or path:find("city_") or path:find("atlas_trip")) then
                     assert(x<=r.clipLeft+0.001 and y<=r.clipTop+0.001)
                 elseif path:match("/r_places%.png$") then
                     assert(r.clip==1 and math.abs(w/r.clipWidth-6)<0.001)
@@ -1423,6 +1423,79 @@ for _,result in {"bank","wallet","unknown","open","failedSearch"} do
     end
 end
 print("PASS mini receipt after exit, simultaneous offer, pause, expiry and open phone")
+
+do
+    local p=activeRig(true)
+    p.buttons.B=true
+    p.step()
+    p.buttons.B=false
+    local sheet="media/yandaxi/atlas_trip.png"
+    assert(p.step()==sheet and #p.images==4)
+    for _,key in {"task","home","paused","ringing"} do
+        p[key]=true
+        assert(p.step()==nil,key)
+        p[key]=false
+        assert(p.step()==sheet,key)
+    end
+    p.sim.ready=true
+    p.step(2200)
+    assert(p.view.phase=="offer" and not shows(p,"atlas_trip"))
+end
+for _,lang in {"ru","en"} do
+    local p=rig(lang)
+    local s,drawn=p.sim,{}
+    local screen={acquire=noop,detach=noop,hud=function(ui,view,_,language,kind)
+        assert(language==lang)
+        p.view=view
+        drawn[kind]=if kind=="banner" then ui.hint(view) else true
+    end}
+    local function frame(ms)
+        table.clear(drawn)
+        p.step(ms)
+    end
+    p.init(nil,{new=function() return screen end})
+    p.begin()
+    p.finish()
+    press(p,"A")
+    assert(drawn.compact and not drawn.banner)
+    press(p,"B")
+    frame()
+    assert(drawn.banner=="orderSearch")
+    for _,key in {"task","home","paused","ringing"} do
+        p[key]=true
+        frame()
+        assert(not drawn.banner,key)
+        p[key]=false
+        frame()
+        assert(drawn.banner=="orderSearch",key)
+    end
+    p.step(2100)
+    frame()
+    assert(drawn.offer and not drawn.banner)
+    press(p,"A")
+    s.at(1)
+    p.step()
+    s.inside,s.sitting,s.walking=true,2,false
+    p.step()
+    s.at(2)
+    p.step()
+    s.delay=8
+    s.inside,s.sitting,s.walking=false,nil,true
+    frame()
+    assert(drawn.receipt and not drawn.banner and p.view.receipt)
+    frame(2200)
+    assert(drawn.receipt and not drawn.banner and not p.view.receipt)
+    p.step(2000)
+    frame()
+    assert(drawn.banner=="orderSearch" and not drawn.receipt)
+    p.step(4000)
+    frame()
+    assert(drawn.offer and not drawn.banner)
+    press(p,"X")
+    frame()
+    assert(not drawn.banner and p.view.phase=="home")
+end
+print("PASS folded order search, phone, call, pause, receipt lifetime, next offer and skip")
 
 for _,mode in {"driver","wanted","damage","stall","late","mission","skip","expiry","normal","receipt","full","call","next"} do
     local p=rig("ru")

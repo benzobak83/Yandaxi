@@ -480,7 +480,8 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         if ride.phase ~= "offer" and ride.tab ~= "profile" then stopSound() end
         if state.held and screen and not screen.draw(UI,ride,pad,language) then reset() end
         hint = safe and state.page == "idle" and UI.hint(ride)
-            and call("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK", "h,b->b", ped, true) == false
+            and (ride.phase~="checking" or (not exiting and not miniReceipt and not notice))
+            and (folded or call("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK", "h,b->b", ped, true) == false)
         if screen and safe then
             if folded and ride.urgent and ride.phase=="drive" then
                 screen.hud(UI,ride,pad,language,"timer")

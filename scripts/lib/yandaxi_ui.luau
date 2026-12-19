@@ -232,9 +232,28 @@ function UI.passengerMarker(ui:any,pin:any)
     end
 end
 
+-- One shared sheet from tools/trip_ui.py, with English in the lower half.
+local tripCells: {[string]:{number}} = {
+    driverWait={2,2,354,60}, earlyStop={2,66,354,60}, partial={2,130,350,36},
+    orderSearch={2,170,176,44}, dot={194,170,6,6},
+}
+local function tripSprite(ui:any,name:string,x:number,y:number,k:number,language:string?,alpha:number?)
+    local cell=tripCells[name]
+    local top=cell[2]+(if language=="ru" then 0 else 256)
+    ui.push_clip_rect(x,y,cell[3]*k,cell[4]*k)
+    local ok=ui.draw_image(root.."atlas_trip.png",x-cell[1]*k,y-top*k,384*k,512*k,1,1,1,alpha or 1)
+    ui.pop_clip_rect()
+    return ok
+end
+
 function UI.hint(ride:any):string?
-    if ride.reason=="move" then return "move" end
     local phase = ride.phase
+    if phase=="checking" then return if ride.receipt then nil else "orderSearch" end
+    if phase=="drive" then
+        if ride.driverWait~=nil then return "driverWait" end
+        if ride.earlyStop then return "earlyStop" end
+    end
+    if ride.reason=="move" then return "move" end
     if phase=="pickup" and ride.waiting~=nil then return "searching" end
     if phase=="board" and ride.reason then return ride.reason end
     if phase=="board" or phase=="exit" then return phase end
@@ -245,6 +264,16 @@ function UI.hint(ride:any):string?
 end
 
 local function zone(ui:any,ride:any,hint:string,x:number,y:number,k:number,language:string?)
+    if hint=="driverWait" or hint=="earlyStop" then
+        if not tripSprite(ui,hint,x,y,k,language) then return false end
+        if hint=="driverWait" then
+            -- The colon is baked into the badge. Round up until the last instant.
+            local left=math.clamp(math.ceil(ride.driverWait),0,30)
+            numberLabel(ui,x,y,k,"0",280,30,28,true,language)
+            numberLabel(ui,x,y,k,string.format("%02d",left),311,30,28,true,language)
+        end
+        return true
+    end
     local drawn=ui.draw_image(assets(language).."r_zone_"..hint..".png",x,y,354*k,60*k,1,1,1,1)
     if drawn and (hint=="pickup" or hint=="drive") then
         local left=math.ceil(ride.distance-ride.world.radius)
@@ -255,7 +284,15 @@ end
 
 function UI.banner(ui:any,ride:any,w:number,h:number,language:string?)
     local hint=UI.hint(ride)
-    if hint then
+    if hint=="orderSearch" then
+        local k=math.min(w/1920,h/1080)
+        local x,y=w-264*k,86*k
+        tripSprite(ui,hint,x,y,k,language)
+        for i=0,2 do
+            local pulse=(1+math.cos((ride.elapsed/1.2-i/3)*2*math.pi))/2
+            tripSprite(ui,"dot",x+(131+10*i)*k,y+(21-3*pulse)*k,k,language,0.4+0.6*pulse)
+        end
+    elseif hint then
         local k=math.min(w*0.9/354,h/1080)
         zone(ui,ride,hint,(w-354*k)/2,h*0.12,k,language)
     end
@@ -277,9 +314,10 @@ function UI.miniReceipt(ui:any,notice:any,language:string?)
         ui.draw_image(dir.."hud_bill_"..name..".png",x+left,y+top,w,h,1,1,1,1)
     end
     layer("card",0,0,392,184)
+    if bill.earlyStop then tripSprite(ui,"partial",x+21,y+188,1,language) end
     if bill.review then
         local panel=cityPanel(ui,x,y,1,language)
-        panel.tile("review_"..bill.review,21,188)
+        panel.tile("review_"..bill.review,21,if bill.earlyStop then 228 else 188)
     end
     if bill.result=="bank" or bill.result=="wallet" then
         local function money(amount:number,left:number,right:number,cy:number,size:number,paid:boolean)
@@ -481,9 +519,17 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
             if receipt.review and cityCells["review_"..receipt.review] then
                 panel.tile("review_"..receipt.review,30,519)
             elseif receipt.why and not image("r_"..receipt.why,137,525,136,32) then return false end
-            if receipt.urgent then panel.tile(if receipt.rushWon then "onTime" else "late",53,565) end
+            if receipt.earlyStop then
+                if not tripSprite(ui,"partial",x+30*k,y+565*k,k,language) then return false end
+            elseif receipt.urgent then
+                panel.tile(if receipt.rushWon then "onTime" else "late",53,565)
+            end
             panel.trip(receipt,30,607)
         else
+            if receipt.earlyStop then
+                ui.draw_rect(x+30*k,y+122*k,350*k,46*k,1,1,1,1,0)
+                if not tripSprite(ui,"partial",x+30*k,y+127*k,k,language) then return false end
+            end
             if receipt.why and not image("r_"..receipt.why,153,526,136,32) then return false end
             label("$"..receipt.amount,205,201,61)
             if not image("state_"..receipt.result,30,252,350,104) then return false end
