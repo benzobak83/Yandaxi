@@ -5,6 +5,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import shutil
 import subprocess
@@ -40,19 +41,67 @@ def suite(name):
     return f"{count} group" if count == 1 else f"{count} groups"
 
 
+def manifest():
+    return runpy.run_path(str(ROOT / "tools/release.py"))
+
+
+# Project convention: literal imports only. The VISE entry point uses bare names.
+IMPORT = re.compile(r"""\brequire\b\s*\(\s*["']([a-z0-9_]+)["']\s*\)""")
+
+
+def dependencies(files, root=ROOT):
+    visited = set()
+
+    def visit(path, chain):
+        if path not in files:
+            raise ValueError("missing module: " + " -> ".join([*chain, path]))
+        if path in visited:
+            return
+        visited.add(path)
+        source = (root / path).read_text("utf8")
+        source = re.sub(r"--[^\n]*", "", source)
+        if re.search(r"\brequire\b", IMPORT.sub("", source)):
+            raise ValueError(f"{path}: use literal module names")
+        for name in IMPORT.findall(source):
+            if name not in ("game_ui", "phone_app"):
+                visit(f"scripts/lib/{name}.luau", [*chain, path])
+
+    visit("scripts/yandaxi.luau", [])
+    return len(visited)
+
+
+LUAU = ("ride", "phone", "native", "scenario_check", "geo_check", "live_check",
+        "reputation_check", "urgency_check", "vehicle_check", "shift_check", "city_controls",
+        "city_clients", "city_roads", "city_ride", "city_ui")
+PYTHON = ("live_check", "geo_check", "geo", "preview_check", "architecture_check", "captions_check")
+# Helpers and manual runners are never auto-executed, even if a new file appears.
+SUPPORT = {"fake_world.luau", "scenario.luau", "passenger_hud.luau", "geo.luau", "live.luau",
+           "live.py", "installer.py"}
+
+
+def validate_sources():
+    known = SUPPORT | {n + ".luau" for n in LUAU} | {n + ".py" for n in PYTHON}
+    present = {p.name for p in (ROOT / "tests").iterdir() if p.suffix in (".luau", ".py")}
+    if present != known:
+        raise ValueError(f"unregistered or missing test files: {sorted(present ^ known)}")
+    count = dependencies(set(manifest()["FILES"]))
+    return f"{count} runtime scripts, {len(known)} test files classified"
+
+
 def package(path, installed):
-    manifest = runpy.run_path(str(ROOT / "tools/release.py"))
-    expected = set(manifest["FILES"]) | {manifest["PLUGIN"], "Install.cmd", "Install.ps1"}
+    release = manifest()
+    expected = set(release["FILES"]) | {release["PLUGIN"], "Install.cmd", "Install.ps1"}
     digest = sha256(path.read_bytes()).hexdigest()
-    if path.name != manifest["NAME"]:
+    if path.name != release["NAME"]:
         raise ValueError("archive version differs from tools/release.py")
     if Path(str(path) + ".sha256").read_text("ascii").split() != [digest, path.name]:
         raise ValueError("checksum or filename mismatch")
     with zipfile.ZipFile(path) as archive:
+        dependencies(set(archive.namelist()))
         if sorted(archive.namelist()) != sorted(expected) or archive.testzip():
             raise ValueError("unexpected ZIP contents or CRC error")
-        for name in manifest["FILES"]:
-            if archive.read(name) != manifest["normalized"](name):
+        for name in release["FILES"]:
+            if archive.read(name) != release["normalized"](name):
                 raise ValueError(f"source mismatch: {name}")
         print(f"ZIP {len(expected)} entries, SHA-256 {digest}")
         if installed:
@@ -90,6 +139,8 @@ def main():
 
     def check(name, run):
         nonlocal failed
+        if name in results:
+            raise ValueError(f"duplicate check: {name}")
         try:
             detail = run()
             status = "PASS"
@@ -98,14 +149,13 @@ def main():
         results[name] = dict(status=status, detail=detail)
         print(name, status, detail)
 
-    for name in ("ride", "phone", "native", "scenario_check", "geo_check", "live_check",
-                 "reputation_check", "urgency_check", "vehicle_check", "shift_check", "city_controls", "city_clients",
-                 "city_roads", "city_ride", "city_ui"):
+    check("sources", validate_sources)
+    for name in LUAU:
         check(name, lambda: suite(name))
-    for name in ("live_check", "geo_check", "geo", "preview_check"):
+    for name in PYTHON:
         check(name + ".py", lambda: command(sys.executable, "-B", f"tests/{name}.py").strip())
     for sheet in ("city_ui", "dev_controls"):
-        check(sheet, lambda: command(sys.executable, "-B", f"tools/{sheet}.py", "--check").strip())
+        check(sheet + ".sprites", lambda: command(sys.executable, "-B", f"tools/{sheet}.py", "--check").strip())
     check("analyze", lambda: command(tool("luau-analyze"), "scripts", "tests",
                                       "tools/frames.luau", "project/dispatch.luau", "project/experiments").strip())
     if args.dispatch:
