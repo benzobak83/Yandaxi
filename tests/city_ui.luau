@@ -112,7 +112,7 @@ if preview then
     -- Use a coherent illustrative order for the visual preview. The larger
     -- boundary values in fixture() are reserved for layout stress tests.
     local bill=ride.receipt
-    ride.locked,ride.tripMeters,ride.seconds=false,2800,295
+    ride.economy,ride.locked,ride.tripMeters,ride.seconds=bill.economy,false,2800,295
     ride.amount=math.round((16+8*2.8)*1.2*ride.multiplier*ride.demand)
     bill.tripMeters,bill.base,bill.tip=ride.tripMeters,ride.amount,15
     bill.amount=bill.base+bill.tip
