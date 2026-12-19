@@ -318,37 +318,52 @@ local function board(r, dt, player)
     -- Walking and entering are separate tasks. Retargeting clears both.
     -- Allow one extra second for the seat handles to catch up.
     r.reason = nil
-    local gap
+    local best: {[number]: number} = r.best
+    local gap: number?
     if r.entering then
-        if r.attempt < w.entryTimeout+1 then return end
+        if r.attempt < w.entryTimeout+1 and not w.takenByOther(r.seat) then return end
     elseif r.seat~=nil then
         gap = w.gap(r.seat)
-        if gap + 0.6 < r.best[r.seat] then
-            r.stalled, r.attempt, r.best[r.seat] = 0, 0, gap
+        if gap + 0.6 < best[r.seat] then
+            r.stalled, r.attempt, best[r.seat] = 0, 0, gap
         end
     end
-    -- After an entry timeout, confirm that the passenger is on foot.
+    -- Keep the same passenger and deadline when another door is available.
+    local alternate: number?
     if r.stalled>=16 or r.entering then
-        local outside = if r.entering then w.outside() else w.clearOfVehicles()
-        if w.entering() or not outside then return end
+        if not w.readyToBoard() then return end
         if not w.hasFreeSeat() then return cancel(r,"full") end
         w.boardEvent(if r.entering then "entry failed" else "stalled",r.boardTime,r.seat)
-        replacePassenger(r)
-        stagePassenger(r,player,r.distance)
-        return
+        if r.entering or (r.seat~=nil and not r.switched) then
+            r.failedSeat = r.seat
+            alternate = w.choose(nil,r.failedSeat)
+        end
+        if alternate==nil then
+            replacePassenger(r)
+            stagePassenger(r,player,r.distance)
+            return
+        end
+        r.entering, r.stalled, gap = false, 0, nil
     end
     local approach = false
-    if gap==nil or r.attempt >= 10 then
-        local seat = w.choose(r.seat)
+    if gap==nil or r.attempt >= 10 or not w.hasFreeSeat(r.seat) then
+        if not alternate and r.seat~=nil and not w.readyToBoard() then return end
+        local seat: number? = alternate or w.choose(r.seat,r.failedSeat)
+        -- If the alternate fills, the previously failed door may be the only option.
+        if seat==nil and r.failedSeat~=nil and w.hasFreeSeat(r.failedSeat) then
+            seat,r.failedSeat = r.failedSeat,nil
+        end
         if seat==nil then
             r.reason = "full"
             return
         end
+        w.boardEvent(if r.seat==nil then "selected" else "retry",r.boardTime,seat)
+        if r.seat~=nil and seat~=r.seat then r.switched=true end
         r.seat, r.attempt = seat, 0
         -- A retry is not progress. Only physical movement towards a door is.
         approach = true
         gap = w.gap(seat)
-        r.best[seat] = math.min(r.best[seat], gap)
+        best[seat] = math.min(best[seat], gap)
     end
     if gap <= 1.6 and w.enter(r.seat) then
         r.entering, r.attempt, r.stalled = true, 0, 0
@@ -474,7 +489,7 @@ local function update(r, player, dt, command)
             r.id += 1
             r.phase, r.scan, r.signalled = "pickup", 0, false
             r.waiting = nil
-            r.stageTime, r.replacements, r.boardTime = 0, 0, nil
+            r.stageTime, r.replacements, r.boardTime, r.failedSeat = 0, 0, nil, nil
             w.preparePassenger(0)
             r.distance = w.range(false)
             if r.distance<=150 then stagePassenger(r,player,r.distance) end
@@ -498,7 +513,7 @@ local function update(r, player, dt, command)
         if stopped then
             if not r.passenger then return end
             r.phase, r.reason = "board", nil
-            r.stalled, r.attempt, r.seat = 0, 0, nil
+            r.stalled, r.attempt, r.seat, r.switched = 0, 0, nil, false
             r.entering = false
             r.best = {[0]=math.huge,math.huge,math.huge}
             board(r,0,player)
