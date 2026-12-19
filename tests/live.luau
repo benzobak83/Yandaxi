@@ -247,7 +247,8 @@ local function start(host, Game, Ride, allowMission, scenario, seed, tipRoll, pa
             assert(ride.phase~="home" and ride.phase~="cancel",tostring(ride.reason or ride.cancelReason))
             if ride.phase=="drive" and before~="drive" then
                 result.seat = ride.seat
-                result.passenger = if ride.caption=="tipsy" then "tipsy" else "regular"
+                -- The greeting is still visible. The passenger line is queued for later.
+                result.passenger = if ride.chat=="tipsy" then "tipsy" else "regular"
                 if passenger~=nil then
                     assert(result.preset and result.passengerRoll,"missing passenger roll")
                     assert(result.passenger==passenger and (result.passengerRoll>=28)==(passenger=="tipsy"),

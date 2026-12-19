@@ -8,15 +8,23 @@ local scenario = require("./scenario")
 local function replay(seed, roll, skip, passenger)
     local s = create()
     local settings = {seed=seed, pickup=1, destination=3, tipRoll=roll, passenger=passenger}
-    local dispatch, random = scenario(settings, places, s.dispatch, function(low,high)
-        if low==1 and high==30 then return 19 end
-        return s.random(low,high)
-    end)
+    local dispatch, random = scenario(settings, places, s.dispatch, s.random)
     settings.destination = 2
     local r = Ride.new(Game.new(s.host, dispatch), nil, nil, random)
     local function step(command, dt)
         local event, err = Ride.step(r, s.player, dt or 0.1, command)
         assert(event~="error", tostring(err))
+    end
+    local function board()
+        local entry = #s.entered+1
+        step("accept")
+        s.at(#s.routes)
+        s.fx, s.fy, s.fz = s.x+1, s.y, s.z
+        step()
+        assert(r.phase=="board" and s.entered[entry])
+        s.walking, s.inside, s.sitting = false, true, s.entered[entry]
+        step()
+        assert(r.phase=="drive" and r.caption=="hello")
     end
     step("accept")
     local delay = r.delay
@@ -29,14 +37,7 @@ local function replay(seed, roll, skip, passenger)
         assert(r.phase=="home" and s.writes==0)
         step("accept")
     else
-        step("accept")
-        s.at(1)
-        s.fx, s.fy, s.fz = s.x+1, s.y, s.z
-        step()
-        assert(r.phase=="board" and s.entered[1])
-        s.walking, s.inside, s.sitting = false, true, s.entered[1]
-        step()
-        assert(r.phase=="drive")
+        board()
         chat = r.chat
         s.at(2)
         step()
@@ -49,7 +50,10 @@ local function replay(seed, roll, skip, passenger)
     assert(r.phase=="checking" and r.delay==9)
     step(nil, 9)
     assert(r.phase=="offer" and r.from==45 and r.to==164)
-    assert(random(1,30)==19)
+    assert(s.chatDraws==0)
+    s.chat = if passenger=="regular" then 30 else 19
+    board()
+    assert(s.chatDraws==1 and r.chat==(if passenger=="regular" then "tipsy" else "coffee"))
     assert(random(1,100)==80 and s.draws==1)
     return delay, chat, tip
 end
@@ -59,7 +63,6 @@ local d,e,f = replay(130,50,false)
 assert(a==d and b==e and c==2 and f==2)
 local alt,_,noTip = replay(131,51,false)
 assert(alt~=a and noTip==0)
-replay(130,1,true,"tipsy")
 local seedDelay,seedChat,seedTip = replay(130,nil,false)
 local againDelay,againChat,againTip = replay(130,nil,false)
 assert(seedDelay==againDelay and seedChat==againChat and seedTip==againTip and seedTip==2)
@@ -70,6 +73,14 @@ for _=1,2 do
     assert(draw(1,100)==31 and draw(1,100)==4 and draw(1,100)==15)
 end
 print("PASS deterministic offer, tip boundary, automatic next order and skip")
+
+for _,kind in {"tipsy","regular"} do
+    replay(130,1,true,kind)
+    -- For seed 131 the second draw would miss the tip, but the third earns it.
+    local delay,chat,tip = replay(131,nil,false,kind)
+    assert(delay==alt and tip==2 and chat==(if kind=="tipsy" then "tipsy" else nil))
+end
+print("PASS real boarding chat and seeded tip, default passenger after completion or skip")
 
 local s = create()
 for _,kind in {"tipsy","regular"} do

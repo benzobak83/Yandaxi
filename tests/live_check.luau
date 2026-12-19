@@ -69,26 +69,17 @@ local function simulate(mode, mutate, seed, tipRoll, passenger)
         return world
     end}
     local controller = table.clone(Ride)
-    local legacyRoll
     controller.new = function(world,ratings,saveRatings,random)
         assert(ratings==nil and saveRatings==nil,"unexpected rating storage")
-        current = Ride.new(world,ratings,saveRatings,function(low,high)
-            -- Emulate the boarding contract only on the pre-I-07 Ride.
-            if passenger~=nil and low==1 and high==3 then
-                legacyRoll = random(1,30)
-                return 3
-            end
-            return random(low,high)
-        end)
+        current = Ride.new(world,ratings,saveRatings,random)
         return current
     end
-    controller.step = function(r,...)
-        local event,err = Ride.step(r,...)
-        if r.phase=="drive" then
-            if legacyRoll and legacyRoll>=28 then r.caption = "tipsy" end
-            if mode=="wrong-caption" then r.caption = "hello" end
+    if mode=="wrong-chat" then
+        controller.step = function(r,...)
+            local event,err = Ride.step(r,...)
+            if r.phase=="drive" then r.chat = "coffee" end
+            return event,err
         end
-        return event,err
     end
     start(host,adapter,controller,mode=="allowed" or mode=="unknown",seed and scenario,seed,tipRoll,passenger)
     for _=1,1500 do
@@ -143,11 +134,12 @@ for _,kind in {"tipsy","regular"} do
     local seeded = simulate("normal",nil,130,nil,kind)
     assert(seeded.status=="PASS" and seeded.amount==a.amount)
 end
-local mismatch = simulate("wrong-caption",nil,130,1,"tipsy")
+local mismatch = simulate("wrong-chat",nil,130,1,"tipsy")
 assert(mismatch.status=="FAIL" and mismatch.payments==0 and mismatch.passenger=="regular")
+assert(mismatch.passengerRoll==28 and string.find(mismatch.message,"passenger mismatch",1,true))
 local unknown = simulate("normal",nil,130,1,"unknown")
 assert(unknown.status=="FAIL" and unknown.payments==0)
-print("PASS requested and observed passenger, caption mismatch and invalid preset never pay")
+print("PASS requested and observed passenger, chat mismatch and invalid preset never pay")
 
 local function failed(mode,reason,mutate)
     local result = simulate(mode,mutate)

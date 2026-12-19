@@ -46,7 +46,7 @@ return function(options, places, nextDispatch, nextRandom)
         seed = (seed * 48271) % 2147483647
         -- Replace just the boarding result, keeping the next seeded tip draw in place.
         if low==1 and high==30 and passenger~=nil then
-            local roll = if passenger=="tipsy" then 28 else 4 -- neutral, no chat
+            local roll = if passenger=="tipsy" then 28 else 3 -- quiet regular
             passenger = nil
             return roll
         end
