@@ -6,13 +6,13 @@ local function create()
         wanted=0, speed=0, drivable=true, occupied={}, warp={}, balance=100, writes=0, reads=0,
         scans=0, spawns=0, claims=0, releases=0, leaves=0, deleted=0, stopped=0, entered={}, routes={},
         paths={}, active={}, x=1320, y=211, z=2.1, fx=1717, fy=174, fz=2.1,
-        ready=true, walking=true, load=1, api=true, body=1, engine=1, healthReads=0, clears=0,
+        hidden=true, ready=true, walking=true, load=1, api=true, body=1, engine=1, healthReads=0, clears=0,
         rolls={}, draws=0, chatDraws=0, lines={},
     }
     -- Fixed known kerbs for the lifecycle tests. Production dispatch has
     -- its own tests using the complete map.
     function sim.dispatch(here)
-        if sim.pickup then return sim.pickup,{x=1744.4,y=1317.8,z=2.9,label=164} end
+        if sim.pickup then return sim.pickup,sim.destination or {x=1744.4,y=1317.8,z=2.9,label=164} end
         if sim.anchor then
             return {x=-2221.7,y=-5269.4,z=2.4,label=268},{x=-2101.3,y=-5675.1,z=4.2,label=185}
         end
@@ -42,10 +42,39 @@ local function create()
     function sim.spawnArrival(auto)
         fare=string.format("spawned ped %04d",sim.spawns)
         sim.fare,sim.arrival,sim.claimed=fare,true,false
+        sim.hidden=not sim.visibleSpawn
         sim.automatic=auto and not sim.realPosition
         if not sim.automatic then sim.fx,sim.fy,sim.fz=sim.spawn.x,sim.spawn.y,sim.spawn.z end
     end
     function sim.call(name,sig,a:any,b,c,d,e,f,g,flags)
+        if name=="VISE::_REQUEST_MODEL_OUTFIT" then
+            assert(sig=="u64,u32->h" and sim.loading==a and b>0 and not sim.outfit)
+            if sim.noOutfit then return string.rep(string.char(0),16) end
+            sim.outfit="outfit request  "
+            sim.outfitId=b
+            return sim.outfit
+        end
+        if name=="MISC::_HAS_OUTFIT_REQUEST_LOADED" then
+            assert(a==sim.outfit and sig=="h->b")
+            return not sim.lookPending
+        end
+        if name=="INVENTORY::_APPLY_INVENTORY_ITEM_TO_PED" then
+            assert(a==fare and b==sim.outfit and not c)
+            sim.applied=a
+            return not sim.lookRefused
+        end
+        if name=="PED::IS_PED_READY_TO_RENDER" then return sim.applied==a and not sim.renderPending end
+        if name=="ENTITY::RESET_ENTITY_ALPHA" then
+            assert(sim.applied==a and a==fare)
+            sim.resetAlpha=true
+            return
+        end
+        if name=="MISC::_RELEASE_OUTFIT_REQUEST" then
+            assert(a==sim.outfit and sig=="h->")
+            sim.outfit=nil
+            sim.freed=(sim.freed or 0)+1
+            return
+        end
         if name=="STREAMING::REQUEST_MODEL" then
             assert(sig=="u64->" and not sim.loading)
             sim.loading=a
@@ -68,6 +97,8 @@ local function create()
         if name=="PATH::NAVMESH_REQUEST_PATH" then
             assert(not sim.nav and sig=="h,v3,v3,i32->i32" and a==player and flags==1)
             sim.nav={{b,c,d},{e,f,g}}
+            sim.pathStart,sim.pathEnd=sim.nav[1],sim.nav[2]
+            if sim.direct then table.remove(sim.nav,1) end
             if sim.detour then table.insert(sim.nav,2,{b+25,c,d}) end
             return 0
         end
@@ -101,6 +132,8 @@ local function create()
             error("stale handle")
         end
         if name == "ENTITY::GET_ENTITY_MODEL" then
+            if sim.zero and a==fare then return "0x0000000000000000" end
+            if a==fare and not sim.arrival then return "0x1111111111111111" end
             if a=="twin" or (a==fare and sim.arrival) then return string.lower(sim.spawn.model) end
             return if a == player then "hero" else "model"
         end
@@ -117,7 +150,7 @@ local function create()
             sim.hidden=false
             return
         end
-        if name=="ENTITY::IS_ENTITY_VISIBLE" then return not sim.hidden end
+        if name=="ENTITY::IS_ENTITY_VISIBLE" then return (a=="twin" and sim.protectedTwin==true) or sim.busy==true or not sim.hidden end
         if name == "ENTITY::DOES_ENTITY_EXIST" then return a ~= nil and a ~= sim.gone end
         if name == "ENTITY::IS_ENTITY_DEAD" then return sim.dead == a end
         if name == "PED::IS_PED_DEAD_OR_DYING" then return sim.dead == a end
@@ -265,7 +298,7 @@ local function create()
         end
         if name == "PATH::GET_SAFE_COORD_FOR_PED" then
             sim.pavement=true
-            assert(d == true and (f == 13 or f == 12))
+            assert((d==true and f==13) or (d==false and f==12))
             buffer.writef32(e,0,if a == 1715.6 then a+7 else a)
             buffer.writef32(e,4,b)
             buffer.writef32(e,8,c)
@@ -281,9 +314,11 @@ local function create()
             return 2
         end
         if name == "ENTITY::IS_ENTITY_A_MISSION_ENTITY" then
-            return a == "mission" or (a=="twin" and sim.protectedTwin==true) or sim.claimed == true or sim.busy == true
+            return a=="mission" or a=="twin" or (a==fare and sim.arrival and not sim.ambient) or sim.claimed==true or sim.busy==true
         end
-        if name == "ENTITY::IS_ENTITY_A_PED" or name == "PED::IS_PED_HUMAN" then return true end
+        if name == "ENTITY::IS_ENTITY_A_PED" or name == "PED::IS_PED_HUMAN" then
+            return a~=fare or not sim.forming
+        end
         if name=="PED::IS_PED_RAGDOLL" or name=="PED::IS_PED_SWIMMING" then return false end
         if name == "PATH::IS_POINT_ON_ROAD" then return sim.onRoad==true end
         if name == "PED::IS_PED_A_PLAYER" then return false end
@@ -324,7 +359,12 @@ local function create()
             return
         end
         if name == "ENTITY::SET_PED_AS_NO_LONGER_NEEDED" then
-            assert(sim.claimed and buffer.readstring(a :: any,0,16) == fare)
+            assert(buffer.readstring(a :: any,0,16) == fare)
+            if not sim.claimed then
+                assert(sim.arrival and sim.hidden)
+                sim.pendingReleased=true
+                return
+            end
             sim.claimed = false
             sim.releases += 1
             if sim.nextWalker then

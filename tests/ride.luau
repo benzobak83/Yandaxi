@@ -129,6 +129,158 @@ do
     s.tick()
     assert(r.phase=="board" and s.target and not r.reason)
 end
+-- Reproduce the City.4 gates with the real kerbs and continuous positions.
+for _,pair in {{30,34,0,254},{18,36,143,114},{28,23,297,79}} do
+    local places=require("../scripts/lib/yandaxi_places")
+    local s,r=rig()
+    s.pickup,s.destination=places[pair[1]],places[pair[2]]
+    s.realPosition,s.direct,s.hidden=true,true,true
+    s.x,s.y,s.z=s.pickup.x-320,s.pickup.y,s.pickup.z
+    s.accept()
+    assert(r.from==pair[3] and r.to==pair[4] and s.outfit and s.loading and s.outfitId)
+    s.at(1)
+    s.x+=90
+    s.focus=s.y
+    s.forming,s.walking=true,false
+    s.tick(0.25)
+    assert(s.spawns==1 and not s.claimed and not s.applied)
+    s.forming,s.lookPending=false,true
+    s.tick(0.25)
+    assert(not s.applied and s.hidden and s.outfit)
+    s.lookPending,s.renderPending=false,true
+    s.tick(0.25)
+    assert(s.hidden and s.applied==s.fare and not s.resetAlpha)
+    s.renderPending=false
+    s.tick(0.25)
+    assert(not s.claimed and not s.hidden and s.resetAlpha and s.applied==s.fare)
+    s.walking=true
+    s.tick(0.25)
+    assert(s.claims==1 and not s.outfit and s.freed==1 and not s.loading and r.passenger)
+    s.at(1)
+    s.tick(0.25)
+    assert(r.phase=="board" and s.target)
+    s.fx,s.fy=s.target,s.targetY
+    s.tick(0.25)
+    assert(s.entered[1]~=nil)
+    s.inside,s.sitting,s.walking=true,s.entered[1],false
+    s.tick(0.25)
+    assert(r.phase=="drive" and #s.routes==2 and s.writes==0)
+end
+print("PASS 24/7, June and Watkins kerbs, direct path, delayed outfit, on-foot readiness and boarding")
+
+for _,mode in {"lookRefused","noOutfit","lookPending","train","reset","cancel"} do
+    local s,r=rig()
+    s.noOutfit=mode=="noOutfit"
+    s.accept()
+    s[mode]=true
+    s.lookPending=mode=="lookPending" or mode=="cancel" or mode=="reset"
+    s.at(1)
+    s.tick(0.25)
+    assert(not s.claimed and s.hidden and not s.resetAlpha,mode)
+    if mode=="reset" then
+        Ride.reset(r,true)
+    else
+        s.tick(0,"skip")
+        s.tick(0,"skip")
+    end
+    assert((if mode=="reset" then s.outfit and not s.freed else not s.outfit)
+        and not s.loading and not s.nav and s.writes==0,mode)
+    if mode=="train" then assert(not s.applied and s.claims==0) end
+end
+do
+    local s,r=rig()
+    s.x,s.y,s.z=1650,174.1,2.1
+    s.realPosition=true
+    s.accept()
+    assert(s.spawns==1 and s.claims==1 and r.phase=="pickup" and not r.boardTime)
+end
+print("PASS first request on nearby acceptance, cancellation and unavailable outfit safety")
+
+for _,mode in {"zero","twin","visible","ambient"} do
+    local s,r=rig()
+    s.manualSpawn=true
+    s.accept()
+    s.at(1)
+    s.tick(0)
+    s.spawnArrival()
+    s.zero=mode=="zero" or mode=="twin"
+    s.twin=mode=="twin"
+    s.hidden=mode~="visible"
+    s.ambient=mode=="ambient"
+    s.tick(0.25)
+    assert(not r.passenger and not s.applied and s.claims==0,mode)
+    s.zero=false
+    s.tick(0.25)
+    assert((s.claims==1)==(mode=="zero"),mode)
+end
+print("PASS unresolved model blocks twin, late hash recovers, hidden mission spawn only")
+
+do
+    local s,r=rig()
+    s.delayModel=true
+    s.accept()
+    s.at(1)
+    s.x+=10
+    s.tick(0.75)
+    assert(not s.spawn)
+    s.tick(0.25)
+    assert(r.passenger and s.pathStart[1]==s.spawn.x and math.abs(s.pathEnd[1]-s.x)<2)
+end
+do
+    local s=rig()
+    s.navPending=true
+    s.accept()
+    s.at(1)
+    s.tick(0)
+    s.tick(2)
+    assert(not s.nav and s.spawns==0)
+    s.navPending=false
+    s.tick(0.25)
+    assert(s.spawn.x<s.x and s.claims==1)
+end
+do
+    local s=rig()
+    s.lookPending=true
+    s.accept()
+    s.at(1)
+    local model,outfit=s.loading,s.outfitId
+    s.tick(5)
+    assert(s.spawns==0 and s.freed==1 and s.loading~=model and s.outfitId~=outfit)
+    s.lookPending=false
+    s.tick(0.25)
+    assert(s.claims==1 and s.freed==2)
+end
+do
+    local s=rig()
+    s.noOutfit=true
+    s.accept()
+    s.at(1)
+    local first=s.loading
+    s.noOutfit=false
+    s.tick(0.5)
+    assert(s.spawns==0 and s.loading~=first and s.outfit)
+    s.tick(0.25)
+    assert(s.claims==1 and s.spawns==1 and not s.outfit and s.freed==1)
+end
+do
+    local s,r=rig()
+    s.renderPending=true
+    s.accept()
+    s.at(1)
+    s.tick()
+    assert(s.applied and s.hidden and s.claims==0)
+    s.tick(0,"skip")
+    s.tick(0,"skip")
+    assert(r.phase=="home" and s.pendingReleased and not s.outfit and s.clears==0)
+end
+for _,name in {"INVENTORY::_APPLY_INVENTORY_ITEM_TO_PED","VISE::_REQUEST_MODEL_OUTFIT","MISC::_RELEASE_OUTFIT_REQUEST"} do
+    local s,r=rig()
+    s.missing=name
+    s.tick(0,"accept")
+    assert(r.phase=="home" and r.reason=="offline" and not s.outfit)
+end
+print("PASS delayed model, actual door path, timed-out path changes side, complete outfits on empty streets")
+
 for _,mode in {"inView","cameraError","bridge","fence","detour","navPending","delayModel","noPavement","onRoad"} do
     local s,r=rig()
     s[mode]=true
@@ -541,7 +693,7 @@ for _,seated in {true,false} do
     assert(s.writes==0)
 end
 print("PASS one 30s pickup deadline including search, movement, loss and replacement, confirmed seat at deadline")
-for _,mode in {"train","wrongModel","known","walkIn","twin","notWalking","tooHigh"} do
+for _,mode in {"train","wrongModel","known","walkIn","twin","tooHigh"} do
     local s,r=rig()
     s.manualSpawn=true
     s.accept()
@@ -555,7 +707,6 @@ for _,mode in {"train","wrongModel","known","walkIn","twin","notWalking","tooHig
         s.spawnArrival()
     end
     if mode=="train" then s.train=true end
-    if mode=="notWalking" then s.walking=false end
     if mode=="wrongModel" then s.arrival=false end
     if mode=="walkIn" then s.fx+=3.5 end
     if mode=="tooHigh" then s.fz+=2.5 end

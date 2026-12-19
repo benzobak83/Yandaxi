@@ -43,11 +43,11 @@ local function simulate(mode, mutate, seed, tipRoll)
         if name=="STREAMING::HAS_MODEL_LOADED" then return mode~="timeout" end
         if name=="STREAMING::REQUEST_MODEL" then
             requested += 1
-            return
+            return s.call(name,sig,a,b,...)
         end
         if name=="STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED" then
             released += 1
-            return
+            return s.call(name,sig,a,b,...)
         end
         if name=="VISE::_CREATE_VEHICLE" then
             spawned = a

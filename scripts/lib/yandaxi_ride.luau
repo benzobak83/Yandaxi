@@ -463,6 +463,7 @@ local function update(r, player, dt, command)
             r.stageTime, r.replacements, r.boardTime = 0, 0, nil
             w.preparePassenger(0)
             r.distance = w.range(false)
+            if r.distance<=150 then stagePassenger(r,player,r.distance) end
         end
     elseif phase == "pickup" then
         local range = w.range(false)

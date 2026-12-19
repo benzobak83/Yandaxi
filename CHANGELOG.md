@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.6-city.5 · Local test build
+
+- Start the passenger request on nearby acceptance, check both sides of the street and accept short pedestrian paths that omit the starting point.
+- Load one of eight civilian models with its own outfit when accepting the order. The passenger can now appear on empty streets.
+- Recognize the hidden mission ped produced by VISE 0.7.1, verify the outfit and camera before showing it, and reject visible bystanders and vehicle occupants.
+- Allow safe outdoor ground away from traffic when no nearby sidewalk is available.
+- Log the reason when a pickup stalls before creation or during appearance loading.
+
 ## 0.4.6-city.4 · Local test build
 
 - Prepare a dedicated passenger on acceptance. Check outdoor ground, the walking route and camera before requesting a pedestrian near the kerb. Remove ambient passenger selection from every pickup.
