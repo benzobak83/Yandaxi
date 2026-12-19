@@ -81,6 +81,7 @@ for _, row in {
     {"driver","other","driver"}, {"wanted",1,"wanted"}, {"drivable",false,"damage"},
     {"notCar",true,"vehicle"}, {"seats",0,"vehicle"}, {"occupied",{[0]=true,true,true},"full"},
     {"warp",{[0]=true,true,true},"full"}, {"balance",-1,"money"}, {"balance",999999990,"money"},
+    {"missing","VISE::_CREATE_PED","offline"}, {"missing","PATH::NAVMESH_REQUEST_PATH","offline"},
     {"missing","VISE::_ADD_CASH","money"}, {"missing","VISE::_START_GPS_ROUTE","offline"},
 } do
     local s,r = rig()
@@ -110,38 +111,129 @@ print("PASS delayed tick, estimated pickup and measured pickup despite missing t
 
 do
     local s,r=rig()
-    s.busy=true
+    s.accept()
+    assert(s.loading and s.spawns==0 and not s.pavement)
+    s.realPosition=true
+    s.at(1)
+    s.x+=180
+    s.tick()
+    assert(s.pavement and not s.nav and s.spawns==0)
+    s.x-=60
+    s.tick(0.25)
+    assert(r.phase=="pickup" and s.scenario and s.claimed and not s.loading and not s.nav)
+    assert(s.spawns==1 and not r.boardTime and not s.facing and s.scans==2)
+    s.x-=80
+    s.tick()
+    assert(s.facing and s.greeted==1 and #s.entered==0)
+    s.at(1)
+    s.tick()
+    assert(r.phase=="board" and s.target and not r.reason)
+end
+for _,mode in {"inView","cameraError","bridge","fence","detour","navPending","delayModel","noPavement","onRoad"} do
+    local s,r=rig()
+    s[mode]=true
     s.accept()
     s.at(1)
+    s.tick()
+    assert(not r.passenger and s.spawns==0 and not s.claimed,mode)
+    if mode=="navPending" then
+        assert(s.nav)
+        s.tick(0,"skip")
+        s.tick(0,"skip")
+        assert(not s.loading and not s.nav and r.phase=="home")
+    else
+        s[mode]=false
+        s.tick(2.5)
+        assert(s.spawns==1 and r.phase=="board" and not s.nav,mode)
+    end
+end
+do
+    local s,r=rig()
+    s.accept()
+    s.realPosition=true
+    s.at(1)
+    s.focus=s.y
     s.x+=90
     s.tick()
-    assert(s.radius==16 and s.scans==1 and not r.passenger)
-    s.at(1)
-    s.busy=false
-    s.tick(0)
-    assert(r.phase=="board" and s.radius==32 and s.scans==2 and s.claims==1 and s.writes==0)
+    assert(s.claimed and math.abs(s.spawn.y-s.focus)>4 and s.target)
+    s.fx,s.fy=s.target,s.targetY
+    s.tick(0.25)
+    assert(s.scenario and not r.boardTime)
+    s.walking=false
+    s.tick(0,"skip")
+    s.tick(0,"skip")
+    assert(r.phase=="home" and s.releases==1 and not s.claimed and s.writes==0)
 end
-
+do
+    local s,r=rig()
+    local p=require("../scripts/lib/yandaxi_places")[1]
+    s.pickup,s.realPosition=p,true
+    s.x,s.y,s.z=p.x-400,p.y,p.z
+    s.accept()
+    s.at(1)
+    s.x+=151
+    s.tick()
+    assert(s.spawns==0 and s.pavement)
+    s.x-=1
+    s.tick(0.25)
+    assert(s.claimed and s.scenario and math.abs(s.fx-p.wx)<0.01 and math.abs(s.fy-p.wy)<0.01)
+end
+for _,mode in {"turn","move","leave","pendingReset","setup"} do
+    local s,r=rig()
+    s.navPending=mode~="pendingReset" and mode~="setup"
+    s.manualSpawn=mode=="pendingReset"
+    s.blockError=mode=="setup"
+    s.accept()
+    s.at(1)
+    s.tick()
+    if mode=="pendingReset" then
+        assert(s.spawns==1 and s.loading)
+        s.stale=true
+        Ride.reset(r,true)
+        assert(not s.invalid and not s.loading and r.phase=="home")
+    elseif mode=="setup" then
+        assert(not r.passenger and not s.claimed and s.releases==1)
+    else
+        assert(s.nav and s.loading and s.spawns==0)
+        s.navPending=false
+        if mode=="turn" then s.inView=true elseif mode=="move" then s.x+=5 else s.x+=220 end
+        s.tick(0.25)
+        assert(not s.nav and s.spawns==0,mode)
+    end
+end
+do
+    local s,r=rig()
+    s.delayModel=true
+    s.accept()
+    local previous=s.loading
+    s.tick(5)
+    assert(s.loading and s.loading~=previous)
+    s.delayModel=false
+    s.centerBlocked=true
+    s.at(1)
+    s.tick(0.25)
+    assert(r.phase=="board" and s.spawns==1 and not s.loading)
+end
 do
     local s,r=rig()
     s.accept()
     s.at(1)
-    s.fx=s.x+40
+    s.fx,s.fy=s.x+3.5,s.y+6
     s.tick()
-    s.tick(0.5)
-    assert(r.phase=="board" and s.claims==1 and s.spawns==0)
+    assert(s.spawns==0 and s.claims==0)
+    s.tick(1.2)
+    assert(s.claims==1 and s.spawn.y<s.y)
 end
 for _,mode in {"missing","rejectSpawn","spawnError"} do
     local s,r=rig()
-    if mode=="missing" then s.missing="VISE::_CREATE_PED" else s[mode]=true end
-    s.busy=true
     s.accept()
+    if mode=="missing" then s.missing="VISE::_CREATE_PED" else s[mode]=true end
     s.at(1)
     s.tick()
     s.tick(0.5)
     s.tick(1)
-    assert(r.phase=="pickup" and s.spawns==(if mode=="missing" then 0 else 1))
-    s.busy=false
+    assert(r.phase=="pickup" and s.claims==0 and s.spawns==(if mode=="missing" then 0 else 1))
+    s[mode]=nil
     s.tick(0.5)
     assert(r.phase=="board" and s.claims==1 and s.writes==0)
 end
@@ -151,13 +243,16 @@ do
     s.at(1)
     s.speed=3
     s.tick()
+    s.manualSpawn=true
     s.dead=s.fare
     s.tick()
     assert(r.phase=="pickup" and not r.passenger and s.releases==1 and s.stopped==0)
     assert(s.chatDraws==0 and not r.chat)
     s.dead,s.speed=nil,0
-    s.tick()
-    assert(r.phase=="board" and s.claims==2 and s.spawns==0)
+    s.spawnArrival(true)
+    s.fx,s.fy=s.x+1.5,s.y
+    s.tick(0.25)
+    assert(r.phase=="board" and s.claims==2 and s.spawns==2)
     s.chat,s.inside,s.walking=1,true,false
     s.tick()
     assert(r.phase=="board" and not r.chat and s.chatDraws==0)
@@ -167,7 +262,7 @@ do
     s.tick(9)
     assert(r.caption=="coffee" and s.chatDraws==1)
 end
-print("PASS wider search before spawn, optional spawn and lost reservation recovery")
+print("PASS preload, concealed spawn, no ambient fallback and lost reservation recovery")
 
 for _, mode in {"normal","noBank","uncertain","throw"} do
     local s,r = rig()
@@ -186,11 +281,12 @@ print("PASS confirmed exit, rear seat identity, BuckMe / wallet, uncertain resul
 do
     local s,r = rig()
     s.board()
+    s.manualSpawn=true
     local clears = s.clears
     s.tick(10)
     assert(s.clears==clears and r.seat==2 and #s.entered==1)
     s.tick(6)
-    assert(#s.entered==1 and s.spawns==1 and s.claims==1 and #s.routes==1)
+    assert(#s.entered==1 and s.spawns==2 and s.claims==1 and #s.routes==1)
     assert(r.phase=="pickup" and not r.reason and s.releases == 1 and s.writes == 0)
 end
 for _,seats in {1,3} do
@@ -223,13 +319,14 @@ do
     s.accept()
     s.at(1)
     s.tick()
+    s.manualSpawn=true
     s.speed=1
     s.tick(5)
     s.speed=0
     s.tick(10)
     assert(#s.entered==1 and s.clears==1 and r.seat==0)
     s.tick(1)
-    assert(r.phase=="pickup" and s.releases==1 and s.claims==1 and #s.entered==1 and s.spawns==1)
+    assert(r.phase=="pickup" and s.releases==1 and s.claims==1 and #s.entered==1 and s.spawns==2)
 end
 print("PASS replacement on first entry timeout after rolling forward in a two-seater")
 
@@ -241,16 +338,17 @@ for _,mode in {"arrival","listOnly","late","rejected"} do
     s.nextWalker="second walker   "
     s.tick()
     s.tick(15)
-    assert(r.phase=="board" and s.claims==1 and s.spawns==0)
+    s.manualSpawn=true
+    assert(r.phase=="board" and s.claims==1 and s.spawns==1)
     s.rejectSpawn=mode=="rejected"
     s.tick(1)
-    assert(r.phase=="pickup" and s.releases==1 and s.spawns==1 and not r.passenger)
+    assert(r.phase=="pickup" and s.releases==1 and s.spawns==2 and not r.passenger)
     if s.rejectSpawn then
         s.tick(0.5)
         assert(not r.passenger and s.claims==1)
         s.rejectSpawn=false
         s.tick(1.5)
-        assert(s.spawns==2 and not r.passenger)
+        assert(s.spawns==3 and not r.passenger)
     end
     s.tick(0.5)
     s.tick(if mode=="late" then 7 else 1)
@@ -264,13 +362,12 @@ for _,mode in {"arrival","listOnly","late","rejected"} do
     s.listOnly,s.closestOnly,s.refusedPed=mode=="listOnly",mode=="arrival",true
     s.onRoad=true
     s.tick(0.5)
-    s.onRoad,s.fz=false,s.spawn.z+2.5
-    s.tick(0.5)
+    s.onRoad=false
     assert(not r.passenger and not s.refusals)
     s.fz=s.spawn.z
     s.tick(0.5)
     assert(not s.refusals and s.claimed)
-    assert(r.phase=="board" and s.claims==2 and s.spawns==(if mode=="rejected" then 2 else 1) and s.writes==0)
+    assert(r.phase=="board" and s.claims==2 and s.spawns==(if mode=="rejected" then 3 else 2) and s.writes==0)
     s.fx,s.fy=s.target,s.targetY
     s.tick()
     s.inside,s.walking,s.sitting=true,false,s.entered[1]
@@ -281,55 +378,60 @@ print("PASS immediate replacement after a stalled walk, late arrivals, pre-exist
 for _,cancelMoving in {true,false} do
     local s,r=rig()
     s.board()
+    s.manualSpawn=true
     s.speed,s.gone=3,s.fare
     s.tick()
     s.tick(2)
-    assert(r.phase=="pickup" and s.claims==1 and s.spawns==0)
+    assert(r.phase=="pickup" and s.claims==1 and s.spawns==1)
     if not cancelMoving then
         s.speed,s.refusedPed,s.claimed=0,true,false
         s.tick()
-        assert(s.spawns==1 and not r.passenger and not s.refusals)
+        assert(s.spawns==2 and not r.passenger and not s.refusals)
     end
     s.tick(0,"skip")
     s.tick(0,"skip")
     assert(r.phase=="home" and s.writes==0)
+    s.manualSpawn=false
     s.gone,s.claimed,s.speed,s.refusedPed=nil,false,0,false
     s.tick(0,"accept")
     assert(s.tick(2)=="alert")
     s.tick(0,"accept")
     s.at(2)
     s.tick()
-    assert(r.phase=="board" and s.claims==2 and s.spawns==(if cancelMoving then 0 else 1))
+    assert(r.phase=="board" and s.claims==2 and s.spawns==(if cancelMoving then 2 else 3))
 end
 print("PASS replacement waits for stop after loss, cancellation resets spawn priority")
 do
     local s,r=rig()
     s.board()
+    s.manualSpawn=true
     s.walking=false
     s.tick(16)
-    assert(r.phase=="board" and s.spawns==0 and s.releases==0)
+    assert(r.phase=="board" and s.spawns==1 and s.releases==0)
     s.walking=true
     s.tick()
-    assert(s.spawns==1 and s.releases==1)
+    assert(s.spawns==2 and s.releases==1)
 end
 for _,lost in {true,false} do
     local s,r=rig()
     s.board()
+    s.manualSpawn=true
     s.occupied={[0]=true,true,true}
     if lost then s.gone=s.fare end
     s.tick(16)
-    assert(r.phase=="home" and r.reason=="full" and s.spawns==0)
+    assert(r.phase=="home" and r.reason=="full" and s.spawns==1)
 end
 do
     local s,r=rig()
     s.board()
+    s.manualSpawn=true
     s.tick(16)
     s.twin=true
     s.spawnArrival()
     s.tick(0.2)
     s.twin=false
     s.tick(7)
-    assert(r.phase=="pickup" and not r.passenger and s.spawns==1)
+    assert(r.phase=="pickup" and not r.passenger and s.spawns==2)
     s.tick(7)
     assert(r.phase=="home" and r.reason=="blocked" and s.claims==1 and s.writes==0)
 end
@@ -346,6 +448,7 @@ for _,mode in {"missing","crowd","movement","invalidSnapshot","busy","lost","sat
     s.busy=mode=="busy"
     s.nextWalker="second walker   "
     s.tick(0)
+    s.manualSpawn=true
     if mode=="missing" then s.missing="VISE::_CREATE_PED" end
     if mode=="invalidSnapshot" then s.invalidItem=true end
     s.saturated,s.closestError=mode=="saturated",mode=="closestError"
@@ -357,12 +460,13 @@ for _,mode in {"missing","crowd","movement","invalidSnapshot","busy","lost","sat
     if mode=="movement" then s.speed=0; s.at(1) end
     s.tick(0.25)
     assert(r.phase=="home" and r.reason=="blocked" and s.stopped==1 and s.writes==0 and not r.receipt,mode)
-    if mode=="crowd" then assert(s.claims==1 and s.spawns==1) end
-    if mode=="invalidSnapshot" or mode=="missing" or s.saturated or s.closestError then assert(s.spawns==0) end
+    if mode=="crowd" then assert(s.claims==1 and s.spawns==3) end
+    if mode=="invalidSnapshot" or mode=="missing" or s.saturated or s.closestError then assert(s.spawns==1) end
 end
 for _,mode in {"wrongModel","walkIn","missionTwin","lostHandle"} do
     local s,r=rig()
     s.board()
+    s.manualSpawn=true
     if mode=="lostHandle" then
         s.gone=s.fare
         s.tick()
@@ -388,10 +492,11 @@ end
 do
     local s,r=rig()
     s.board()
+    s.manualSpawn=true
     for i=1,3 do
         s.gone=s.fare
         s.tick(0.25)
-        assert(s.spawns==i and r.phase=="pickup")
+        assert(s.spawns==i+1 and r.phase=="pickup")
         s.spawnArrival()
         s.tick(0.25)
         assert(r.phase=="board" and s.claims==i+1)
@@ -399,11 +504,12 @@ do
     s.gone=s.fare
     s.tick(0.25)
     s.tick(2)
-    assert(s.spawns==3 and r.phase=="pickup" and not r.passenger)
+    assert(s.spawns==4 and r.phase=="home" and not r.passenger and r.reason=="blocked")
 end
 for _,late in {true,false} do
     local s,r=rig()
     s.board()
+    s.manualSpawn=true
     s.walking=false
     if late then s.inside,s.sitting=true,2 end
     s.tick(if late then 29.91 else 29.9)
@@ -421,6 +527,7 @@ for _,seated in {true,false} do
     s.accept()
     s.at(1)
     s.tick(0)
+    s.manualSpawn=true
     s.tick(16)
     s.spawnArrival()
     s.tick(7)
@@ -434,26 +541,32 @@ for _,seated in {true,false} do
     assert(s.writes==0)
 end
 print("PASS one 30s pickup deadline including search, movement, loss and replacement, confirmed seat at deadline")
-do
+for _,mode in {"train","wrongModel","known","walkIn","twin","notWalking","tooHigh"} do
     local s,r=rig()
-    s.busy = true
+    s.manualSpawn=true
     s.accept()
     s.at(1)
     s.tick(0)
-    assert(s.scans==1 and s.claims==0 and r.phase=="pickup" and s.spawns==0)
-    s.tick(0.5)
-    assert(s.radius==48 and s.spawns==1 and s.spawn.sig=="u64,v3,f32->i32")
-    assert(s.spawn.model=="0x4BEC7AD8E68C98D3" and math.abs(s.spawn.x-s.x)>=5)
-    for _=1,20 do s.tick(0.1) end
-    assert(s.spawns==1 and s.scans==6 and s.claims==0 and s.stopped==0)
-    s.busy=false
-    s.fx,s.fy,s.fz=s.spawn.x,s.spawn.y,s.spawn.z
-    s.tick(0.5)
-    assert(r.phase=="board" and s.claims==1 and s.spawns==1)
-    s.tick(0,"skip")
-    s.tick(0,"skip")
-    assert(s.releases==1 and s.stopped==1)
-    assert(not r.receipt and not r.rating and s.writes==0)
+    assert(s.claims==0 and r.phase=="pickup" and s.spawns==1 and s.spawn.sig=="u64,v3,f32->i32")
+    if mode=="known" then
+        s.arrival=true
+        s.fx,s.fy,s.fz=s.spawn.x,s.spawn.y,s.spawn.z
+    else
+        s.spawnArrival()
+    end
+    if mode=="train" then s.train=true end
+    if mode=="notWalking" then s.walking=false end
+    if mode=="wrongModel" then s.arrival=false end
+    if mode=="walkIn" then s.fx+=3.5 end
+    if mode=="tooHigh" then s.fz+=2.5 end
+    if mode=="twin" then s.twin=true end
+    s.tick(0.25)
+    s.twin,s.train,s.walking,s.arrival=false,false,true,true
+    s.fx,s.fz=s.spawn.x,s.spawn.z
+    s.tick(1)
+    assert(not r.passenger and s.claims==0 and s.clears==0 and s.spawns==1,mode)
+    s.tick(29)
+    assert(r.phase=="home" and not s.loading and s.writes==0 and #s.routes==1,mode)
 end
 do
     local s,r = rig()
@@ -529,7 +642,7 @@ do
     s.at(3)
     s.speed = 2
     s.tick()
-    assert(s.claims == 2 and s.scans == 2 and s.writes == 1)
+    assert(s.claims == 2 and s.scans == 4 and s.writes == 1)
 end
 print("PASS transient seat loss, pavement, failed GPS ownership and release exception")
 
@@ -683,7 +796,7 @@ do
     s.at(1)
     s.fx=s.x+27
     s.tick(0)
-    assert(r.phase=="board" and s.radius==32 and s.target and #s.entered==0)
+    assert(r.phase=="board" and s.radius==24 and s.target and #s.entered==0)
     s.tick(15)
     assert(s.draws==0 and s.healthReads==0)
     s.fx=s.target
@@ -873,6 +986,9 @@ print("PASS rolling 100 ratings, 30 immutable receipts and session reset")
 
 do
     local places=require("../scripts/lib/yandaxi_places")
+    for _,p in places do
+        assert(math.abs(math.sqrt((p.wx-p.x)^2+(p.wy-p.y)^2)-3.5)<0.08)
+    end
     math.randomseed(7357)
     assert(#places==362)
     for _,p in places do
@@ -1098,9 +1214,10 @@ for _,mode in {"wave","refuse","noTurn","late"} do
     s.accept()
     s.at(1)
     if mode~="late" then
+        s.fx=s.x+1.6
         s.x+=90
         s.tick()
-        assert(s.facing and s.claimed and not s.greeted)
+        assert(not s.facing and s.claimed and not s.greeted)
         s.x-=60
         for _=1,20 do s.tick() end
         assert(s.greeted==1 and s.validGreeting and s.onFootGreeting and not s.target)
@@ -1178,39 +1295,44 @@ do
 end
 do
     local s,r=rig()
-    s.rural,s.hidden,s.rejectSpawn=true,true,true
+    s.rural,s.hidden,s.rejectSpawn,s.manualSpawn=true,true,true,true
     s.accept()
     s.at(1)
     s.tick()
-    s.tick(0.5)
     assert(s.spawns==1)
+    local model=s.spawn.model
     s.rejectSpawn=false
     s.tick(2)
-    assert(s.spawns==2)
+    assert(s.spawns==2 and model~=s.spawn.model)
     s.tick(6)
-    assert(s.spawns==3)
-    s.fx,s.fy,s.fz=s.spawn.x,s.spawn.y,s.spawn.z
-    s.arrival,s.busy=true,true
+    assert(s.spawns==2)
+    s.spawnArrival()
+    s.inView=true
     s.tick(0.5)
     assert(s.hidden and s.claims==0)
-    s.busy=false
+    s.inView=false
     s.tick(0.5)
     assert(not s.hidden and s.claims==1 and r.phase=="board")
     s.gone,s.refusedPed,s.claimed=s.fare,true,false
     s.tick()
-    assert(r.phase=="pickup" and not r.passenger and s.spawns==4 and not s.refusals)
+    assert(r.phase=="pickup" and not r.passenger and s.spawns==3 and not s.refusals)
     s.spawnArrival()
     s.tick(0.5)
     assert(r.phase=="board" and s.claims==2)
 end
 do
     local s,r=rig()
-    s.busy=true
+    s.manualSpawn=true
     s.accept()
     s.at(1)
-    for _=1,50 do s.tick(0.5) end
-    assert(r.phase=="pickup" and s.spawns==3 and s.claims==0)
-    s.busy=false
+    s.tick()
+    local model = s.spawn.model
+    s.spawnArrival()
+    s.tick(10.1)
+    assert(r.phase=="pickup" and s.spawns==1 and s.claims==0)
+    s.tick(0.25)
+    assert(s.spawns==2 and model~=s.spawn.model and s.claims==0)
+    s.spawnArrival()
     s.tick(0.5)
     assert(r.phase=="board" and s.claims==1)
 end
@@ -1372,14 +1494,15 @@ print("PASS cancellation preserves complaints and both farewells")
 
 do
     local s,r=rig()
-    s.anchor,s.noPavement,s.walking=true,true,false
+    s.anchor,s.rural=true,true
     s.x,s.y,s.z=-2330,-5280,2.4
     s.accept()
     s.at(1)
     s.x+=11
     s.fx,s.fy,s.fz=s.x+4,s.y+3,s.z
     s.tick()
-    assert(r.from==268 and r.distance==11 and r.phase=="board" and s.claims==1 and s.spawns==0)
+    assert(r.from==268 and r.distance==11 and r.phase=="board" and s.claims==1 and s.spawns==1)
+    s.manualSpawn=true
     s.tick(9)
     assert(not r.reason and r.phase=="board")
     s.tick(7)
@@ -1393,6 +1516,6 @@ do
     s.accept()
     s.at(1)
     s.tick()
-    assert(r.phase=="board" and s.refusals==1 and s.claims==1 and not s.set)
+    assert(r.phase=="pickup" and not s.refusals and s.claims==0 and not s.set)
 end
-print("PASS Rusty Anchor at 11 m without sidewalk, blocked pedestrian excluded, stale and refused candidates skipped")
+print("PASS Rusty Anchor at 11 m without sidewalk, blocked pedestrian excluded, incomplete snapshot rejected")

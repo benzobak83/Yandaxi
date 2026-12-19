@@ -12,6 +12,7 @@ local function create()
     -- Fixed known kerbs for the lifecycle tests. Production dispatch has
     -- its own tests using the complete map.
     function sim.dispatch(here)
+        if sim.pickup then return sim.pickup,{x=1744.4,y=1317.8,z=2.9,label=164} end
         if sim.anchor then
             return {x=-2221.7,y=-5269.4,z=2.4,label=268},{x=-2101.3,y=-5675.1,z=4.2,label=185}
         end
@@ -38,12 +39,55 @@ local function create()
     function sim.resolve(name)
         return name ~= sim.missing
     end
-    function sim.spawnArrival()
+    function sim.spawnArrival(auto)
         fare=string.format("spawned ped %04d",sim.spawns)
         sim.fare,sim.arrival,sim.claimed=fare,true,false
-        sim.fx,sim.fy,sim.fz=sim.spawn.x,sim.spawn.y,sim.spawn.z
+        sim.automatic=auto and not sim.realPosition
+        if not sim.automatic then sim.fx,sim.fy,sim.fz=sim.spawn.x,sim.spawn.y,sim.spawn.z end
     end
-    function sim.call(name,sig,a:any,b,c,d,e,f,g)
+    function sim.call(name,sig,a:any,b,c,d,e,f,g,flags)
+        if name=="STREAMING::REQUEST_MODEL" then
+            assert(sig=="u64->" and not sim.loading)
+            sim.loading=a
+            return
+        end
+        if name=="STREAMING::HAS_MODEL_LOADED" then
+            assert(sig=="u64->b" and a==sim.loading)
+            return not sim.delayModel
+        end
+        if name=="STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED" then
+            assert(a==sim.loading)
+            sim.loading=nil
+            return
+        end
+        if name=="CAMERA::IS_SPHERE_VISIBLE" then
+            assert(sig=="v3,f32->b" and d>=1.5)
+            if sim.cameraError then error("camera missing") end
+            return sim.inView==true or (sim.focus and math.abs(b-sim.focus)<4) or false
+        end
+        if name=="PATH::NAVMESH_REQUEST_PATH" then
+            assert(not sim.nav and sig=="h,v3,v3,i32->i32" and a==player and flags==1)
+            sim.nav={{b,c,d},{e,f,g}}
+            if sim.detour then table.insert(sim.nav,2,{b+25,c,d}) end
+            return 0
+        end
+        if name=="PATH::_NAVMESH_REQUESTED_PATH_QUERY_STATUS" then return if sim.navPending then 2 else 1 end
+        if name=="PATH::_NAVMESH_REQUESTED_PATH_WAYPOINTS_FOUND" then return not sim.fence end
+        if name=="PATH::_NAVMESH_REQUESTED_PATH_NUM_WAYPOINTS" then return #sim.nav end
+        if name=="PATH::_NAVMESH_REQUESTED_PATH_WAYPOINT_BY_INDEX" then
+            local q=sim.nav[b+1]
+            return q[1],q[2],q[3]+(if sim.bridge then 6 else 0)
+        end
+        if name=="PATH::_NAVMESH_CLEAR_REQUESTED_PATH" then
+            assert(sim.nav and a==0)
+            sim.nav=nil
+            return true
+        end
+        if name=="TASK::TASK_START_SCENARIO_IN_PLACE_HASH" then
+            assert(a==fare and sim.claimed and (b==0xA98783F1 or b==0xC6315488))
+            sim.scenario=b
+            return
+        end
         if name=="GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD" then
             assert(sig=="v3,buf,buf->b")
             if not sim.project then return false end
@@ -103,7 +147,7 @@ local function create()
         end
         if name == "VEHICLE::IS_SEAT_WARP_ONLY" then return sim.warp[b] == true end
         if name == "ENTITY::GET_ENTITY_COORDS" then
-            if a=="twin" then return sim.spawn.x,sim.spawn.y,sim.spawn.z end
+            if a=="twin" or (a==fare and sim.automatic and not sim.claimed) then return sim.spawn.x,sim.spawn.y,sim.spawn.z end
             if a == "fenced" then return 1715.6,174.1,2.1 end
             if a == fare then return sim.fx,sim.fy,sim.fz end
             return sim.x,sim.y,sim.z
@@ -197,7 +241,9 @@ local function create()
             sim.spawns += 1
             sim.spawn = {model=a,x=b,y=c,z=d,sig=sig}
             if sim.spawnError then error("spawn unavailable") end
-            return if sim.rejectSpawn then 0 else 1
+            if sim.rejectSpawn then return 0 end
+            if not sim.manualSpawn then sim.spawnArrival(true) end
+            return 1
         end
         if name == "ITEMSETS::CREATE_ITEMSET" then
             assert(not sim.set)
@@ -218,10 +264,12 @@ local function create()
             return if a == 0 then "mission" elseif a == 2 then "fenced" else fare
         end
         if name == "PATH::GET_SAFE_COORD_FOR_PED" then
+            sim.pavement=true
             assert(d == true and (f == 13 or f == 12))
             buffer.writef32(e,0,if a == 1715.6 then a+7 else a)
             buffer.writef32(e,4,b)
             buffer.writef32(e,8,c)
+            if sim.centerBlocked and math.abs(b-sim.y)<3 then return false end
             return not sim.noPavement and (f==12 or not sim.rural)
         end
         if name == "ITEMSETS::DESTROY_ITEMSET" then
@@ -246,6 +294,7 @@ local function create()
             end
             assert(a == fare and not sim.claimed and not c)
             sim.claims += 1
+            sim.automatic = false
             sim.claimed = true
             return
         end
@@ -257,7 +306,8 @@ local function create()
             return
         end
         if name == "PED::IS_PED_SITTING_IN_VEHICLE" then return not sim.bump and sim.inside == true and b == cab end
-        if name == "PED::IS_PED_IN_VEHICLE" or name == "PED::IS_PED_IN_ANY_VEHICLE" then return sim.inside == true end
+        if name == "PED::IS_PED_IN_VEHICLE" then return sim.inside == true and b==cab end
+        if name == "PED::IS_PED_IN_ANY_VEHICLE" then return sim.inside==true or sim.train==true end
         if name == "TASK::TASK_ENTER_VEHICLE" then
             assert(b == cab and d>=0 and d<sim.seats and not sim.occupied[d] and not sim.warp[d] and f == 0)
             table.insert(sim.entered,d)
@@ -287,6 +337,7 @@ local function create()
         if name == "PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS"
             or name == "TASK::TASK_STAND_STILL" then
             assert(a == fare)
+            if sim.blockError and b==true then error("setup failed") end
             return
         end
         error("unexpected native " .. name)

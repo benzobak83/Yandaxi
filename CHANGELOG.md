@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.6-city.4 · Local test build
+
+- Prepare a dedicated passenger on acceptance. Check outdoor ground, the walking route and camera before requesting a pedestrian near the kerb. Remove ambient passenger selection from every pickup.
+- Vary the model and waiting activity. Keep the same boarding deadline and use the same checks for replacements.
+- Include both City.3 changes below.
+
 ## 0.4.6-city.3 · Local test build
 
 - Ignore small fluctuations and gradual engine wear on a damaged taxi when deciding passenger reactions and ratings. Continuous damage triggers one complaint. A separate impact can still trigger another.

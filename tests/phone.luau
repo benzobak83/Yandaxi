@@ -1335,7 +1335,7 @@ print("PASS mini receipt after exit, simultaneous offer, pause, expiry and open 
 do
     local p=rig()
     local s=p.sim
-    s.project,s.busy=true,true
+    s.project,s.manualSpawn=true,true
     p.init()
     p.begin()
     p.finish()
@@ -1352,7 +1352,7 @@ do
     assert(p.lines==0)
     press(p,"B")
     assert(p.lines==0 and shows(p,"r_zone_searching"))
-    s.busy=false
+    s.spawnArrival(true)
     p.step(500)
     assert(p.lines==4 and shows(p,"r_zone_board"))
     s.inside,s.sitting,s.walking=true,1,false

@@ -1,15 +1,16 @@
--- VISE 0.5.0, build 1.0.2.1. Called on the script thread only.
+-- VISE, build 1.0.2.1. Called on the script thread only.
 -- Adapted from Ober Driver 0daacc6 (MIT, see media/yandaxi/Ober-LICENSE.txt).
 local Game = {}
 local STOP_RADIUS = 16
 local CURVE_STEPS, MAX_LENGTH, MAX_GAP = 48, 30000, 50
 local SLOT, NO_ENTITY = 3, string.rep("\0", 16)
 local BANK, WALLET, LIMIT = 0x545AA73A, 0x96F2DE61, 999999999
-local protagonists = {
-    ["0x6B13B6B43F959856"] = true, -- vise-validate: model-hash (player_story000_00)
-    ["0xFBF1DAE41545B75D"] = true, -- vise-validate: model-hash (player_story000_01)
-}
 local required = {
+    "VISE::_CREATE_PED", "PED::GET_CLOSEST_PED", "CAMERA::IS_SPHERE_VISIBLE",
+    "STREAMING::REQUEST_MODEL", "STREAMING::HAS_MODEL_LOADED", "STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED",
+    "PATH::NAVMESH_REQUEST_PATH", "PATH::_NAVMESH_REQUESTED_PATH_QUERY_STATUS",
+    "PATH::_NAVMESH_REQUESTED_PATH_WAYPOINTS_FOUND", "PATH::_NAVMESH_REQUESTED_PATH_NUM_WAYPOINTS",
+    "PATH::_NAVMESH_REQUESTED_PATH_WAYPOINT_BY_INDEX", "PATH::_NAVMESH_CLEAR_REQUESTED_PATH",
     "ENTITY::DOES_ENTITY_EXIST", "ENTITY::IS_ENTITY_DEAD", "ENTITY::GET_ENTITY_SPEED",
     "ENTITY::GET_ENTITY_COORDS", "ENTITY::GET_ENTITY_FORWARD_VECTOR", "ENTITY::GET_ENTITY_MODEL",
     "ENTITY::IS_ENTITY_A_MISSION_ENTITY", "ENTITY::IS_ENTITY_VISIBLE", "ENTITY::IS_ENTITY_A_PED",
@@ -396,7 +397,6 @@ function Game.new(host, dispatch)
         pickup,destination = fromPoint,toPoint
         demand = nil
         if not rejected then searches+=1 end
-        world.scanLogged,world.scanError = false,false
         world.from,world.to = pickup.label,destination.label
         return true
     end
@@ -601,10 +601,150 @@ function Game.new(host, dispatch)
         return false
     end
 
-    -- VISE confirms a request without returning the pedestrian's handle.
-    local spawnModel = "0x4BEC7AD8E68C98D3" -- vise-validate: model-hash (a_m_y_skater_01)
-    local function matchingModel(model)
-        return type(model)=="string" and string.lower(model)==string.lower(spawnModel)
+    local function walk(p)
+        local b = buffer.create(0x80)
+        buffer.writef32(b,0x08,p.x)
+        buffer.writef32(b,0x0C,p.y)
+        buffer.writef32(b,0x10,p.z)
+        buffer.writef32(b,0x18,1)
+        buffer.writei32(b,0x20,15000)
+        buffer.writef32(b,0x24,0.6)
+        buffer.writef32(b,0x2C,40000)
+        buffer.writef32(b,0x58,40000)
+        call("TASK::CLEAR_PED_TASKS", "h,b->", fare,false)
+        call("TASK::TASK_FOLLOW_NAV_MESH_TO_COORD", "h,sbuf->", fare,b)
+    end
+
+    -- Ordinary civilian models from the 1.0.2.1 catalog. Keep casting
+    -- independent of offer, chat and tip rolls.
+    local models = {
+        "0x05FE32FB3876D61D", -- vise-validate: model-hash (a_f_m_aa_corporate_formal_mixed_high_00)
+        "0x68C7E4E2F56CE1FC", -- vise-validate: model-hash (a_m_y_aa_hipsterarty_casual_mixed_mid_00)
+        "0x99EA21C3B0BE2844", -- vise-validate: model-hash (a_f_o_aa_genpopretireecasual_mixed_mixed_mid_00)
+        "0xFD8BE3600D59CC8B", -- vise-validate: model-hash (a_m_m_aa_touristhigh_mixed_mixed_high_00)
+        "0x8C3E134C5C6799EE", -- vise-validate: model-hash (a_f_y_aa_hipsterarty_casual_mixed_mid_00)
+        "0xBA0D6ADB776DB4E3", -- vise-validate: model-hash (a_m_o_aa_genpopretireecasual_mixed_mixed_mid_00)
+        "0x7CA631FEDD1F9B70", -- vise-validate: model-hash (a_f_m_aa_touristhigh_mixed_mixed_high_00)
+        "0x37E46824DE0001A9", -- vise-validate: model-hash (a_m_m_aa_corporate_formal_mixed_high_00)
+    }
+    local cast, stage = 0, nil
+    local function unload()
+        if stage and stage.loaded then
+            pcall(call,"STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED","u64->",stage.model)
+            stage.loaded = false
+        end
+    end
+
+    local function clearPath()
+        if stage and stage.path then
+            pcall(call,"PATH::_NAVMESH_CLEAR_REQUESTED_PATH","i32->b",stage.path)
+            stage.path = nil
+        end
+    end
+
+    local function nextModel(now)
+        unload()
+        cast = cast%#models+1
+        stage.model,stage.requested = models[cast],now
+        stage.loaded = pcall(call,"STREAMING::REQUEST_MODEL","u64->",stage.model)
+    end
+
+    function world.preparePassenger(replacements)
+        stage = {offset=if replacements>0 then replacements+2 else 1, replacing=replacements>0, retry=0}
+        nextModel(0)
+    end
+
+    local function concealed(q)
+        return call("CAMERA::IS_SPHERE_VISIBLE","v3,f32->b",q.x,q.y,q.z+0.9,1.6)==false
+    end
+
+    local function pavement(p,strict)
+        local q = safePoint(p,strict)
+        if q and distance(q,p)<=4 and math.abs(q.z-pickup.z)<=1.5 then return q end
+        return nil
+    end
+
+    -- The catalog hint points out of the street towards the entrance.
+    -- Search along the kerb if the driver can see the waiting spot.
+    local offsets = {0,6,-6,11,-11,16,-16}
+    local function location(car)
+        local hint = stage.hint
+        local dx,dy = (hint.x-pickup.x)/3.5,(hint.y-pickup.y)/3.5
+        for pass=1,2 do
+            for i=1,#offsets do
+                local index = (stage.offset+i-2)%#offsets+1
+                local t = offsets[index]
+                local q = pavement({x=hint.x-dy*t,y=hint.y+dx*t,z=hint.z},pass==1)
+                if q and distance(q,pickup)<=19 and distance(q,car)>=5 and concealed(q) then
+                    stage.offset = index%#offsets+1
+                    return q
+                end
+            end
+        end
+        return nil
+    end
+
+    -- Navigation is asynchronous. Reject detours around fences, paths
+    -- ending on a different level and incomplete waypoint lists.
+    local function reachable(id,a,b)
+        if not call("PATH::_NAVMESH_REQUESTED_PATH_WAYPOINTS_FOUND","i32->b",id) then return false end
+        local n = call("PATH::_NAVMESH_REQUESTED_PATH_NUM_WAYPOINTS","i32->i32",id)
+        if n<1 or n>64 then return false end
+        local last,length = a,0
+        for i=0,n-1 do
+            local x,y,z = call("PATH::_NAVMESH_REQUESTED_PATH_WAYPOINT_BY_INDEX","i32,i32->v3",id,i)
+            local p = {x=x,y=y,z=z}
+            if math.abs(z-a.z)>2 or (i==0 and distance(p,a)>4) then return false end
+            length += distance(last,p)
+            last = p
+        end
+        return distance(last,b)<=2 and length<=distance(a,b)+9
+    end
+
+    local function plan(player,range,now)
+        if range>150 then clearPath() end
+        if range>200 or now<stage.retry then return nil end
+        if not stage.hint then
+            local hint = {x=pickup.wx or pickup.x+3.5,y=pickup.wy or pickup.y,z=pickup.z}
+            stage.hint = hint
+            stage.wait = pavement(hint,true) or pavement(hint,false)
+        end
+        if range>150 then return nil end
+        local car = position(cab)
+        if not stage.path then
+            local q = location(car)
+            if not q then
+                stage.retry=now+0.4
+                return nil
+            end
+            -- Validate the actual walk from a hidden side spot to the waiting
+            -- point. If it is unavailable, wait at the reachable side spot.
+            local waiting = range>42 and stage.wait and distance(q,stage.wait)>2
+            stage.toCab = range<=STOP_RADIUS
+            local goal = if waiting then stage.wait elseif stage.toCab then car else pickup
+            stage.goal,stage.walking = goal,waiting
+            local id = call("PATH::NAVMESH_REQUEST_PATH","h,v3,v3,i32->i32",player,
+                q.x,q.y,q.z,goal.x,goal.y,goal.z,1)
+            if type(id)~="number" or id<0 then
+                stage.retry=now+1.1
+                return nil
+            end
+            stage.path,stage.since,stage.point = id,now,q
+        end
+        local q,id = stage.point,stage.path
+        local status = call("PATH::_NAVMESH_REQUESTED_PATH_QUERY_STATUS","i32->i32",id)
+        if status==2 and now-stage.since<5 then return nil end
+        local ok = status==1 and reachable(id,q,stage.goal)
+        if stage.toCab and distance(stage.goal,car)>3 then ok=false end
+        if not stage.toCab and range<=STOP_RADIUS then ok=false end
+        clearPath()
+        stage.retry=stage.since+1.1
+        if ok and concealed(q) and distance(q,car)>=5 then
+            stage.wait = if stage.walking then stage.goal else q
+            return q
+        end
+        if not ok then stage.wait=nil end
+        return nil
     end
 
     -- A partial snapshot could make an existing pedestrian look new.
@@ -616,7 +756,7 @@ function Game.new(host, dispatch)
         for i=0,count-1 do
             local item = call("ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET","i32,i32->i32",i,set)
             local ped = call("MISC::_GET_PED_FROM_INDEXED_ITEM","i32->h",item)
-            if not ped or ped==NO_ENTITY then return nil end
+            if not ped or ped==NO_ENTITY or not native.handle_valid(ped) then return nil end
             handles[ped]=true
         end
         return handles
@@ -624,9 +764,12 @@ function Game.new(host, dispatch)
 
     local function closest(q)
         local out = buffer.create(16)
-        if not call("PED::GET_CLOSEST_PED","v3,f32,b,b,buf,b,b,b,b->b",
-            q.x,q.y,q.z,3,true,true,out,false,false,false,false) then return nil end
-        return buffer.readstring(out,0,16)
+        local found = call("PED::GET_CLOSEST_PED","v3,f32,b,b,buf,b,b,b,b->b",
+            q.x,q.y,q.z,3,true,true,out,false,false,false,false)
+        if found==false then return nil end
+        local ped = buffer.readstring(out,0,16)
+        assert(found==true and ped~=NO_ENTITY and native.handle_valid(ped),"invalid closest result")
+        return ped
     end
 
     local function nearbyHandles(q,radius)
@@ -640,38 +783,30 @@ function Game.new(host, dispatch)
         if near then handles[near]=true end
         return handles
     end
-    local offsets = {{0,0},{6,0},{-6,0},{0,6},{0,-6},{10,10},{-10,-10},{10,-10},{-10,10}}
-    local function queuePassenger(attempt,replacing)
-        if fare or not native.resolve("VISE::_CREATE_PED") then return false end
-        local car = position(cab)
-        for pass=1,2 do
-            for i=1,#offsets do
-                local offset = offsets[(i+attempt-2)%#offsets+1]
-                local q = safePoint({x=pickup.x+offset[1],y=pickup.y+offset[2],z=pickup.z},pass==1)
-                if q and math.abs(q.z-pickup.z)<2 and distance(q,pickup)<=18 and distance(q,car)>=5 then
-                    if replacing then
-                        q.before = nearbyHandles(q,12)
-                        if not q.before then return false end
-                    end
-                    if call("VISE::_CREATE_PED","u64,v3,f32->i32",spawnModel,q.x,q.y,q.z,0.0)==1 then
-                        pendingSpawn = q
-                        return true
-                    end
-                    return false
-                end
-            end
-        end
-        return false
-    end
 
-    function world.spawnPassenger(attempt,replacing)
-        local ok, queued = pcall(queuePassenger,attempt,replacing)
-        if ok and queued then
-            host.log("[Yandaxi] passenger queued on attempt "..attempt)
-        elseif attempt==1 or replacing then
-            host.log("[Yandaxi] passenger spawn unavailable: "..tostring(queued))
+    local function queuePassenger(player,range,now)
+        if not native.resolve("VISE::_CREATE_PED") then return end
+        if not stage.loaded or not call("STREAMING::HAS_MODEL_LOADED","u64->b",stage.model) then
+            if now-stage.requested>=5 then nextModel(now) end
+            return
         end
-        return ok and queued
+        local q = plan(player,range,now)
+        if not q then return end
+        local before = nearbyHandles(q,24)
+        if not before then return end
+        for ped in before do
+            seenWalkers[ped]=true
+            if exists(ped) and distance(position(ped),q)<1.5 then return end
+        end
+        local heading = math.atan2(q.x-pickup.x,pickup.y-q.y)
+        if call("VISE::_CREATE_PED","u64,v3,f32->i32",stage.model,q.x,q.y,q.z,heading)==1 then
+            pendingSpawn,q.queued = q,now
+            host.log(string.format("[Yandaxi] pickup %d queued %s at %.1f %.1f %.1f range=%.1f replacement=%s",
+                world.from,stage.model,q.x,q.y,q.z,range,tostring(stage.replacing)))
+        else
+            stage.retry=now+2
+            nextModel(now)
+        end
     end
 
     local function optionalFlag(name,ped)
@@ -691,149 +826,111 @@ function Game.new(host, dispatch)
             and not optionalFlag("PED::IS_PED_SWIMMING",ped)
     end
 
-    local function atSpawn(p)
-        return distance(p,pendingSpawn)<=3 and math.abs(p.z-pickup.z)<2
-            and call("PATH::IS_POINT_ON_ROAD","v3->b",p.x,p.y,p.z)==false
-    end
-
-    -- Poll the requested spot separately. Streaming may hide a new arrival
-    -- or omit it from the capped list of nearby entities.
+    -- The script API returns a queue acknowledgement, never a ped handle.
+    -- Only a unique new arrival at our request point may become a fare.
     local function arrival(player)
-        local ped = closest(pendingSpawn)
-        if not ped or not eligible(ped,player) or not matchingModel(call("ENTITY::GET_ENTITY_MODEL","h->u64",ped)) then return nil end
-        if not atSpawn(position(ped)) then return nil end
-        return ped
-    end
-
-    -- A live pedestrian is evidence of walkable ground. A sidewalk query
-    -- is useful for spawning, but can fail for every person on a sandy lot.
-    local function candidate(set,i,player,car,radius,excluded)
-        local item = call("ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET","i32,i32->i32",i,set)
-        local ped = call("MISC::_GET_PED_FROM_INDEXED_ITEM","i32->h",item)
-        if ped then seenWalkers[ped]=true end
-        if excluded[ped] or not eligible(ped,player) then return nil end
-        local model = call("ENTITY::GET_ENTITY_MODEL","h->u64",ped)
-        if not model or protagonists[model] then return nil end
-        local p = position(ped)
-        local d = distance(p,pickup)
-        if d>radius or math.abs(p.z-pickup.z)>3 then return nil end
-        local spawned = pendingSpawn and matchingModel(model) and atSpawn(p)
-        if not spawned and not call("ENTITY::IS_ENTITY_VISIBLE","h->b",ped) then return nil end
-        local score = if car then distance(p,car) else d
-        -- Prefer a walking passenger to someone seated at a cafe. A scenario
-        -- may report on-foot=false until the approach task replaces it.
-        if not call("PED::IS_PED_ON_FOOT","h->b",ped) then score+=12 end
-        if call("PATH::IS_POINT_ON_ROAD","v3->b",p.x,p.y,p.z) then score+=8 end
-        if not car then
-            local q=safePoint(p,true)
-            if not q or distance(q,p)>2 then return nil end
-        end
-        return {ped=ped,score=score,spawned=spawned}
-    end
-
-    local function walkers(set,player,radius,stopped,excluded)
-        call("ENTITY::_GET_ENTITIES_NEAR_POINT","v3,f32,i32,i32->i32",pickup.x,pickup.y,pickup.z,radius,set,1)
-        local count:any = call("ITEMSETS::GET_ITEMSET_SIZE","i32->i32",set)
-        local car = if stopped then position(cab) else nil
-        local list,errors = {},0
-        for i=0,math.min(if stopped then 96 else 32,count)-1 do
-            -- A streamed-out handle must not abort the rest of the scan.
-            local ok,row = pcall(candidate,set,i,player,car,radius,excluded)
-            if not ok then
-                errors+=1
-                if errors==1 and stopped and not world.scanError then
-                    world.scanError=true
-                    host.log("[Yandaxi] candidate: "..tostring(row))
-                end
-            elseif row then table.insert(list,row) end
-        end
-        table.sort(list,function(a,b) return a.score<b.score end)
-        return list,count,errors
-    end
-
-    local function claim(ped,spawned)
-        if not exists(ped) or call("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",ped)~=false then return false end
-        if spawned and call("ENTITY::IS_ENTITY_VISIBLE","h->b",ped)~=true then
-            call("ENTITY::SET_ENTITY_VISIBLE","h,b->",ped,true)
-            if not call("ENTITY::IS_ENTITY_VISIBLE","h->b",ped) then return false end
-        end
-        call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY","h,b,b->",ped,true,false)
-        return call("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",ped)==true
-    end
-
-    local function replacement(player,excluded)
         local q = pendingSpawn
-        if not q or not q.before or q.ambiguous then return nil end
-        local after = nearbyHandles(q,12)
+        if q.ambiguous then return nil end
+        local after = nearbyHandles(q,24)
         if not after then return nil end
         local match
         for ped in after do
-            if q.before[ped] or seenWalkers[ped] or excluded[ped] or not exists(ped) then continue end
+            if seenWalkers[ped] then continue end
+            if not exists(ped) then return nil end
             local p = position(ped)
-            if distance(p,q)>3 then
-                -- A walker seen approaching from the surrounding area is not the spawn.
+            if distance(p,q)>1.5 or not eligible(ped,player)
+                or not call("PED::IS_PED_ON_FOOT","h->b",ped)
+                or string.upper((call("ENTITY::GET_ENTITY_MODEL","h->u64",ped)))~=string.upper(stage.model) then
                 seenWalkers[ped]=true
                 continue
             end
-            if not matchingModel(call("ENTITY::GET_ENTITY_MODEL","h->u64",ped)) then continue end
-            if not atSpawn(p) or not eligible(ped,player) then continue end
-            if match then
+            if math.abs(p.z-pickup.z)>1.8 or call("PATH::IS_POINT_ON_ROAD","v3->b",p.x,p.y,p.z)~=false then continue end
+            if match or (q.match and q.match~=ped) then
                 q.ambiguous=true
-                host.log("[Yandaxi] ambiguous replacement at pickup "..world.from)
+                host.log("[Yandaxi] ambiguous spawn at pickup "..world.from)
                 return nil
             end
-            match=ped
+            match,q.match=ped,ped
         end
         return match
+    end
+
+    local function pollPassenger(player,range,now)
+        if not pendingSpawn then queuePassenger(player,range,now) end
+        if not pendingSpawn then return false end
+        local ped = arrival(player)
+        if not ped then return false end
+        if call("ENTITY::IS_ENTITY_VISIBLE","h->b",ped)~=true then
+            if not concealed(position(ped)) then return false end
+            call("ENTITY::SET_ENTITY_VISIBLE","h,b->",ped,true)
+            if not call("ENTITY::IS_ENTITY_VISIBLE","h->b",ped) then return false end
+        end
+        -- Track the handle through setup so an exception cannot orphan it.
+        fare=ped
+        call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY","h,b,b->",ped,true,false)
+        if call("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",ped)~=true then
+            fare=nil
+            return false
+        end
+        call("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", "h,b->", fare,true)
+        seenWalkers[ped]=true
+        pendingSpawn=nil
+        unload()
+        host.log("[Yandaxi] passenger confirmed at pickup "..world.from)
+        return true
+    end
+
+    function world.stagePassenger(player,range,now)
+        if fare then return true,false end
+        -- A late unrelated pedestrian must not satisfy a stale request.
+        if pendingSpawn and (now-pendingSpawn.queued>10 or range>200) then
+            host.log("[Yandaxi] unconfirmed passenger at pickup "..world.from)
+            return false,true
+        end
+        local ok,result = pcall(pollPassenger,player,range,now)
+        if not ok then
+            if fare then
+                host.log("[Yandaxi] passenger setup failed: "..tostring(result))
+                return false,true
+            end
+            clearPath()
+            stage.retry=now+2
+            if not stage.logged then
+                host.log("[Yandaxi] passenger preparation failed: "..tostring(result))
+                stage.logged=true
+            end
+        end
+        return fare~=nil,false
+    end
+
+    function world.waitForCab(player,range)
+        if range<=42 then
+            if stage.activity=="face" then return end
+            if stage.activity then call("TASK::CLEAR_PED_TASKS","h,b->",fare,false) end
+            stage.activity="face"
+            local turned = pcall(call,"TASK::TASK_TURN_PED_TO_FACE_ENTITY","h,h,i32,f32,f32,f32->",
+                fare,player,-1,-1.0,-1.0,-1.0)
+            if not turned then call("TASK::TASK_STAND_STILL","h,i32->",fare,-1) end
+        elseif stage.activity~="idle" and stage.activity~="face" then
+            if distance(position(fare),stage.wait)>2 then
+                if not stage.activity then
+                    stage.activity="walk"
+                    walk(stage.wait)
+                end
+                return
+            end
+            stage.activity="idle"
+            local scenario = if cast%2==0 then 0xC6315488 else 0xA98783F1
+            if not pcall(call,"TASK::TASK_START_SCENARIO_IN_PLACE_HASH","h,u32,i32,b,u32,f32,b->",
+                fare,scenario,-1,true,0,0.0,false) then
+                call("TASK::TASK_STAND_STILL","h,i32->",fare,-1)
+            end
+        end
     end
 
     function world.boardEvent(event,elapsed,seat)
         host.log(string.format("[Yandaxi] pickup %d %s elapsed=%.2f seat=%s",
             world.from,event,elapsed,tostring(seat)))
-    end
-
-    function world.find(player,radius,stopped,excluded,spawnOnly)
-        if fare then return true end
-        local count,errors,candidates = 0,0,0
-        if pendingSpawn then
-            local ok,found = pcall(if spawnOnly then replacement else arrival,player,excluded)
-            if ok and found and not excluded[found] then
-                local claimed,taken=pcall(claim,found,true)
-                if claimed and taken then fare,pendingSpawn=found,nil end
-            end
-        end
-        if spawnOnly and not fare then return false end
-        if not fare then
-            local set = call("ITEMSETS::CREATE_ITEMSET","b->i32",true)
-            if type(set)~="number" or set==-1 then return false end
-            local ok,rows,n,failed = pcall(walkers,set,player,radius,stopped,excluded)
-            call("ITEMSETS::DESTROY_ITEMSET","i32->",set)
-            if not ok then error(rows) end
-            candidates,count,errors = #rows,n,failed
-            for _,row in rows do
-                local claimed,taken=pcall(claim,row.ped,row.spawned)
-                if claimed and taken then
-                    fare,pendingSpawn = row.ped,nil
-                    break
-                end
-            end
-        else
-            candidates,count=1,1
-            if spawnOnly then host.log("[Yandaxi] replacement confirmed at pickup "..world.from) end
-        end
-        if stopped and (fare or not world.scanLogged) then
-            host.log(string.format("[Yandaxi] pickup %d: nearby=%d candidates=%d errors=%d claimed=%s",
-                world.from,count,candidates,errors,tostring(fare~=nil)))
-            world.scanLogged=true
-        end
-        if not fare then return false end
-        call("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", "h,b->", fare,true)
-        -- Face the approaching driver as in ober_fare. The approach task
-        -- replaces this immediately, even if the greeting is still playing.
-        local turned = pcall(call,"TASK::TASK_TURN_PED_TO_FACE_ENTITY","h,h,i32,f32,f32,f32->",
-            fare,player,-1,-1.0,-1.0,-1.0)
-        if not turned then call("TASK::TASK_STAND_STILL", "h,i32->", fare,-1) end
-        return true
     end
 
     function world.alive()
@@ -892,18 +989,7 @@ function Game.new(host, dispatch)
     end
 
     function world.approach(seat)
-        local p = door(seat)
-        local b = buffer.create(0x80)
-        buffer.writef32(b,0x08,p.x)
-        buffer.writef32(b,0x0C,p.y)
-        buffer.writef32(b,0x10,p.z)
-        buffer.writef32(b,0x18,1)
-        buffer.writei32(b,0x20,15000)
-        buffer.writef32(b,0x24,0.6)
-        buffer.writef32(b,0x2C,40000)
-        buffer.writef32(b,0x58,40000)
-        call("TASK::CLEAR_PED_TASKS", "h,b->", fare,false)
-        call("TASK::TASK_FOLLOW_NAV_MESH_TO_COORD", "h,sbuf->", fare,b)
+        walk(door(seat))
     end
 
     function world.gap(seat)
@@ -931,13 +1017,16 @@ function Game.new(host, dispatch)
         return exists(cab) and world.alive() and not world.outside()
     end
 
-    function world.releasePassenger(excluded)
+    function world.releasePassenger()
+        clearPath()
+        unload()
+        local waiting = stage and stage.activity=="idle"
+        stage=nil
         local ped = fare
         fare, pendingSpawn = nil,nil
-        if excluded and ped then excluded[ped]=true end
         if ped and exists(ped) then
             local ok, walking = pcall(call, "PED::IS_PED_ON_FOOT", "h->b", ped)
-            if ok and walking == true then
+            if waiting or (ok and walking == true) then
                 pcall(call, "TASK::CLEAR_PED_TASKS", "h,b->", ped,false)
             end
             pcall(call, "PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", "h,b->", ped,false)
@@ -959,6 +1048,8 @@ function Game.new(host, dispatch)
     -- Once a save has changed, handles (including simulated path IDs) may have
     -- been reassigned. Only our reserved GPS slot is independent of the world.
     function world.forget()
+        unload()
+        stage=nil
         table.clear(seenWalkers)
         table.clear(probes)
         cab, fare, bucket, pendingSpawn = nil, nil, nil, nil
