@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased · Yandaxi Taxi
+## 0.4.5-beta.1 · Yandaxi Taxi
 
-- Choose Русский or English when you run Install.cmd. Run it again to switch languages.
-
-- Look for the yellow icon with a black Y and a checkered stripe on your in-game phone. Your driver rating, settings and custom order sound carry over.
+- Open the yellow Yandaxi Taxi icon on your character’s phone to view offers, active trips and receipts. A compact view is available if the phone display is unavailable.
+- Accept a new offer with Enter / A or skip it with Delete / X while the phone is stowed. Your current route stays on GPS.
+- Choose Русский or English in Install.cmd. Run it again to switch languages. Your driver rating and custom order sound carry over.
+- Requires VISE 0.9.0 with Luau. Fares and tips are unchanged.
 
 ## 0.4.4-beta.8 · Passenger boarding
 

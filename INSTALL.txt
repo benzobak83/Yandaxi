@@ -1,4 +1,4 @@
-YANDAXI TAXI 0.4.5-native.3   |   Windows x64   |   GTA VI 1.0.2.1
+YANDAXI TAXI 0.4.5-beta.1   |   Windows x64   |   GTA VI 1.0.2.1
 
 РУССКИЙ
 
@@ -18,7 +18,6 @@ YANDAXI TAXI 0.4.5-native.3   |   Windows x64   |   GTA VI 1.0.2.1
 недоступен, откроется компактный экран. Backspace или B во время
 заказа убирает телефон. Маршрут и заказ сохранятся. Пока телефон
 убран, Enter / A принимает новый заказ, Delete / X пропускает.
-Для управления с другого устройства можно включить пульт Palmline.
 
 Примите заказ (Enter / A / ×) и следуйте по GPS. Дождитесь посадки
 пассажира. После оплаты поиск продолжится сам. Чтобы завершить смену
@@ -46,7 +45,6 @@ Make a separate save before your first trip. Fares pay in-game money.
 The app renders on the phone model with a compact fallback. During
 a trip press Backspace or B to stow the phone. GPS stays active.
 With the phone away press Enter / A to accept, Delete / X to skip.
-You may also enable Palmline to control orders from another device.
 
 Accept an order (Enter / A / ×) and follow the GPS. Wait for boarding.
 Orders resume after payment. Press E or D-pad right during a trip
