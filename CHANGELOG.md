@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.5-pax.2 · Local test build
+
+- Tipsy passengers now cycle through three lines in English and Russian. An early drop-off or complaint before the line comes up leaves it for the next tipsy passenger.
+
 ## 0.4.5-pax.1 · Local test build
 
 - A passenger who has had one drink too many may comment on it nine seconds into the trip. A driving complaint or an early drop-off takes priority. Boarding, fares and tips are unchanged.

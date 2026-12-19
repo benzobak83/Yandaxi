@@ -1098,6 +1098,43 @@ for _,lang in {"ru","en"} do
 end
 print("PASS one-shot passenger preset, muted RU/EN HUD, pause, same tip and next offer")
 
+-- One uninterrupted shift, including automatic redispatch. Repeating the same
+-- random value must still rotate the lines without advancing the tip stream.
+for _,lang in {"ru","en"} do
+    local p=rig(lang)
+    local s=p.sim
+    s.chat=28
+    p.init()
+    local lines={}
+    for i=1,4 do
+        p.begin()
+        p.finish()
+        if i==1 then
+            press(p,"A")
+            p.step(2000)
+        end
+        press(p,"A")
+        assert(#s.routes==2*i-1)
+        s.at(#s.routes)
+        p.step()
+        assert(s.claimed)
+        press(p,"B")
+        s.inside,s.sitting,s.walking=true,s.entered[i],false
+        p.step()
+        p.step(9100)
+        lines[i]=assert(p.subtitle,"missing passenger line")
+        s.at(#s.routes)
+        p.step()
+        s.inside,s.sitting,s.walking=false,nil,true
+        p.step()
+        p.step(2200)
+        assert(s.writes==i and s.draws==i and s.chatDraws==i)
+    end
+    assert(lines[1]~=lines[2] and lines[2]~=lines[3] and lines[1]~=lines[3])
+    assert(lines[4]==lines[1] and s.balance==228)
+end
+print("PASS three rotating RU/EN captions across four paid rides, one chat and tip draw per ride")
+
 do
     local p=rig()
     local s=p.sim

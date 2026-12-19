@@ -15,6 +15,7 @@ for _,lang in {"ru","en"} do
         if name:find("_ALLOCATE_RENDER_TARGET") then return 72 end
         if name:find("UPDATE_RENDER_TARGET") then table.insert(ids,select(3,...)) end
         if name:find("SPRITE") then draws+=1 end
+        return nil
     end
     local screen=Display.new({
         native={call=call,handle_valid=function(id) return id==1 end},
@@ -109,10 +110,12 @@ for _,lang in {"ru","en"} do
     end
     assert(#paths==3)
     print("PASS",lang,"folded card anchor, tariff, pickup, endpoints, device buttons and countdown")
-    table.clear(sprites)
-    screen.hud(UI,{caption="tipsy"},"none",lang,"caption")
-    assert(#sprites==1 and sprites[1].name=="caption_tipsy.png")
-    assert(sprites[1].w==720 and sprites[1].h==44)
+    for _,key in {"tipsy","tipsy2","tipsy3"} do
+        table.clear(sprites)
+        screen.hud(UI,{caption=key},"none",lang,"caption")
+        assert(#sprites==1 and sprites[1].name=="caption_"..key..".png")
+        assert(sprites[1].w==720 and sprites[1].h==44)
+    end
     assert(#paths==3,"passenger subtitle loaded outside the language atlas")
     print("PASS",lang,"passenger subtitle in native HUD")
 end
