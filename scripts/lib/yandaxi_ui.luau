@@ -119,6 +119,37 @@ function UI.banner(ui:any,ride:any,w:number,h:number,language:string?)
     end
 end
 
+-- Same right edge as the offer, separate vertical space for simultaneous cards.
+function UI.miniReceipt(ui:any,notice:any,language:string?)
+    local bill,dir=notice.bill,assets(language)
+    local x,y=1440+24*math.max(0,1-math.min(notice.left,4-notice.left)/0.2),86
+    local function layer(name:string,left:number,top:number,w:number,h:number)
+        ui.draw_image(dir.."hud_bill_"..name..".png",x+left,y+top,w,h,1,1,1,1)
+    end
+    layer("card",0,0,392,184)
+    if bill.result=="bank" or bill.result=="wallet" then
+        layer(bill.result,202,19,170,36)
+        layer("plus",17,21,24,30)
+        layer("fare",20,55,270,34)
+        numberLabel(ui,x,y,1,"$"..bill.amount,76,36,40,true,language,"hud_bill_paid.png")
+        numberLabel(ui,x,y,1,"$"..bill.base,113,72,21,false,language)
+        numberLabel(ui,x,y,1,"$"..bill.tip,254,72,21,false,language)
+    else
+        layer("uncertain",20,19,352,60)
+    end
+    if bill.stars then
+        for i=1,5 do layer(if i<=bill.stars then "star" else "empty",242+26*(i-1),101,26,26) end
+    else
+        layer("unrated",222,98,150,32)
+    end
+    if notice.rating then
+        local rating=string.format("%.2f",notice.rating)
+        numberLabel(ui,x,y,1,if language=="ru" then rating:gsub("%.",",") else rating,344,151,26,false,language)
+    else
+        layer("unrated",222,135,150,32)
+    end
+end
+
 -- Short dispatch card for driving with the phone put away.
 function UI.offer(ui:any,ride:any,pad:string,language:string?)
     -- Keep the bottom-right anchor. Rounded layers are baked by tools/offer-card.cjs.

@@ -28,7 +28,7 @@ module.exports = function offerCard(language) {
             ctx.fillStyle = color;
             ctx.fillText(value, x, y, width);
         }
-        draw(box, text);
+        draw(box, text, ctx);
         layers['hud_' + name + '.png'] = c.toDataURL();
     }
     layer('card', 392, 236, (box, text) => {
@@ -69,5 +69,34 @@ module.exports = function offerCard(language) {
             action(164, 140, accept, ru ? 'Принять' : 'Accept', 20, 'white');
         });
     }
+    function receipt(id,w,h,draw) { layer('bill_'+id,w,h,draw); }
+    receipt('card',392,184,(box,text,ctx)=>{
+        box(0,0,392,184,26,'white');
+        box(20,91,352,1,0,'#dedee0');
+        ctx.textAlign='left';
+        ctx.textBaseline='middle';
+        ctx.font='600 20px "Segoe UI"';
+        ctx.fillStyle=ink;
+        ctx.fillText(ru?'За поездку':'Trip rating',20,114);
+        ctx.fillText(ru?'Рейтинг водителя':'Driver rating',20,151);
+    });
+    receipt('paid',17*32,48,(_,text)=>{
+        [...'0123456789$'].forEach((ch,i)=>text(ch,i*32+16,24,38,'#087149',31));
+    });
+    for(const [id,label] of [['bank',ru?'На карту BuckMe':'To BuckMe'],['wallet',ru?'Наличными':'Cash']]){
+        receipt(id,170,36,(_,text,ctx)=>{
+            ctx.textAlign='right'; ctx.textBaseline='middle'; ctx.font='600 19px "Segoe UI"';
+            ctx.fillStyle=ink; ctx.fillText(label,169,18,168);
+        });
+    }
+    receipt('plus',24,30,(_,text)=>text('+',12,15,31,'#087149',23));
+    receipt('fare',270,34,(_,text)=>{
+        text(ru?'Поездка':'Fare',35,17,18,'#606167',70);
+        text(ru?'+  чаевые':'+  tip',168,17,18,'#606167',92);
+    });
+    receipt('uncertain',352,60,(_,text)=>text(ru?'Выплата не подтверждена':'Payment unconfirmed',176,30,23,'#975409',348));
+    receipt('unrated',150,32,(_,text)=>text(ru?'Без оценки':'Not rated',88,16,18,'#606167',120));
+    for(const [id,color] of [['star','#ffb900'],['empty','#d7d7dc']])
+        receipt(id,26,26,(_,text)=>text('★',13,13,24,color,24));
     return layers;
 };

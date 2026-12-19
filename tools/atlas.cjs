@@ -18,10 +18,24 @@ async function pack(images) {
         items.push({name,image,w:Math.ceil(image.width*scale),h:Math.ceil(image.height*scale)});
     }
     const pages=[],rects={},rows=[];
-    for(const {name,image,w,h} of items.sort((a,b)=>b.h-a.h||b.w-a.w)) {
+    // Keep original cells stable. Pack the receipt in unused row ends,
+    // spanning consecutive rows beside the subtitle strips when necessary.
+    const group=i=>Number(i.name.startsWith('hud_bill_'));
+    const order=(a,b)=>group(a)-group(b)||b.h-a.h||b.w-a.w;
+    for(const {name,image,w,h} of items.sort(order)) {
         if(w+2*padding>size || h+2*padding>size) throw Error(name);
         // Fill spare row ends before allocating another VISE picture.
         let row=rows.find(r=>h<=r.h && r.x+w+padding<=size);
+        if(!row && name.startsWith('hud_bill_')) {
+            for(const first of rows) {
+                const span=rows.filter(r=>r.page===first.page && r.y>=first.y && r.y<first.y+h+2*padding);
+                const last=span.at(-1), x=Math.max(...span.map(r=>r.x));
+                if(last.y+last.h<first.y+h || x+w+padding>size) continue;
+                row={page:first.page,x,y:first.y};
+                for(const r of span) r.x=x+w+2*padding;
+                break;
+            }
+        }
         if(!row) {
             const prev=rows.at(-1);
             let y=prev ? prev.y+prev.h+2*padding : padding;
