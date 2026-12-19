@@ -92,6 +92,9 @@ local cityCells: {[string]:{number}} = {
     review_damage_turn={2,765,350,44},
     history={356,765,352,96},
     rushOnly={712,765,154,38},
+    won={2,865,154,38},
+    ecoOnly={160,865,128,34},
+    declineRush={292,865,350,48},
 }
 
 local function decimal(value:string,language:string?):string
@@ -136,7 +139,9 @@ local function cityPanel(ui:any,x:number,y:number,k:number,language:string?)
     end
     local function rush(order:any,l:number,t:number)
         if not order.urgent then return end
-        if order.seconds then
+        if order.rushWon then
+            tile("won",l,t)
+        elseif order.seconds then
             tile("rush",l,t)
             timer(order.seconds,l+115.5,t+19,22,false)
         else
@@ -166,6 +171,7 @@ end
 -- Both offers show the same pre-tip quote and the complete route breakdown.
 local function cityOffer(ui:any,ride:any,x:number,y:number,k:number,fareTop:number,language:string?)
     local panel=cityPanel(ui,x,y,k,language)
+    if ride.urgent then panel.tile("declineRush",21,-56) end
     panel.tile("summary",0,0)
     panel.passenger(ride,15,14)
     panel.rush(ride,220,13)
@@ -174,12 +180,17 @@ local function cityOffer(ui:any,ride:any,x:number,y:number,k:number,fareTop:numb
     panel.factors(ride,21,158)
     panel.tile("fare",0,fareTop)
     panel.fit("$"..ride.amount,66,fareTop+39,36,102)
-    panel.tile(if ride.economy then "eco" else "plus",258,fareTop+22)
+    if ride.locked then
+        panel.tile("ecoOnly",248,fareTop+22)
+    else
+        panel.tile(if ride.economy then "eco" else "plus",258,fareTop+22)
+    end
 end
 
 -- Independent of UI.hint. Keep the 12%-height zone banner and captions clear.
 function UI.timer(ui:any,ride:any,w:number,h:number,language:string?)
-    if not (ride.phase=="drive" and ride.urgent and ride.seconds and w>0 and h>0) then return end
+    -- Arrival wins even at zero seconds. A failed exit task can leave phase=drive.
+    if ride.rushWon or not (ride.phase=="drive" and ride.urgent and ride.seconds and w>0 and h>0) then return end
     local k=math.min(w*0.9/300,h/1080)
     local panel=cityPanel(ui,(w-300*k)/2,h*0.05,k,language)
     panel.tile(if ride.seconds>0 then "timer" else "timeout",0,0)
@@ -269,12 +280,25 @@ function UI.miniReceipt(ui:any,notice:any,language:string?)
         panel.tile("review_"..bill.review,21,188)
     end
     if bill.result=="bank" or bill.result=="wallet" then
+        local function money(amount:number,left:number,right:number,cy:number,size:number,paid:boolean)
+            local value="$"..amount
+            -- Include both half-cell overhangs so even the clips clear the plus sign.
+            local width=numberWidth(value,1)+64/76-0.55
+            local px=math.min(size,(right-left)/width)
+            numberLabel(ui,x,y,1,value,left+width*px/2,cy,px,paid,language,if paid then "hud_bill_paid.png" else nil)
+        end
         layer(bill.result,202,19,170,36)
         layer("plus",17,21,24,30)
+        -- Reuse the two baked captions, moving "+ tip" right to fit four-digit fares.
+        ui.push_clip_rect(x+20,y+55,80,34)
         layer("fare",20,55,270,34)
-        numberLabel(ui,x,y,1,"$"..bill.amount,76,36,40,true,language,"hud_bill_paid.png")
-        numberLabel(ui,x,y,1,"$"..bill.base,113,72,21,false,language)
-        numberLabel(ui,x,y,1,"$"..bill.tip,254,72,21,false,language)
+        ui.pop_clip_rect()
+        ui.push_clip_rect(x+180,y+55,104,34)
+        layer("fare",64,55,270,34)
+        ui.pop_clip_rect()
+        money(bill.amount,42,198,36,40,true)
+        money(bill.base,94,176,72,21,false)
+        money(bill.tip,286,372,72,21,false)
     else
         layer("uncertain",20,19,352,60)
     end

@@ -8,6 +8,7 @@ local function fixture()
         result="bank",tripMeters=12345,tripEstimate=true,demand=1.5,multiplier=1.1,
         economy=false,regular=true,client=10,urgent=true,rushWon=true,review="regular"}
     local ride:any = table.clone(receipt)
+    ride.rushWon,ride.economy=nil,true
     ride.amount,ride.meters,ride.estimate=receipt.base,532,true
     ride.phase,ride.seconds,ride.remaining="offer",83.2,12
     ride.world,ride.distance,ride.elapsed,ride.duration={radius=16},53,76,128
@@ -18,7 +19,7 @@ end
 
 local function render(ride,lang,page,pad)
     local folded=page=="folded"
-    local hud=folded or page=="timer"
+    local hud=folded or page=="timer" or page=="mini"
     local w,h=if hud then 1920 else 410,if hud then 1080 else 838
     local clip,places,tiles,digits,images,content=nil,{},{},{},{},{}
     local function trace(...)
@@ -60,7 +61,15 @@ local function render(ride,lang,page,pad)
                 local u,v=math.round((clip[1]-x)*1024/width),math.round((clip[2]-y)*1024/height)
                 assert(u>=0 and v>=0 and u+clip[3]*1024/width<=1024 and v+clip[4]*1024/height<=1024)
                 if page~="income" or clip[3]<352 then table.insert(tiles,clip) end
-            elseif name=="digits" then
+            elseif name=="digits" or name=="hud_bill_paid" then
+                if page=="mini" then
+                    local left,right=clip[1]-1440,clip[1]+clip[3]-1440
+                    if name=="hud_bill_paid" then
+                        assert(left>41 and right<202,"total touches plus or payment method")
+                    elseif clip[2]<86+90 then
+                        assert((left>90 and right<180) or (left>284 and right<373),"fare or tip touches caption")
+                    end
+                end
                 local slot=math.round((clip[1]-x)*17/width)+1
                 local glyphs="0123456789$.,kms~"
                 table.insert(digits,glyphs:sub(slot,slot))
@@ -74,6 +83,8 @@ local function render(ride,lang,page,pad)
     trace("page",page)
     if folded then
         UI.offer(canvas,ride,pad,lang)
+    elseif page=="mini" then
+        UI.miniReceipt(canvas,{bill=ride.receipt,rating=ride.rating,left=2},lang)
     elseif hud then
         UI.timer(canvas,ride,w,h,lang)
         UI.banner(canvas,ride,w,h,lang)
@@ -98,7 +109,7 @@ end
 
 if preview then
     local ride=fixture()
-    for _,page in {"offer","folded","pickup","drive","timer","receipt","profile","income"} do
+    for _,page in {"offer","folded","pickup","drive","timer","receipt","profile","income","mini"} do
         render(ride,preview,page,"none")
     end
     return
@@ -112,6 +123,27 @@ for _,lang in {"ru","en"} do
         local _,folded=render(ride,lang,"folded",pad)
         assert(offer==folded and offer=="0124~532m~12"..dec.."3km1"..dec.."51"..dec.."10$25612s",offer)
     end
+    for _,page in {"offer","folded"} do
+        local full,amounts,_,badges=render(ride,lang,page,"none")
+        local scale=if page=="offer" then 386/392 else 1
+        local function hasBadge(tiles,width,height)
+            for _,t in tiles do
+                if math.abs(t[3]-width*scale)<0.01 and math.abs(t[4]-height*scale)<0.01 then return true end
+            end
+            return false
+        end
+        assert(hasBadge(badges,116,34) and hasBadge(badges,128,34) and hasBadge(badges,350,48))
+        ride.regular=false
+        local first,firstAmounts,_,newBadges=render(ride,lang,page,"none")
+        assert(first~=full and firstAmounts==amounts and not hasBadge(newBadges,116,34))
+        ride.regular,ride.locked=true,false
+        local unlocked,_,_,available=render(ride,lang,page,"none")
+        assert(unlocked~=full and not hasBadge(available,128,34))
+        ride.locked,ride.urgent=true,false
+        local _,_,_,normal=render(ride,lang,page,"none")
+        assert(not hasBadge(normal,350,48))
+        ride.urgent=true
+    end
     for _,page in {"pickup","board","drive","exit","profile","income"} do render(ride,lang,page,"xbox") end
     ride.phase="drive"
     for _,seconds in {83.2,0,-0.5} do
@@ -120,6 +152,14 @@ for _,lang in {"ru","en"} do
         assert(digits==(if seconds>0 then "012437m" else "000037m"))
         assert(images.r_zone_drive and #tiles==1 and tiles[1][2]+tiles[1][4]<1080*0.12)
     end
+    ride.seconds,ride.rushWon=0,false
+    local missed,late=render(ride,lang,"drive","none")
+    ride.rushWon=true
+    local _,remaining,zone,won=render(ride,lang,"timer","none")
+    assert(zone.r_zone_drive and remaining=="37m" and #won==0)
+    local inTime,phone=render(ride,lang,"drive","none")
+    assert(inTime~=missed and late=="0000"..phone)
+    ride.rushWon=nil
     ride.urgent=false
     local _,_,_,tiles=render(ride,lang,"timer","none")
     assert(#tiles==0)
@@ -132,17 +172,33 @@ for _,lang in {"ru","en"} do
     local reviews={}
     for i,review in {"great","regular","damage","speed","turn","damage_speed","damage_turn"} do
         ride.receipt.review=review
+        ride.history[1]=table.clone(ride.receipt)
         local bill=render(ride,lang,"receipt","xbox")
         assert(not reviews[bill])
         reviews[bill]=true
         ride.client,ride.demand,ride.amount,ride.income,ride.regular=i,3,2000,99999999,false
+        ride.receipt.review=if review=="great" then "turn" else "great"
+        ride.review=ride.receipt.review
+        assert(render(ride,lang,"receipt","xbox")~=bill)
         assert(render(ride,lang,"record","xbox")==bill)
     end
     ride.receipt.review,ride.receipt.stars,ride.receipt.result=nil,nil,"unknown"
     local _,_,images=render(ride,lang,"receipt","xbox")
     assert(images.e04_unrated and images.state_unknown)
-    local names={}
     ride=fixture()
+    for _,payment in {"bank","wallet"} do
+        ride.receipt.result=payment
+        -- Includes the maximum 30 km Comfort fare at 3x demand and a 1.10 rating factor.
+        for _,price in {{99,0},{99,1},{100,100},{1014,100},{99999,100}} do
+            local base,tip=price[1],price[2]
+            ride.receipt.base,ride.receipt.tip,ride.receipt.amount=base,tip,base+tip
+            local _,money,seen=render(ride,lang,"mini","none")
+            assert(seen.hud_bill_plus and seen["hud_bill_"..payment])
+            assert(money=="$"..(base+tip).."$"..base.."$"..tip.."4"..dec.."90",money)
+        end
+    end
+    ride=fixture()
+    local names={}
     for i=1,12 do
         ride.client=i
         local offer=render(ride,lang,"offer","xbox")
@@ -186,6 +242,9 @@ for _,lang in {"ru","en"} do
             local before=city
             screen.hud(UI,ride,"none",lang,"timer")
             assert(city==before+1)
+            ride.seconds,ride.rushWon=0,true
+            screen.hud(UI,ride,"none",lang,"timer")
+            assert(city==before+1,"won rush incorrectly drew a timeout")
         end
     end
     local controls=require("../scripts/lib/yandaxi_controls")
