@@ -65,6 +65,7 @@ function Game.dispatch(places)
         local function ranked(origin, trip)
             local choices = {}
             for _,p in places do
+                if rejected and rejected.avoid and rejected.avoid[p] then continue end
                 local d = distance(origin,p)
                 if not trip or (d>=400 and d<=1800 and p.label~=origin.label
                     and (origin.area==3)==(p.area==3) and not blocked(origin.label,p.label)) then
@@ -114,6 +115,7 @@ function Game.new(host, dispatch)
     local cab, fare, bucket
     local capacity, frontFirst = 0, false
     local pickup, destination, pendingSpawn
+    local missed = {}
     local offers, completed = {}, {}
 
     -- Record actual offers and completed trips separately. Skipping several
@@ -289,21 +291,55 @@ function Game.new(host, dispatch)
         return nil
     end
 
-    function world.plan(here)
-        local retry = here==nil
-        here = here or position(cab)
-        local rejected = if retry then {from=world.from,to=world.to} else nil
+    local function failedPair()
+        for _,p in probes do
+            if p.gap and not p.length then missed[p.goal] = true end
+        end
+        return {from=world.from,to=world.to,avoid=missed}
+    end
+
+    local function selectKerbs(here, rejected)
         local fromPoint,toPoint = dispatch(here,offers,completed,rejected)
+        -- Only relax history when even the wider search found no pair.
+        if not fromPoint and #completed>0 then
+            fromPoint,toPoint = dispatch(here,offers,{},rejected)
+        end
+        if not fromPoint and #offers>0 then
+            fromPoint,toPoint = dispatch(here,{},{},rejected)
+        end
         if not fromPoint or not toPoint or (rejected and samePair(rejected,fromPoint.label,toPoint.label)) then return false end
         world.clearRoutes()
         pickup,destination = fromPoint,toPoint
         world.scanLogged,world.scanError = false,false
         world.from,world.to = pickup.label,destination.label
+        return true
+    end
+
+    function world.plan(here)
+        if here then table.clear(missed) end
+        local rejected = if here==nil then failedPair() else nil
+        here = here or position(cab)
+        if not selectKerbs(here,rejected) then return false end
         local first = node(here,0) or node(here,40)
         local from,to = node(pickup,0),node(destination,0)
         probe("pickup",here,pickup,first,from)
         probe("destination",pickup,destination,from,to)
         return true
+    end
+
+    -- Simulation can be empty in a parked cab even when GPS works.
+    -- Prefer a fresh pair over any path known to end at the wrong kerb.
+    function world.fallbackPickup()
+        local here = position(cab)
+        local meters, estimate = probes[1].length, probes[1].estimate
+        local rejected = failedPair()
+        if (missed[pickup] or missed[destination]) and selectKerbs(here,rejected) then
+            meters = nil
+        end
+        world.clearRoutes()
+        if meters then return meters, estimate end
+        host.log("[Yandaxi] catalog estimate "..world.from.."->"..world.to)
+        return distance(here,pickup), true
     end
 
     local function point(id, t)
