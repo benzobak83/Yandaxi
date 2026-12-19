@@ -109,7 +109,16 @@ end
 
 if preview then
     local ride=fixture()
+    -- Use a coherent illustrative order for the visual preview. The larger
+    -- boundary values in fixture() are reserved for layout stress tests.
+    local bill=ride.receipt
+    ride.locked,ride.tripMeters,ride.seconds=false,2800,295
+    ride.amount=math.round((16+8*2.8)*1.2*ride.multiplier*ride.demand)
+    bill.tripMeters,bill.base,bill.tip=ride.tripMeters,ride.amount,15
+    bill.amount=bill.base+bill.tip
+    bill.income=bill.amount
     for _,page in {"offer","folded","pickup","drive","timer","receipt","profile","income","mini"} do
+        if page=="drive" then ride.seconds=295-ride.elapsed end
         render(ride,preview,page,"none")
     end
     return

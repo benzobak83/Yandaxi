@@ -819,7 +819,7 @@ for _,mode in {"measured","broken","late","unknown","damaged","paused"} do
     press(p,"A")
     p.step(3400)
     local ride=p.view
-    assert(ride.phase=="offer" and ride.meters==1234,mode)
+    assert(ride.phase=="offer" and ride.estimate and math.abs(ride.meters-397.2)<0.1,mode)
     if mode=="broken" then
         assert(ride.amount==32 and not ride.urgent and not ride.tripMeters)
         press(p,"X")

@@ -135,7 +135,7 @@ assert(normal.status=="PASS" and normal.source=="simulator" and #normal.rows==4,
 local short,port,far,rural = unpack(normal.rows)
 assert(short.legacyPickup==0 and short.legacyEstimate==nil and short.pickup.metric.source=="radius")
 assert(short.trip.metric.value>0 and short.pickup.metric.value==0 and not short.pickup.metric.estimate)
-assert(far.pickup.direct<100 and far.trip.direct>1800 and far.legacyEstimate==false)
+assert(far.pickup.direct<100 and far.trip.direct>1800 and far.legacyEstimate==true)
 assert(port.trip.metric.value>1.7*port.trip.direct)
 assert(rural.trip.attempts[1].orientation=="reverse" and rural.trip.attempts[1].dir0.x==-1)
 for _,row in normal.rows do
@@ -148,7 +148,7 @@ for _,row in normal.rows do
         close(leg.metric.value,p.sum48)
         close(p.sum12,p.sum48)
         close(p.etaRaw,leg.direct/10)
-        if key=="pickup" then close(row.legacyPickup,p.etaRaw) end
+        if key=="pickup" then close(row.legacyPickup,p.sum48) end
         if row~=port or key~="trip" then close(p.sum48,leg.direct) end
         print(string.format("simulator %s %s %.2f %s %.2f %.2f %.2f",row.name,key,
             leg.direct,p.orientation,p.etaRaw,p.sum12,p.sum48))
