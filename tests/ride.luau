@@ -1430,10 +1430,19 @@ for _,mode in {"indexBusy","direct","bikeLeft","bikeRight","bikeDirect"} do
     s.tick()
     assert(r.phase=="board" and r.seat==0 and #s.entered==0)
     assert((s.target-s.x)*side>0 and (s.targetY<s.y)==s.bike)
-    s.fx,s.fy,s.speed=s.target,s.targetY,2
+    if s.bike then
+        assert((s.pathEnd[1]-s.x)*(s.pathStart[1]-s.x)>0 and s.pathEnd[2]<s.y)
+    end
+    s.fx,s.fy,s.speed=s.target,s.targetY,0.3
     s.tick()
     assert(#s.entered==0)
-    s.speed=0
+    s.speed=0.29
+    if s.warp[0] then
+        s.fx=s.target+0.96
+        s.tick()
+        assert(#s.entered==0 and not r.entering)
+        s.fx=s.target+0.94
+    end
     s.tick()
     assert(#s.entered==1 and s.entered[1]==0 and r.phase=="board")
     s.inside,s.walking=true,false
@@ -1442,20 +1451,25 @@ for _,mode in {"indexBusy","direct","bikeLeft","bikeRight","bikeDirect"} do
     s.sitting=0
     s.tick()
     assert(r.phase=="drive" and s.driver==s.player)
+    s.speed=0
     complete(s)
     assert(s.writes==1 and s.leaves==1)
 end
-for _,mode in {"occupied","occupant","bikeOccupied","solo","bicycle","missingWarp"} do
+for _,mode in {"occupied","occupant","bikeOccupied","solo","bicycle","missingWarp","bikeCount","noBike","noBicycle"} do
     local s,r=rig()
     s.seats,s.doors=1,2
-    s.bike=mode=="bikeOccupied" or mode=="solo" or mode=="bicycle"
+    s.bike=mode=="bikeOccupied" or mode=="solo" or mode=="bicycle" or mode=="bikeCount"
+        or mode=="noBike" or mode=="noBicycle"
     s.notCar,s.bicycle=s.bike,mode=="bicycle"
     if mode=="solo" then s.seats=0 end
     if mode=="occupant" then s.occupant,s.indexBusy=0,true end
     if mode=="missingWarp" then s.warp[0],s.missing=true,"TASK::TASK_WARP_PED_INTO_VEHICLE" end
-    s.occupied[0]=mode=="occupied" or mode=="bikeOccupied"
+    if mode=="noBike" then s.missing="VEHICLE::IS_THIS_MODEL_A_BIKE" end
+    if mode=="noBicycle" then s.missing="VEHICLE::IS_THIS_MODEL_A_BICYCLE" end
+    if mode=="bikeCount" then s.seats=3 end
+    s.occupied[0]=mode=="occupied" or mode=="bikeOccupied" or mode=="bikeCount"
     s.tick(0,"accept")
-    local reason=if mode=="solo" or mode=="bicycle" then "vehicle" else "full"
+    local reason=if mode=="solo" or mode=="bicycle" or mode=="noBike" or mode=="noBicycle" then "vehicle" else "full"
     assert(r.phase=="home" and r.reason==reason and #s.routes==0 and #s.entered==0)
 end
 do
@@ -1471,6 +1485,31 @@ do
     s.occupant=nil
     s.tick()
     assert(#s.entered==1 and s.writes==0)
+end
+for _,mode in {"entering","unknown","offFoot"} do
+    local s,r=rig()
+    s.seats,s.warp[0]=1,true
+    s.accept()
+    s.at(1)
+    s.speed=2
+    s.tick()
+    assert(s.claimed)
+    s.speed=0
+    s.gettingIn,s.walking=mode=="entering",mode~="offFoot"
+    if mode=="unknown" then s.missing="PED::IS_PED_GETTING_INTO_A_VEHICLE" end
+    s.tick()
+    assert(r.phase=="board" and not r.entering and #s.entered==0 and not s.target,mode)
+    s.gettingIn,s.walking,s.missing=false,true,nil
+    s.tick()
+    assert(#s.entered==1 and r.entering)
+end
+do
+    local s,r=rig()
+    s.doors,s.warp[0]=4,true
+    s.accept()
+    s.at(1)
+    s.tick()
+    assert(r.seat==2 and s.entered[1]==2)
 end
 print("PASS single-seat fallback, direct placement, both pillion sides, occupancy, solo and bicycle rejection")
 print("PASS two-seaters, front approach and retry, coupe priority, occupied or unreachable seats, drop-off and payout")

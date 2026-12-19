@@ -162,10 +162,10 @@ function Game.new(host, dispatch)
         local direct = call("VEHICLE::IS_SEAT_WARP_ONLY", "h,i32->b", cab, seat)
         if single or bike or direct then
             local occupant = call("VEHICLE::GET_PED_IN_VEHICLE_SEAT","h,i32->h",cab,seat)
-            if occupant and native.handle_valid(occupant) then return false end
+            if occupant and occupant~=NO_ENTITY and native.handle_valid(occupant) then return false end
         end
         if direct==false then return true end
-        if direct==true and seat==0 and frontFirst and native.resolve("TASK::TASK_WARP_PED_INTO_VEHICLE") then
+        if direct==true and seat==0 and single and native.resolve("TASK::TASK_WARP_PED_INTO_VEHICLE") then
             return true,true
         end
         return false
@@ -1118,7 +1118,16 @@ function Game.new(host, dispatch)
         return choose(sideOf(position(fare)),previous)
     end
 
+    -- A refused direct entry can fall through to approach in the same tick.
+    -- Neither task may interrupt a passenger already getting into a vehicle.
+    local function readyForPlacement()
+        local ok,entering=pcall(call,"PED::IS_PED_GETTING_INTO_A_VEHICLE","h->b",fare)
+        return ok and entering==false and world.outside()
+    end
+
     function world.approach(seat)
+        if single and call("VEHICLE::IS_SEAT_WARP_ONLY","h,i32->b",cab,seat)==true
+            and not readyForPlacement() then return end
         walk(door(seat,if bike then position(fare) else nil))
     end
 
@@ -1132,7 +1141,7 @@ function Game.new(host, dispatch)
         local entrySide = if seat==0 then 2 else seat
         local available,direct=free(seat)
         if not available or (not bike and sideOf(position(fare))~=entrySide) then return false end
-        if direct and (not world.outside() or world.entering() or world.gap(seat)>0.95) then return false end
+        if direct and (not readyForPlacement() or world.gap(seat)>0.95) then return false end
         call("TASK::CLEAR_PED_TASKS", "h,b->", fare,false)
         if direct then
             call("TASK::TASK_WARP_PED_INTO_VEHICLE","h,h,i32->",fare,cab,seat)

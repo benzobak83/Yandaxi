@@ -336,7 +336,10 @@ local function create()
             return
         end
         if name == "PED::IS_PED_ON_FOOT" then return sim.walking end
-        if name == "PED::IS_PED_GETTING_INTO_A_VEHICLE" then return sim.gettingIn == true end
+        if name == "PED::IS_PED_GETTING_INTO_A_VEHICLE" then
+            if sim.missing==name then error("entry state unavailable") end
+            return sim.gettingIn == true
+        end
         if name == "TASK::CLEAR_PED_TASKS" then
             assert(a == fare)
             sim.clears += 1
@@ -347,7 +350,7 @@ local function create()
         if name == "PED::IS_PED_IN_ANY_VEHICLE" then return sim.inside==true or sim.train==true end
         if name == "TASK::TASK_WARP_PED_INTO_VEHICLE" then
             assert(a==fare and b==cab and c==0 and sig=="h,h,i32->" and sim.warp[0])
-            assert(sim.speed==0 and sim.walking and not sim.occupied[0] and sim.occupant~=0)
+            assert(sim.speed>=0 and sim.speed<0.3 and sim.walking and not sim.occupied[0] and sim.occupant~=0)
             table.insert(sim.entered,c)
             return
         end
