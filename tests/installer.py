@@ -6,11 +6,11 @@ import tempfile
 import zipfile
 
 
-def check(package, target, *, success=True):
+def check(package, target, *, language="ru", success=True):
     run = subprocess.run(
         ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
-         "-File", str(package / "Install.ps1"), "-Folder", str(target)],
-        capture_output=True,
+         "-File", str(package / "Install.ps1"), "-Folder", str(target), "-Language", language],
+        capture_output=True, timeout=30,
     )
     if (run.returncode == 0) != success:
         raise AssertionError((run.stdout, run.stderr))
@@ -34,6 +34,13 @@ def test_install(archive):
         assert ini.read_bytes() == original
 
         (target / "plugins/vise-luau.asi").touch()
+        preference = target / "plugins/yandaxi-locale.ini"
+        check(package, target, language="de", success=False)
+        assert not preference.exists() and ini.read_bytes() == original
+        preference.mkdir()
+        check(package, target, success=False)
+        preference.rmdir()
+        assert not (target / "scripts").exists() and ini.read_bytes() == original
         outside = Path(temp) / "outside"
         outside.mkdir()
         junction = target / "scripts"
@@ -46,6 +53,7 @@ def test_install(archive):
             junction.rmdir()
         (package / "plugins/other.asi").write_bytes(b"extra")
         check(package, target)
+        assert preference.read_text("ascii") == "[Yandaxi]\nLanguage=ru\n"
         assert ini.read_bytes() == original.replace(b"false", b"true", 1)
         assert next(target.glob("vise.ini.*.bak")).read_bytes() == original
         assert (target / "plugins/other.asi").read_bytes() == b"test"
@@ -58,13 +66,37 @@ def test_install(archive):
         settings.write_bytes(b"{}")
         script = target / "scripts/yandaxi.luau"
         script.write_bytes(b"old")
-        check(package, target)
+        # Close the real picker on an existing installation without touching the desktop.
+        installer = (package / "Install.ps1").read_text("utf-8-sig")
+        cancelled = package / "Cancel.ps1"
+        marker = "switch ($form.ShowDialog())"
+        assert marker in installer
+        cancelled.write_text(installer.replace(marker, """
+            $form.Opacity = 0
+            $form.ShowInTaskbar = $false
+            $form.Add_Shown({ $form.Close() })
+        """ + marker), "utf-8-sig")
+        def snapshot():
+            return {p: p.read_bytes() for p in target.rglob("*") if p.is_file()}
+        before = snapshot()
+        subprocess.run(["powershell.exe", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass",
+                        "-File", str(cancelled), "-Folder", str(target)], check=True, timeout=30)
+        assert snapshot() == before
+        preference.chmod(0o444)
+        try:
+            check(package, target, language="en", success=False)
+            assert snapshot() == before
+        finally:
+            preference.chmod(0o666)
+        check(package, target, language="en")
+        assert preference.read_text("ascii") == "[Yandaxi]\nLanguage=en\n"
         assert script.read_bytes() == (package / "scripts/yandaxi.luau").read_bytes()
         assert sound.read_bytes() == b"custom" and settings.read_bytes() == b"{}"
         assert len(list(target.glob("vise.ini.*.bak"))) == 1
 
         ini.write_bytes(b"[vise]\nlog_level = info\n")
         check(package, target)
+        assert preference.read_text("ascii") == "[Yandaxi]\nLanguage=ru\n"
         assert ini.read_bytes() == b"[vise]\nenable_overlay = true\nlog_level = info\n"
         ini.write_bytes(b"[other]\n")
         check(package, target)
@@ -81,7 +113,7 @@ def test_install(archive):
         script.write_bytes(b"old")
         check(package, target, success=False)
         assert script.read_bytes() == b"old"
-    print("PASS installer validation, VISE settings, first install and update")
+    print("PASS installer validation, VISE settings, Russian install and English update")
 
 
 if __name__ == "__main__":

@@ -1,8 +1,51 @@
-param([string]$Folder)
+param([string]$Folder, [ValidateSet('ru','en')][string]$Language)
 $ErrorActionPreference = 'Stop'
 function Localize([string]$English, [string]$Russian) {
-    if ($PSUICulture -like 'ru*') { return $Russian }
+    if ($Language -eq 'ru' -or (!$Language -and $PSUICulture -like 'ru*')) { return $Russian }
     return $English
+}
+
+function Select-Language {
+    Add-Type -AssemblyName System.Windows.Forms
+    [System.Windows.Forms.Application]::EnableVisualStyles()
+    $form = New-Object System.Windows.Forms.Form
+    try {
+        $form.Text = 'Yandaxi Taxi'
+        $form.StartPosition = 'CenterScreen'
+        $form.FormBorderStyle = 'FixedDialog'
+        $form.MaximizeBox = $form.MinimizeBox = $false
+        $form.AutoSize = $true
+        $form.AutoSizeMode = 'GrowAndShrink'
+        $form.Padding = 16
+        $form.Font = [Drawing.SystemFonts]::MessageBoxFont
+        $panel = New-Object System.Windows.Forms.TableLayoutPanel
+        $panel.AutoSize = $true
+        $panel.ColumnCount = 2
+        foreach ($column in 1,2) {
+            [void]$panel.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new('Percent', 50))
+        }
+        $form.Controls.Add($panel)
+        $label = New-Object System.Windows.Forms.Label
+        $label.Text = 'Выберите язык / Choose a language'
+        $label.AutoSize = $true
+        $label.Anchor = 'None'
+        $label.Padding = 8
+        $panel.Controls.Add($label, 0, 0)
+        $panel.SetColumnSpan($label, 2)
+        foreach ($code in 'ru','en') {
+            $button = New-Object System.Windows.Forms.Button
+            $button.Text = if ($code -eq 'ru') { 'Русский' } else { 'English' }
+            $button.DialogResult = if ($code -eq 'ru') { 'Yes' } else { 'No' }
+            $button.AutoSize = $true
+            $button.Padding = [Windows.Forms.Padding]::new(12, 4, 12, 4)
+            $button.Dock = 'Fill'
+            $panel.Controls.Add($button)
+        }
+        switch ($form.ShowDialog()) {
+            'Yes' { return 'ru' }
+            'No'  { return 'en' }
+        }
+    } finally { $form.Dispose() }
 }
 
 # Work byte-for-byte, including BOM and non-ASCII comments in UTF-8 or legacy INI files.
@@ -34,6 +77,11 @@ function Enable-Overlay([string]$Content) {
     return $lines -join $newline
 }
 
+if (!$Language) {
+    $choice = Select-Language
+    if (!$choice) { exit 0 }
+    $Language = $choice
+}
 if (!$Folder) {
     Add-Type -AssemblyName System.Windows.Forms
     $picker = New-Object System.Windows.Forms.OpenFileDialog
@@ -59,7 +107,8 @@ $files = @(
 if (!$files.Count) { throw 'Run Install.cmd from the extracted Yandaxi Taxi release ZIP.' }
 # Refuse redirected subdirectories before changing anything in the selected folder.
 $checked = @{}
-foreach ($name in ($files + 'vise.ini')) {
+$preference = 'plugins/yandaxi-locale.ini'
+foreach ($name in ($files + 'vise.ini' + $preference)) {
     $path = $Folder
     foreach ($part in $name.Split('/')) {
         $path = Join-Path $path $part
@@ -77,6 +126,11 @@ foreach ($name in $files) {
         throw (Localize "Missing $name. Extract the entire ZIP." "Не найден $name. Распакуйте весь ZIP.")
     }
 }
+$localePath = Join-Path $Folder $preference
+if ([IO.Directory]::Exists($localePath) -or
+    ([IO.File]::Exists($localePath) -and ([IO.File]::GetAttributes($localePath) -band [IO.FileAttributes]::ReadOnly))) {
+    throw (Localize "Cannot write to $preference." "Невозможно записать $preference.")
+}
 $ini = Join-Path $Folder 'vise.ini'
 $encoding = [Text.Encoding]::GetEncoding(28591)
 $previous = $encoding.GetString([IO.File]::ReadAllBytes($ini))
@@ -87,6 +141,18 @@ foreach ($name in $files) {
     if ($name -eq 'scripts/media/yandaxi/order.wav' -and [IO.File]::Exists($target)) { continue }
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
     [IO.File]::Copy((Join-Path $PSScriptRoot $name), $target, $true)
+}
+$localeTemp = Join-Path $Folder ([IO.Path]::GetRandomFileName())
+try {
+    [IO.File]::WriteAllText($localeTemp, "[Yandaxi]`r`nLanguage=$($Language.ToLowerInvariant())`r`n", [Text.Encoding]::ASCII)
+    if ([IO.File]::Exists($localePath)) {
+        # Windows PowerShell marshals $null as an empty (invalid) backup path.
+        [IO.File]::Replace($localeTemp, $localePath, [System.Management.Automation.Language.NullString]::Value)
+    } else {
+        [IO.File]::Move($localeTemp, $localePath)
+    }
+} finally {
+    if ([IO.File]::Exists($localeTemp)) { [IO.File]::Delete($localeTemp) }
 }
 if ($updated -cne $previous) {
     $temp = Join-Path $Folder ([IO.Path]::GetRandomFileName())

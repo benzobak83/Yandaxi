@@ -1,4 +1,4 @@
-YANDAXI TAXI 0.4.5-native.2   |   Windows x64   |   GTA VI 1.0.2.1
+YANDAXI TAXI 0.4.5-native.3   |   Windows x64   |   GTA VI 1.0.2.1
 
 РУССКИЙ
 
@@ -8,8 +8,9 @@ YANDAXI TAXI 0.4.5-native.2   |   Windows x64   |   GTA VI 1.0.2.1
 получит игровые деньги.
 
 1. Закройте игру. Распакуйте весь ZIP в отдельную папку.
-2. Запустите Install.cmd и выберите vodka.exe. Установщик включит
-   оверлей VISE и сохранит копию vise.ini, если изменит настройки.
+2. Запустите Install.cmd, выберите «Русский» или «English» и укажите
+   vodka.exe. Установщик включит оверлей VISE и сохранит копию
+   vise.ini, если изменит настройки.
 3. В свободной игре сядьте за руль машины со свободным местом.
    Откройте Yandaxi Taxi в телефоне и нажмите «На линию».
 
@@ -23,7 +24,8 @@ YANDAXI TAXI 0.4.5-native.2   |   Windows x64   |   GTA VI 1.0.2.1
 пассажира. После оплаты поиск продолжится сам. Чтобы завершить смену
 после поездки, нажмите E или вправо на крестовине.
 
-Для обновления повторите установку. Установщик сохранит ваш order.wav
+Для смены языка снова запустите Install.cmd и завершите установку.
+При обновлении установщик сохранит ваш order.wav
 и рейтинг. Для установки вручную включите enable_overlay = true в
 разделе [vise] файла vise.ini и скопируйте папки scripts и plugins
 к vodka.exe. Если меняли звук, пропустите замену order.wav.
@@ -35,8 +37,9 @@ Keep game_tick = frame under [vise] in vise.ini.
 Make a separate save before your first trip. Fares pay in-game money.
 
 1. Close the game and extract this ZIP into a separate folder.
-2. Run Install.cmd and select vodka.exe. The installer enables the VISE
-   overlay and backs up vise.ini if it changes the settings.
+2. Run Install.cmd, choose Русский or English, then select vodka.exe.
+   The installer enables the VISE overlay and backs up vise.ini if it
+   changes the settings.
 3. In free roam, drive a car with a free passenger seat. Open Yandaxi Taxi
    on your phone and select Go online.
 
@@ -49,7 +52,8 @@ Accept an order (Enter / A / ×) and follow the GPS. Wait for boarding.
 Orders resume after payment. Press E or D-pad right during a trip
 to finish your shift after drop-off.
 
-Run the installer again to update. It keeps your order.wav and rating.
+Run Install.cmd again to update or change the language. The installer
+keeps your order.wav and rating.
 To install manually, set enable_overlay = true under [vise] in vise.ini
 and copy scripts and plugins next to vodka.exe. Skip order.wav to keep
 your custom alert.

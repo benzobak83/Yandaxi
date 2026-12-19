@@ -2,6 +2,8 @@
 
 ## Unreleased · Yandaxi Taxi
 
+- Choose Русский or English when you run Install.cmd. Run it again to switch languages.
+
 - Look for the yellow icon with a black Y and a checkered stripe on your in-game phone. Your driver rating, settings and custom order sound carry over.
 
 ## 0.4.4-beta.8 · Passenger boarding

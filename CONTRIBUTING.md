@@ -6,7 +6,7 @@ See the [installation guide](README.md) to play. Use the [GitHub issue form](htt
 
 | File | Purpose |
 |---|---|
-| `plugin/locale.c` | Reads the Windows display language and replies to the Luau script over the VISE event bus |
+| `plugin/locale.c` | Reads `plugins/yandaxi-locale.ini`, falls back to the Windows display language and replies to Luau over the VISE event bus |
 | `scripts/yandaxi.luau` | Registers the phone tile and handles VISE events, input, and sound |
 | `scripts/lib/yandaxi_game.luau` | Orders, GPS, NPCs, vehicle seats, telemetry, and payments |
 | `scripts/lib/yandaxi_ride.luau` | Trip states, fares, and ratings |
@@ -35,7 +35,7 @@ To build the Windows ZIP, use Python 3.10 or later, Zig 0.15.2, and the [VISE 0.
 
 ```sh
 python tools/release.py --vise-sdk <path-to-extracted-SDK>/include
-python tests/installer.py dist/Yandaxi-0.4.5-native.2.zip
+python tests/installer.py dist/Yandaxi-0.4.5-native.3.zip
 ```
 
 The build compiles the locale plug-in, verifies the public alert WAV, and writes the ZIP and its SHA-256 checksum to `dist/`. Update the image list in `tools/release.py` when adding UI textures. The ZIP contains the mod files and the locale plug-in. It excludes game and loader binaries, settings, personal data, and saves.

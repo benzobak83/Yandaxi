@@ -17,7 +17,7 @@ Drive your own car as a taxi in GTA VI story mode. Open the yellow app with the 
 For the local native display build you’ll need Windows x64, GTA VI 1.0.2.1, VODKA and [VISE 0.9.0 with Luau](https://github.com/letilav0/VISE/releases/tag/v0.9.0). Keep `game_tick = frame` under `[vise]`. With the phone stowed, press Enter / A to accept a new offer or Delete / X to skip. Palmline 0.2 can optionally control orders over a trusted LAN.
 
 1. Close the game. Download `Yandaxi-….zip` under **Assets** on the [releases page](https://github.com/benzobak83/Yandaxi/releases) and extract it to a new folder.
-2. Run **Install.cmd** and select **vodka.exe**. The installer copies Yandaxi Taxi and enables the VISE overlay. It backs up `vise.ini` before making any changes to it.
+2. Run **Install.cmd**, choose **Русский** or **English**, then select **vodka.exe**. The installer copies Yandaxi Taxi and enables the VISE overlay. It backs up `vise.ini` before making any changes to it.
 3. Start the game. In free roam, get behind the wheel and open **Yandaxi Taxi** (**Yandaxi** in earlier builds) on your phone.
 
 <details>
@@ -36,7 +36,7 @@ For older releases, close the game and open the folder containing `vodka.exe`. V
 3. Follow the GPS. Stop when prompted, leave the door clear and watch for the yellow arrow above your passenger.
 4. Once they’re in, the GPS switches to the destination. Stop there and let them out to get paid. Want to finish your shift after this trip? Press **E** or **D-pad right** during the ride.
 
-Yandaxi Taxi uses Russian on Russian-language Windows and English otherwise. The [browser demo](https://benzobak83.github.io/Yandaxi/) follows your browser language and pauses the order timer.
+To switch languages, run **Install.cmd** again and complete the installation. Without a saved preference, Yandaxi Taxi uses Russian on Russian-language Windows and English otherwise. The [browser demo](https://benzobak83.github.io/Yandaxi/) follows your browser language and pauses the order timer.
 
 ## Driver’s guide
 
@@ -82,7 +82,7 @@ Arrows mean the D-pad. Release the button between presses. In the cancellation d
 <details>
 <summary><b>Update or uninstall</b></summary>
 
-Close the game. To update, run **Install.cmd** from the new extracted ZIP. It keeps your alert sound and rating. To uninstall, delete `plugins/yandaxi-locale.asi`, `scripts/yandaxi.luau`, the five `scripts/lib/yandaxi_*.luau` files and `scripts/media/yandaxi/`. Keep `scripts/.data/yandaxi.json` to retain your rating. Money earned stays in your save.
+Close the game. To update, run **Install.cmd** from the new extracted ZIP. It keeps your alert sound and rating. To uninstall, delete `plugins/yandaxi-locale.asi`, `plugins/yandaxi-locale.ini`, `scripts/yandaxi.luau`, the `scripts/lib/yandaxi_*.luau` files and `scripts/media/yandaxi/`. Keep `scripts/.data/yandaxi.json` to retain your rating. Money earned stays in your save.
 
 </details>
 
