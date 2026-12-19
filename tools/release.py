@@ -7,11 +7,13 @@ from tempfile import TemporaryDirectory
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = "Yandaxi-0.4.4-hand.1.zip"
+NAME = "Yandaxi-0.4.5-native.1.zip"
 PLUGIN = "plugins/yandaxi-locale.asi"
 FILES = ["INSTALL.txt", "LICENSE", "THIRD_PARTY_NOTICES.md", "scripts/yandaxi.luau"]
-FILES += [f"scripts/lib/yandaxi_{module}.luau" for module in ("game", "phone", "places", "ride", "ui", "glass")]
+FILES += [f"scripts/lib/yandaxi_{module}.luau" for module in ("game", "phone", "places", "ride", "ui", "display", "remote", "atlas")]
 MEDIA = "scripts/media/yandaxi/"
+FILES += [MEDIA + "pixel.png"]
+FILES += [MEDIA + f"atlas_{lang}{page}.png" for lang in ("ru","en") for page in (1,2)]
 FILES += [MEDIA + f for f in ("order.wav", "Ober-LICENSE.txt", "VISE-LICENSE.txt", "OFL.txt")]
 IMAGES = {
     "": "accept digits icon online",
@@ -30,17 +32,6 @@ SHARED_IMAGES = {"icon", "e04_star", "r_places", "v2_on", "v2_off"}
 image_names = [prefix + image for prefix, names in IMAGES.items() for image in names.split()]
 FILES += [MEDIA + name + ".png" for name in image_names]
 FILES += [MEDIA + "en/" + name + ".png" for name in image_names if name not in SHARED_IMAGES]
-GLASS = [prefix + image for prefix, names in IMAGES.items()
-         if prefix in ("", "e04_", "r_", "r_zone_", "state_", "v2_")
-         for image in names.split() if image != "icon"]
-FILES += [MEDIA + "glass/" + name + ".png" for name in GLASS]
-FILES += [MEDIA + "en/glass/" + name + ".png" for name in GLASS if name not in SHARED_IMAGES]
-FILES += [MEDIA + f"glass/rect_{width}.png" for width in (5, 350, 360, 362, 366)]
-FILES += [MEDIA + lang + "glass/cab_" + name + ".png" for lang in ("", "en/")
-          for name in ("v2_home", "v2_search", "e04_profile", "v2_income", "r_bill",
-                       "r_offer", "r_pickup", "r_board", "r_drive")]
-
-
 FILES += [MEDIA + f"caption_{key}.png" for key in
           ("hello", "bye", "curt", "speed", "turn", "damage", "coffee", "music")]
 
@@ -99,7 +90,7 @@ def build(sdk_headers, zig):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--vise-sdk", required=True, type=Path,
-                        help="Directory containing vise.h from VISE 0.5.0 (sdk/include)")
+                        help="Directory containing vise.h from the VISE 0.9.0 developer SDK")
     parser.add_argument("--zig", default="zig", help="Path to Zig when it is not on PATH")
     args = parser.parse_args()
     sdk_headers = args.vise_sdk.resolve()

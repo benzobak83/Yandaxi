@@ -1,8 +1,9 @@
-YANDAXI 0.4.4-hand.1   |   Windows x64   |   GTA VI 1.0.2.1
+YANDAXI 0.4.5-native.1   |   Windows x64   |   GTA VI 1.0.2.1
 
 РУССКИЙ
 
-Для одиночной игры нужны VODKA и VISE с Luau. Ссылки внизу.
+Для одиночной игры нужны VODKA и VISE 0.9.0 с Luau.
+В разделе [vise] файла vise.ini оставьте game_tick = frame.
 Перед первой поездкой сделайте отдельное сохранение. Персонаж
 получит игровые деньги.
 
@@ -12,10 +13,11 @@ YANDAXI 0.4.4-hand.1   |   Windows x64   |   GTA VI 1.0.2.1
 3. В свободной игре сядьте за руль машины со свободным местом.
    Откройте Yandaxi в телефоне и нажмите «На линию».
 
-При формате 16:9 приложение следует за телефоном в руке пешком и
-в салоне. Если ракурс не распознан, откроется компактный экран.
-Backspace или B возвращает к значкам. Уберите телефон для обзора
-дороги. Маршрут и заказ сохранятся. Для возврата выберите Yandaxi.
+Приложение рисуется на экране модели телефона. Если дисплей
+недоступен, откроется компактный экран. Backspace или B во время
+заказа убирает телефон. Маршрут и заказ сохранятся. Пока телефон
+убран, Enter / A принимает новый заказ, Delete / X пропускает.
+Для управления с другого устройства можно включить пульт Palmline.
 
 Примите заказ (Enter / A / ×) и следуйте по GPS. Дождитесь посадки
 пассажира. После оплаты поиск продолжится сам. Чтобы завершить смену
@@ -28,7 +30,8 @@ Backspace или B возвращает к значкам. Уберите тел
 
 ENGLISH
 
-You need single-player GTA VI, VODKA and VISE with Luau. Links below.
+You need single-player GTA VI, VODKA and VISE 0.9.0 with Luau.
+Keep game_tick = frame under [vise] in vise.ini.
 Make a separate save before your first trip. Fares pay in-game money.
 
 1. Close the game and extract this ZIP into a separate folder.
@@ -37,10 +40,10 @@ Make a separate save before your first trip. Fares pay in-game money.
 3. In free roam, drive a car with a free passenger seat. Open Yandaxi
    on your phone and select Go online.
 
-At 16:9 the app follows the handset on foot and in the car. Other
-camera angles use a compact view. Backspace or B returns to the
-phone grid. Put the phone away for a clear view of the road.
-Your trip and GPS stay active. Select Yandaxi to reopen it.
+The app renders on the phone model with a compact fallback. During
+a trip press Backspace or B to stow the phone. GPS stays active.
+With the phone away press Enter / A to accept, Delete / X to skip.
+You may also enable Palmline to control orders from another device.
 
 Accept an order (Enter / A / ×) and follow the GPS. Wait for boarding.
 Orders resume after payment. Press E or D-pad right during a trip
@@ -51,6 +54,6 @@ To install manually, set enable_overlay = true under [vise] in vise.ini
 and copy scripts and plugins next to vodka.exe. Skip order.wav to keep
 your custom alert.
 
-VISE        https://github.com/letilav0/VISE/releases/tag/v0.5.0
+VISE        https://github.com/letilav0/VISE/releases/tag/v0.9.0
 Демо / Demo https://benzobak83.github.io/Yandaxi/
 Help        https://github.com/benzobak83/Yandaxi

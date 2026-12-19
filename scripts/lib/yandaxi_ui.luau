@@ -114,6 +114,33 @@ function UI.banner(ui:any,ride:any,w:number,h:number,language:string?)
     end
 end
 
+-- Short dispatch card for driving with the phone put away.
+function UI.offer(ui:any,ride:any,pad:string,language:string?)
+    local x,y=1440,716
+    ui.draw_rect(x,y,392,242,0.07,0.07,0.09,0.96,16)
+    ui.draw_rect(x,y,392,64,1,0.83,0.04,1,16)
+    local meters=math.ceil(ride.meters)
+    numberLabel(ui,x,y,1,"$"..ride.amount,66,32,34,false,language)
+    numberLabel(ui,x,y,1,tostring(meters).." m",210,32,25,false,language)
+    numberLabel(ui,x,y,1,tostring(math.ceil(ride.remaining))..(if language=="ru" then " c" else " s"),340,32,24,false,language)
+    ui.draw_rect(x,y+64,392,106,1,1,1,1,0)
+    ui.draw_image(root.."r_ab.png",x+17,y+85,29,64,1,1,1,1)
+    for i,id in {ride.from,ride.to} do
+        local left,top=x+57,y+75+(i-1)*42
+        ui.push_clip_rect(left,top,320,36)
+        ui.draw_image(root.."r_places.png",left-(id%6)*320,top-math.floor(id/6)*36,1920,2016,1,1,1,1)
+        ui.pop_clip_rect()
+    end
+    local device=if pad=="dualshock" or pad=="dualsense" then "ps" elseif pad=="none" then "kb" else "xbox"
+    local left=if language=="ru" then (if device=="kb" then 0 else 54) else (if device=="kb" then 60 else 112)
+    local width=if language=="ru" then (if device=="kb" then 324 else 272) else (if device=="kb" then 216 else 192)
+    local start=x+196-width/2
+    ui.push_clip_rect(start,y+178,width,48)
+    ui.draw_image(assets(language)..device.."_offer.png",start-left,y+178,510,48,1,1,1,1)
+    ui.pop_clip_rect()
+    ui.draw_rect(x,y+236,392*math.clamp(ride.remaining/15,0,1),6,1,0.83,0.04,1,0)
+end
+
 function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, language:string?): boolean?
     local w,h = ui.viewport_size()
     if not (w > 0 and h > 0) then return nil end

@@ -1,5 +1,7 @@
 # Yandaxi assets and licenses
 
+The in-game phone display uses VISE 0.9.0. Its render target lifecycle was informed by [Ober Driver](https://github.com/armaku-mods/OberDriver/blob/main/scripts/lib/ober_phone.luau) and VICEHUSTLING. Yandaxi draws its own interface.
+
 The [MIT License](LICENSE) applies to Yandaxi’s original code, interface, documentation, and order alert. Third-party components retain their own license terms and attribution.
 
 | Material | Source and use | License |

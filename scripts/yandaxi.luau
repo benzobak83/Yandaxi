@@ -1,4 +1,4 @@
--- Yandaxi E04.4 · VISE 0.5.0 / GTA VI 1.0.2.1
+-- Yandaxi E04.5 · VISE 0.9.0 / GTA VI 1.0.2.1
 -- This is a standalone tile, never a clone of a stock application.
 local MEDIA = "media/yandaxi/"
 local HEARTBEAT_MS = 250
@@ -30,7 +30,7 @@ local function loadRatings(storage)
     return ""
 end
 
-local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, dispatch, Glass)
+local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, dispatch, Glass, Display, Remote, Atlas)
     local g, ui, input, native = host.gameui, host.ui, host.input, host.native
     check(host, {"on_tick", "on_unload", "joaat", "stats", "log"})
     check(GameUI, {"update", "close_all"})
@@ -63,6 +63,9 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
     end
 
     local state = Phone.new()
+    local screen = Display and Display.new(host,Atlas)
+    local remote = Remote and Remote.new(host.events)
+    local foldedArmed, foldedOffer, stow = false, false, false
     local pose, handCamera, lastPose
     local menuControls = {}
     for _, key in {"ACCEPT","CANCEL","UP","DOWN","LEFT","RIGHT"} do
@@ -117,6 +120,8 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
     end
 
     local function reset()
+        foldedArmed, foldedOffer, stow = false, false, false
+        if screen then screen.detach() end
         pose = nil
         ride.tab,ride.confirm = nil,nil
         Phone.reset(state)
@@ -141,6 +146,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
             fresh = ok and ped == character and session(ped) == generation
         end
         pcall(Ride.reset,ride,not fresh)
+        if screen then pcall(screen.release) end
         reset()
         -- GameUI also installs its own reload/removal callback. Its resources
         -- are local to this script VM. Never call it in shutdown.
@@ -159,7 +165,8 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
 
     local function register()
         local time = host.stats().uptime_ms
-        if not ui.available() or time - lastHud > HEARTBEAT_MS then
+        if screen then viewportValid=true end
+        if not screen and (not ui.available() or time - lastHud > HEARTBEAT_MS) then
             started = started or time
             if time - started >= 10000 then
                 disable("HUD unavailable, check enable_overlay")
@@ -224,7 +231,9 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         local ok = input.is_down("ENTER") or down("A", 0x0001)
             or call("PAD::IS_CONTROL_PRESSED", "i32,u32->b", 0, accept)
         local held = state.held
-        if (held or launch) and handCamera and home and Glass then
+        if screen and (held or launch) and home then
+            pose = screen.acquire(ped) or nil
+        elseif (held or launch) and handCamera and home and Glass then
             local tracked, nextPose = pcall(Glass.track,call,ped,pose,dt,native.handle_valid)
             if tracked and nextPose then
                 pose, lastPose = nextPose, now
@@ -247,7 +256,11 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
             safe = type(home) == "boolean" and type(task) == "boolean" and type(ok) == "boolean",
         })
         launch = false
-        if not state.held then pose = nil end
+        if screen and held and back and not state.held and Ride.active(ride) then stow=true end
+        if not state.held then
+            pose = nil
+            if screen then screen.detach() end
+        end
         if held or state.held then
             for _, action in menuControls do
                 call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, action, false)
@@ -295,7 +308,8 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
             return
         end
         GameUI.update()
-        if not launch and not exiting and state.page == "idle" and not Ride.active(ride) and not ride.caption then return end
+        if not launch and not exiting and not stow and state.page == "idle" and not Ride.active(ride) and not ride.caption
+            and not (remote and remote.due(host.stats().uptime_ms)) then return end
         now = host.stats().uptime_ms
         local loading = call("DLC::GET_IS_LOADING_SCREEN_ACTIVE", "->b") ~= false
             or call("STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS", "->b") ~= false
@@ -318,23 +332,52 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
             pendingCleanup = false
             generation, character = nil, nil
             reset()
+            if remote then remote.publish(ride,now,false,false) end
             return
         end
         character, generation = ped, key
         local paused = call("MISC::_GET_PAUSE_STATE_FLAGS", "->b") ~= false
             or input.is_down("ESCAPE") or down("START", 0x0040)
-        local safe = not interrupted and not paused and noCall() and ui.available()
-            and now - lastHud <= HEARTBEAT_MS
+        local hudLive = ui.available() and now-lastHud<=HEARTBEAT_MS
+        local safe = not interrupted and not paused and noCall() and (screen~=nil or hudLive)
             and call("CAMERA::IS_SCREEN_FADED_IN", "->b") == true
             and call("CAMERA::IS_GAMEPLAY_CAM_RENDERING", "->b") == true
         interrupted = false
         local command
         if not safe then
             reset()
+        elseif stow then
+            stow=false
+            if g.phone.is_open() then
+                call("PAD::SET_CONTROL_VALUE_NEXT_FRAME","i32,u32,f32->b",0,cancel,1)
+            end
         elseif launch or exiting or state.page ~= "idle" then
             command = handoff(ped,dt)
         end
-        if paused then return end
+        local folded = screen and safe and state.page=="idle" and not exiting and g.phone.is_open()==false
+            and call("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK","h,b->b",ped,true)==false
+        if folded and ride.phase=="offer" and not command then
+            local kind=input.pad_type()
+            local yes=input.is_down("ENTER") or down("A",1)
+            local no=input.is_down("DELETE") or down("X",4)
+            if foldedArmed and pad==kind and (yes or no) then command=if no then "skip" else "accept" end
+            foldedArmed=not (yes or no)
+            pad=kind
+        else
+            foldedArmed=false
+        end
+        local function available()
+            return safe and key~=nil and not ride.tab and not ride.confirm and not (ride.receipt and ride.phase=="checking")
+                and (folded==true or Phone.visible(state))
+        end
+        if remote then
+            local incoming=remote.take(ride,now,available() and not command)
+            command=command or incoming
+        end
+        if paused then
+            if remote then remote.publish(ride,now,false,false) end
+            return
+        end
         showCaption = safe
         if safe and ride.caption then
             ride.captionTime -= math.clamp(dt,0,0.25)
@@ -344,19 +387,37 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         -- own the ride. Only the script-thread tick can advance it.
         if key == nil and not ride.tab and (command == "accept" or command == "skip") then
             ride.reason = "offline"
-        elseif Ride.active(ride) or (Phone.visible(state) and command) then
+        elseif Ride.active(ride) or ((Phone.visible(state) or remote) and command) then
             local event, err = Ride.step(ride,ped,math.clamp(dt,0,0.25),command)
             if safe and (event == "listen" or (event == "alert" and ride.sound)) then alert() end
             if command == "accept" and ride.tab == "profile" and not ride.sound then stopSound() end
             if event == "error" then log(err) end
         end
         if ride.phase ~= "offer" and ride.tab ~= "profile" then stopSound() end
+        if remote then remote.publish(ride,now,available(),Phone.visible(state)) end
+        if state.held and screen and not screen.draw(UI,ride,pad,language) then reset() end
         hint = safe and state.page == "idle" and UI.hint(ride)
             and call("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK", "h,b->b", ped, true) == false
+        if screen and safe then
+            foldedOffer=folded and ride.phase=="offer"
+            if Phone.visible(state) then
+                screen.hud(UI,ride,pad,language,if state.held then "controls" else "compact")
+            elseif foldedOffer then
+                screen.hud(UI,ride,pad,language,"offer")
+            elseif folded and hint then
+                screen.hud(UI,ride,pad,language,"banner")
+            end
+            if folded and not hudLive and ride.caption then
+                screen.hud(UI,ride,pad,language,"caption")
+            end
+        end
         if ui.draw_line and ride.phase=="board" and ride.distance and not ride.confirm
             and (hint or (safe and Phone.visible(state))) then
             local ok,pin = pcall(ride.world.passengerMarker,ride.distance)
             if ok then passengerMarker=pin end
+            if screen and not hudLive and passengerMarker and folded then
+                screen.hud(UI,ride,pad,language,"marker",passengerMarker)
+            end
         end
         if state.page == "idle" and not exiting and ride.phase == "home" and ride.income == 0 then
             character, generation = nil, nil
@@ -380,6 +441,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         if showCaption and ride.caption and lastHud-now<=HEARTBEAT_MS and noCall() and g.phone.is_open()==false then
             pcall(UI.caption,ui,ride.caption,language)
         end
+        if screen then return end
         if not Phone.visible(state) then
             local w, h = ui.viewport_size()
             viewportValid = w > 0 and h > 0
@@ -418,7 +480,8 @@ if vise then
     local ok, reason = pcall(function()
         local Game = require("yandaxi_game")
         install(vise, require("game_ui"), require("phone_app"), require("yandaxi_phone"), require("yandaxi_ui"),
-            require("yandaxi_ride"), Game, nil, Game.dispatch(require("yandaxi_places")), require("yandaxi_glass"))
+            require("yandaxi_ride"), Game, nil, Game.dispatch(require("yandaxi_places")), nil,
+            require("yandaxi_display"),require("yandaxi_remote"),require("yandaxi_atlas"))
     end)
     if not ok then vise.log("[Yandaxi] " .. tostring(reason)) end
 end

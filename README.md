@@ -14,7 +14,7 @@ Turn your car into a taxi in story mode. Open the yellow app on your in-game pho
 
 ## Installation
 
-You’ll need Windows x64, GTA VI 1.0.2.1, VODKA and [VISE with Luau](https://github.com/letilav0/VISE/releases/tag/v0.5.0). Yandaxi checks for the files it needs and accepts different VODKA versions.
+For the local native display build you’ll need Windows x64, GTA VI 1.0.2.1, VODKA and [VISE 0.9.0 with Luau](https://github.com/letilav0/VISE/releases/tag/v0.9.0). Keep `game_tick = frame` under `[vise]`. With the phone stowed, press Enter / A to accept a new offer or Delete / X to skip. Palmline 0.2 can optionally control orders over a trusted LAN.
 
 1. Close the game. Download `Yandaxi-….zip` under **Assets** on the [releases page](https://github.com/benzobak83/Yandaxi/releases) and extract it to a new folder.
 2. Run **Install.cmd** and select **vodka.exe**. The installer copies Yandaxi and enables the VISE overlay. It backs up `vise.ini` before making any changes to it.

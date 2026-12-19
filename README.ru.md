@@ -12,7 +12,7 @@
 
 ## Установка
 
-Понадобятся Windows x64, GTA VI 1.0.2.1, VODKA и [VISE с Luau](https://github.com/letilav0/VISE/releases/tag/v0.5.0). Установщик проверяет наличие нужных файлов. Номер версии VODKA ему не важен.
+Для локальной сборки с выводом на экран модели телефона нужны Windows x64, GTA VI 1.0.2.1, VODKA и [VISE 0.9.0 с Luau](https://github.com/letilav0/VISE/releases/tag/v0.9.0). В разделе `[vise]` оставьте `game_tick = frame`. Пока телефон убран, Enter / A принимает новый заказ, Delete / X пропускает. Дополнительно можно управлять заказами через Palmline 0.2 в доверенной локальной сети.
 
 1. Закройте игру. На [странице релизов](https://github.com/benzobak83/Yandaxi/releases) скачайте архив `Yandaxi-….zip` из раздела **Assets** и распакуйте в отдельную папку.
 2. Запустите **Install.cmd** и выберите **vodka.exe**. Установщик скопирует файлы Yandaxi и включит оверлей VISE. Перед изменением `vise.ini` он сохранит копию файла.
