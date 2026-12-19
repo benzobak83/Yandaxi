@@ -418,7 +418,9 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
             ride.reason = "offline"
         elseif Ride.active(ride) or (Phone.visible(state) and command) then
             local previous = ride.receipt
-            local event, err = Ride.step(ride,ped,math.clamp(dt,0,0.25),command)
+            -- Slow frames count in full towards the pickup deadline.
+            local boarding = ride.phase=="pickup" or ride.phase=="board"
+            local event, err = Ride.step(ride,ped,if boarding then math.max(dt,0) else math.clamp(dt,0,0.25),command)
             -- Search clears the phone receipt after 2 s. Keep the completed fare
             -- independent of the next offer, even if its tariff changes.
             if folded and ride.receipt and ride.receipt ~= previous then

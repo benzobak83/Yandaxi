@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.6-city.3 · Local test build
+
+- Allow 30 seconds from the first stop for the entire pickup, including replacements. Cancel without payment if nobody boards.
+- After a failed boarding, only accept a newly observed pedestrian matching the requested model and spawn point. Keep waiting for a delayed replacement instead of assigning bystanders.
+
 ## 0.4.6-city.2 · Local test build
 
 - Start every session with long trips, route and rating pricing, vehicle classes and rush requests enabled. Reset restores these defaults and clears overrides.

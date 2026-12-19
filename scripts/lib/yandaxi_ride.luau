@@ -1,6 +1,7 @@
 -- One invitation and at most one passenger. Time is active game time in seconds.
 local Ride = {}
 local OFFER, STALL = 15, 30
+local BOARD_LIMIT = 30
 local EPSILON = 1e-6
 local TIP = 2
 local MAX_TIP, MAX_RUSH_TIP = 10, 100
@@ -65,6 +66,9 @@ local function cancel(r, reason)
     r.world.clearRoutes()
     clearRush(r)
     if r.passenger then
+        if r.phase=="board" and reason=="blocked" and r.world.clearOfVehicles() and not r.world.entering() then
+            return finish(r,reason)
+        end
         r.phase, r.cancelReason, r.retry, r.reason = "cancel", reason, 0, nil
         if r.world.inCab() then return end
     end
@@ -219,15 +223,15 @@ local function settle(r,player)
 end
 
 local function requestSpawn(r)
-    if r.queued>=3 then return false end
+    if r.queued>=3 then return end
     r.attempts += 1
-    if r.world.spawnPassenger(r.attempts) then
+    if r.world.spawnPassenger(r.attempts,r.replacing) then
         r.queued += 1
-        r.spawnDelay = 6
-        return true
+        -- One outstanding replacement. A late arrival must keep its identity.
+        r.spawnDelay = if r.replacing then math.huge else 6
+    else
+        r.spawnDelay = 2
     end
-    r.spawnDelay = 2
-    return false
 end
 
 -- Start a fresh batch only for the first failed boarding at this pickup.
@@ -235,13 +239,14 @@ local function replacePassenger(r)
     if not r.replacing then
         r.replacing, r.queued = true, 0
     end
-    r.spawnOnly = requestSpawn(r)
+    requestSpawn(r)
 end
 
 local function board(r, dt)
     local w = r.world
     local actual = w.passengerSeat(r.seat)
     if actual~=nil then
+        w.boardEvent("seated",r.boardTime,actual)
         r.seat = actual
         if not w.route(true) then return cancel(r,"road") end
         r.health = w.health()
@@ -255,6 +260,10 @@ local function board(r, dt)
         r.phase, r.reason, r.unseated = "drive", nil, 0
         r.elapsed = 0
         return
+    end
+    if r.boardTime+EPSILON>=BOARD_LIMIT then
+        w.boardEvent("timeout, order cancelled",r.boardTime)
+        return cancel(r,"blocked")
     end
     r.stalled += dt
     r.attempt += dt
@@ -280,11 +289,9 @@ local function board(r, dt)
     -- After an entry timeout, confirm that the passenger is on foot.
     if r.stalled>=16 or r.entering then
         local outside = if r.entering then w.outside() else w.clearOfVehicles()
-        if w.entering() or not outside then
-            if r.stalled >= STALL then return cancel(r,"blocked") end
-            return
-        end
+        if w.entering() or not outside then return end
         if not w.hasFreeSeat() then return cancel(r,"full") end
+        w.boardEvent(if r.entering then "entry failed" else "stalled",r.boardTime,r.seat)
         w.releasePassenger(r.excluded)
         r.phase,r.reason,r.passenger,r.seat = "pickup",nil,false,nil
         r.entering,r.greeted,r.signalled = false,false,false
@@ -368,11 +375,11 @@ local function update(r, player, dt, command)
         if why then return cancel(r,why) end
         if r.passenger and not w.alive() then
             if phase~="pickup" and phase~="board" then return cancel(r,"lost") end
-            r.replaceOnStop = phase=="board"
+            r.replaceOnStop = phase=="board" or r.replacing
             r.phase, phase, r.waiting, r.reason = "pickup","pickup",nil,nil
             if not r.replacing then r.queued = 0 end
             r.spawnDelay = 0
-            w.releasePassenger()
+            w.releasePassenger(if r.replaceOnStop then r.excluded else nil)
             r.passenger, r.signalled, r.greeted, r.scan = false, false, false, 0
         end
         if phase=="pickup" or phase=="board" or phase=="drive" then
@@ -381,6 +388,14 @@ local function update(r, player, dt, command)
                 r.confirm = true
             elseif r.confirm and (command=="accept" or command=="back") then
                 r.confirm = nil
+            end
+        end
+        if (phase=="pickup" or phase=="board") and r.boardTime then
+            r.boardTime += dt
+            -- A confirmed seat at exactly 30 s wins. A late seat cannot start a fare.
+            if r.boardTime>BOARD_LIMIT+EPSILON or (phase=="pickup" and r.boardTime+EPSILON>=BOARD_LIMIT) then
+                w.boardEvent("timeout, order cancelled",r.boardTime)
+                return cancel(r,"blocked")
             end
         end
     end
@@ -422,7 +437,7 @@ local function update(r, player, dt, command)
             r.id += 1
             r.phase, r.scan, r.signalled, r.greeted = "pickup", 0, false, false
             r.waiting, r.spawnDelay, r.attempts, r.queued = nil, 0, 0, 0
-            r.replaceOnStop, r.replacing, r.spawnOnly = false, false, false
+            r.replaceOnStop, r.replacing, r.boardTime = false, false, nil
             r.excluded = {}
             r.distance = w.range(false)
         end
@@ -430,12 +445,13 @@ local function update(r, player, dt, command)
         local range = w.range(false)
         r.distance = range
         local stopped = range <= w.radius and w.stopped()
+        if stopped and not r.boardTime then r.boardTime = 0 end
         -- Scan immediately on arrival, then widen the search before spawning.
         local arrived = stopped and r.waiting==nil
         if not stopped then
             r.waiting, r.reason = nil,nil
             -- Returning to the pickup allows another batch if streaming failed.
-            if range>w.radius and r.spawnDelay<=0 then r.queued=0 end
+            if not r.replacing and range>w.radius and r.spawnDelay<=0 then r.queued=0 end
         elseif arrived then r.waiting = 0
         else r.waiting += dt end
         r.spawnDelay -= dt
@@ -446,12 +462,10 @@ local function update(r, player, dt, command)
             if not w.hasFreeSeat() then return cancel(r,"full") end
             replacePassenger(r)
         end
-        -- Give the queued replacement a streaming window even in a crowd.
-        if r.spawnDelay<=EPSILON then r.spawnOnly = false end
         if not r.passenger and (arrived or (range <= 100 and r.scan <= EPSILON)) then
-            r.scan = if stopped then 0.5 else 1
+            r.scan = if r.replacing then 0.2 elseif stopped then 0.5 else 1
             local radius = if arrived then 32 elseif stopped then 48 elseif range <= 45 then 24 else 16
-            r.passenger = w.find(player,radius,stopped,r.excluded,r.spawnOnly)
+            r.passenger = w.find(player,radius,stopped,r.excluded,r.replacing)
             if stopped and not arrived and not r.passenger and r.spawnDelay<=EPSILON then
                 -- Queue acceptance is asynchronous. Bound successful requests
                 -- so a delayed stream cannot fill the kerb with extra peds.

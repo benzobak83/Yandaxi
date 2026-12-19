@@ -38,6 +38,11 @@ local function create()
     function sim.resolve(name)
         return name ~= sim.missing
     end
+    function sim.spawnArrival()
+        fare=string.format("spawned ped %04d",sim.spawns)
+        sim.fare,sim.arrival,sim.claimed=fare,true,false
+        sim.fx,sim.fy,sim.fz=sim.spawn.x,sim.spawn.y,sim.spawn.z
+    end
     function sim.call(name,sig,a:any,b,c,d,e,f,g)
         if name=="GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD" then
             assert(sig=="v3,buf,buf->b")
@@ -52,12 +57,14 @@ local function create()
             error("stale handle")
         end
         if name == "ENTITY::GET_ENTITY_MODEL" then
-            if a==fare and sim.arrival then return sim.spawn.model end
+            if a=="twin" or (a==fare and sim.arrival) then return string.lower(sim.spawn.model) end
             return if a == player then "hero" else "model"
         end
         if name=="PED::GET_CLOSEST_PED" then
+            if sim.closestError then error("failed closest") end
             if not sim.arrival or sim.listOnly then return false end
-            assert(sig=="v3,f32,b,b,buf,b,b,b,b->b" and a==sim.spawn.x and b==sim.spawn.y)
+            assert(sig=="v3,f32,b,b,buf,b,b,b,b->b")
+            if a~=sim.spawn.x or b~=sim.spawn.y or sim.gone==fare then return false end
             buffer.writestring(g,0,fare)
             return true
         end
@@ -96,6 +103,7 @@ local function create()
         end
         if name == "VEHICLE::IS_SEAT_WARP_ONLY" then return sim.warp[b] == true end
         if name == "ENTITY::GET_ENTITY_COORDS" then
+            if a=="twin" then return sim.spawn.x,sim.spawn.y,sim.spawn.z end
             if a == "fenced" then return 1715.6,174.1,2.1 end
             if a == fare then return sim.fx,sim.fy,sim.fz end
             return sim.x,sim.y,sim.z
@@ -197,10 +205,15 @@ local function create()
             sim.scans += 1
             return 19
         end
-        if name == "ITEMSETS::GET_ITEMSET_SIZE" then return if sim.fenced or sim.refusedPed then 3 else 2 end
+        if name == "ITEMSETS::GET_ITEMSET_SIZE" then
+            if sim.saturated then return 96 end
+            return if sim.fenced or sim.refusedPed or sim.twin then 3 else 2
+        end
         if name == "ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET" then return a end
         if name == "MISC::_GET_PED_FROM_INDEXED_ITEM" then
             if a==0 and sim.invalidItem then error("streamed out") end
+            if a==2 and sim.twin then return "twin" end
+            if a==1 and (sim.closestOnly or sim.gone==fare) then return "mission" end
             if a==2 and sim.refusedPed then return "refused" end
             return if a == 0 then "mission" elseif a == 2 then "fenced" else fare
         end
@@ -219,7 +232,9 @@ local function create()
             sim.radius=d
             return 2
         end
-        if name == "ENTITY::IS_ENTITY_A_MISSION_ENTITY" then return a == "mission" or sim.claimed == true or sim.busy == true end
+        if name == "ENTITY::IS_ENTITY_A_MISSION_ENTITY" then
+            return a == "mission" or (a=="twin" and sim.protectedTwin==true) or sim.claimed == true or sim.busy == true
+        end
         if name == "ENTITY::IS_ENTITY_A_PED" or name == "PED::IS_PED_HUMAN" then return true end
         if name=="PED::IS_PED_RAGDOLL" or name=="PED::IS_PED_SWIMMING" then return false end
         if name == "PATH::IS_POINT_ON_ROAD" then return sim.onRoad==true end
