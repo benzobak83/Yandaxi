@@ -8,6 +8,7 @@ export type State = {
     closed: boolean,
     armed: boolean,
     backHeld: boolean,
+    held: boolean,
 }
 
 export type Frame = {
@@ -16,6 +17,7 @@ export type Frame = {
     home: boolean, -- native home grid, not the Yandaxi screen
     phoneTask: boolean,
     launch: boolean,
+    tracked: boolean?,
     event: "none" | "close" | "back" | "other",
     accept: boolean,
     back: boolean,
@@ -27,7 +29,7 @@ export type Frame = {
 }
 
 function Phone.new(): State
-    return { page = "idle", deadline = 0, closed = false, armed = false, backHeld = false }
+    return { page = "idle", deadline = 0, closed = false, armed = false, backHeld = false, held = false }
 end
 
 function Phone.reset(s: State)
@@ -36,6 +38,7 @@ function Phone.reset(s: State)
     s.closed = false
     s.armed = false
     s.backHeld = false
+    s.held = false
 end
 
 function Phone.visible(s: State): boolean
@@ -50,6 +53,10 @@ function Phone.step(s: State, f: Frame): string?
     if s.page == "idle" then
         -- An old queue entry must never authorize a new handoff.
         if f.launch and f.home and f.event == "none" and not f.back then
+            if f.tracked then
+                s.page, s.held = "open", true
+                return nil
+            end
             s.page = "closing"
             s.deadline = f.now + 3000
             return "requestClose"
@@ -78,7 +85,8 @@ function Phone.step(s: State, f: Frame): string?
         return nil
     end
 
-    if f.home or f.phoneTask or f.event == "other" or f.event == "back" or (f.back and not f.nested and not s.backHeld) then
+    local lost = if s.held then not (f.home and f.tracked) else f.home or f.phoneTask
+    if lost or f.event == "other" or f.event == "back" or (f.back and not f.nested and not s.backHeld) then
         Phone.reset(s)
         return nil
     end

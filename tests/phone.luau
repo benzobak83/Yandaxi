@@ -4,12 +4,13 @@ local Ride = require("../scripts/lib/yandaxi_ride")
 local create = require("./fake_world")
 local Phone = require("../scripts/lib/yandaxi_phone")
 local UI = require("../scripts/lib/yandaxi_ui")
+local Glass = require("../scripts/lib/yandaxi_glass")
 local install = require("../scripts/yandaxi")
 local CHANNEL, ACTION, CLOSE, BACK = 0xC44A10D7, 0xB841988C, 0xDE4D21CB, 0x728E4B44
 local function yes() return true end
 local function noop() end
 
-local function rig(language: (string | boolean)?)
+local function rig(language: (string | boolean)?, tracking: boolean?)
     local sim = create()
     local r: any = {
         sim = sim, pad = "xbox",
@@ -112,6 +113,23 @@ local function rig(language: (string | boolean)?)
                 if name == "STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS" then return r.switched end
                 if name == "DLC::GET_IS_LOADING_SCREEN_ACTIVE" then return r.loading end
                 if name == "PLAYER::PLAYER_PED_ID" then return r.ped end
+                if name == "PED::GET_PED_BONE_INDEX" then return if r.lost then -1 else 1 end
+                if name == "PED::GET_PED_BONE_COORDS" then
+                    local u,_,v=...
+                    return u,r.travel or 0,v
+                end
+                if tracking and name == "GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD" then
+                    local z,bx,by = ...
+                    if r.cab then
+                        local scale=1/(1+4*b)
+                        buffer.writef32(bx,0,(1280+(455+a*7200-z*60)*scale)/2560)
+                        buffer.writef32(by,0,(720+(100+a*60-z*6680)*scale)/1440)
+                    else
+                        buffer.writef32(bx,0,(1233+a*6580+z*1000)/2560)
+                        buffer.writef32(by,0,(775+a*640-z*6640)/1440)
+                    end
+                    return true
+                end
                 if name == "PED::IS_PED_RUNNING_MOBILE_PHONE_TASK" then return r.task end
                 if name == "UIEVENTS::EVENTS_UI_IS_PENDING" then
                     assert(a == CHANNEL)
@@ -148,7 +166,7 @@ local function rig(language: (string | boolean)?)
                     local index = math.round((r.clipLeft-x)/r.clipWidth)+1
                     local glyphs = if path:find("/en/",1,true) then "0123456789$.,kms~" else "0123456789$.,kmc~"
                     r.digits ..= glyphs:sub(index,index)
-                elseif path=="media/yandaxi/r_places.png" then
+                elseif path:match("/r_places%.png$") then
                     assert(r.clip==1 and math.abs(w/r.clipWidth-6)<0.001)
                     local col = math.round((r.clipLeft-x)/r.clipWidth)
                     local row = math.round((r.clipTop-y)*56/h)
@@ -208,7 +226,7 @@ local function rig(language: (string | boolean)?)
         return r.render()
     end
     function r.init()
-        install(host, game, app, Phone, UI, Ride, Game, sim.random, sim.dispatch)
+        install(host, game, app, Phone, UI, Ride, Game, sim.random, sim.dispatch,tracking and Glass)
         r.render()
         r.step()
     end
@@ -225,6 +243,57 @@ local function rig(language: (string | boolean)?)
 end
 
 local home, offer = "media/yandaxi/v2_home.png", "media/yandaxi/r_offer.png"
+for _, locale in {"ru","en"} do
+    local h = rig(locale,true)
+    local dir = if locale=="ru" then "media/yandaxi/glass/" else "media/yandaxi/en/glass/"
+    h.init()
+    h.launch, h.keys.ENTER = 42,true
+    assert(h.step()==dir.."v2_home.png" and h.cancels==0)
+    assert(h.step()==dir.."v2_home.png" and h.digits=="$0")
+    h.keys.ENTER=false
+    h.step()
+    h.keys.ENTER=true
+    assert(h.step()==dir.."v2_search.png")
+    h.keys.ENTER=false
+    assert(h.step(2000)==dir.."r_offer.png" and #h.labels==2)
+    h.keys.ENTER=true
+    assert(h.step()==dir.."r_pickup.png")
+    h.keys.ENTER,h.lost=false,true
+    assert(h.step()==nil and h.cancels==0)
+    h.begin()
+    assert(h.cancels==1 and h.finish()=="media/yandaxi/"..(if locale=="ru" then "" else "en/").."r_pickup.png")
+end
+print("PASS hand launch, live localized offer, preserved ride on pose loss and fallback")
+do
+    local h = rig("ru",true)
+    h.width=2560
+    h.init()
+    h.begin()
+    assert(h.cancels==1 and h.finish()==home)
+end
+print("PASS compact view on uncalibrated aspect ratio")
+do
+    local h = rig("ru",true)
+    h.cab=true
+    h.init()
+    h.launch=42
+    local screen="media/yandaxi/glass/cab_v2_home.png"
+    assert(h.step()==screen and h.cancels==0)
+    h.sim.speed,h.travel=3,0.1
+    for _=1,10 do assert(h.step(1000/30)==screen) end
+    h.lost=true
+    assert(h.step(50)==screen)
+    h.lost=false
+    h.sim.speed,h.travel=0,0
+    assert(h.step()==screen)
+    h.ringing=true
+    assert(h.step()==nil)
+    h.ringing,h.launch=false,42
+    assert(h.step()==screen)
+    h.lost=true
+    assert(h.step(110)==nil and h.cancels==0)
+end
+print("PASS in-car camera lag compensation, brief jolts and immediate call interruption")
 for _, locale in {false, "en", "ru", "de", "invalid"} do
     local localized = rig(locale)
     localized.init()

@@ -30,7 +30,7 @@ local function loadRatings(storage)
     return ""
 end
 
-local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, dispatch)
+local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, dispatch, Glass)
     local g, ui, input, native = host.gameui, host.ui, host.input, host.native
     check(host, {"on_tick", "on_unload", "joaat", "stats", "log"})
     check(GameUI, {"update", "close_all"})
@@ -63,6 +63,11 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
     end
 
     local state = Phone.new()
+    local pose, handCamera, lastPose
+    local menuControls = {}
+    for _, key in {"ACCEPT","CANCEL","UP","DOWN","LEFT","RIGHT"} do
+        table.insert(menuControls,host.joaat("INPUT_GAME_MENU_"..key))
+    end
     local function saveRatings(value)
         if host.storage and host.storage.set then
             host.storage.set(RATING_KEY,value)
@@ -112,6 +117,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
     end
 
     local function reset()
+        pose = nil
         ride.tab,ride.confirm = nil,nil
         Phone.reset(state)
         launch, exiting, interrupted = false, false, false
@@ -202,7 +208,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         return "other"
     end
 
-    local function handoff(ped)
+    local function handoff(ped,dt)
         local home = g.phone.is_open()
         local task = call("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK", "h,b->b", ped, true)
         local visible = Phone.visible(state)
@@ -217,18 +223,36 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         pad = kind
         local ok = input.is_down("ENTER") or down("A", 0x0001)
             or call("PAD::IS_CONTROL_PRESSED", "i32,u32->b", 0, accept)
-        local back = input.is_down("BACKSPACE") or down("B", 0x0002)
+        local held = state.held
+        if (held or launch) and handCamera and home and Glass then
+            local tracked, nextPose = pcall(Glass.track,call,ped,pose,dt,native.handle_valid)
+            if tracked and nextPose then
+                pose, lastPose = nextPose, now
+            elseif not (held and task and pose and pose.cab and now-lastPose<=100) then
+                pose = nil
+            end
+        else
+            pose = nil
+        end
+        local back = input.is_down("BACKSPACE") or down("B", 0x0002) or (held and input.is_down("R"))
         local skip = input.is_down("DELETE") or down("X", 0x0004)
         local left = input.is_down("Q") or down("DPAD_LEFT", 0x2000)
         local right = input.is_down("E") or down("DPAD_RIGHT", 0x4000)
         exiting = (visible or exiting) and back and home == false and task == false and type(ok) == "boolean"
         local command = Phone.step(state, {
             now = now, launch = launch, home = home, phoneTask = task,
+            tracked = pose ~= nil,
             event = event, accept = ok, back = back, skip = skip, deviceChanged = changed,
             left = left, right = right, nested = ride.tab ~= nil or ride.confirm == true,
             safe = type(home) == "boolean" and type(task) == "boolean" and type(ok) == "boolean",
         })
         launch = false
+        if not state.held then pose = nil end
+        if held or state.held then
+            for _, action in menuControls do
+                call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, action, false)
+            end
+        end
         if not Phone.visible(state) then ride.confirm, ride.tab = nil,nil end
         if command == "requestClose" then
             if call("PAD::SET_CONTROL_VALUE_NEXT_FRAME", "i32,u32,f32->b", 0, cancel, 1) ~= true then
@@ -308,7 +332,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         if not safe then
             reset()
         elseif launch or exiting or state.page ~= "idle" then
-            command = handoff(ped)
+            command = handoff(ped,dt)
         end
         if paused then return end
         showCaption = safe
@@ -359,6 +383,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         if not Phone.visible(state) then
             local w, h = ui.viewport_size()
             viewportValid = w > 0 and h > 0
+            handCamera = Glass and Glass.supported(w,h)
             if hint and viewportValid and lastHud - now <= HEARTBEAT_MS
                 and g.phone.is_open() == false and noCall() then
                 pcall(UI.banner,ui,ride,w,h,language)
@@ -367,12 +392,17 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         end
         -- Only lock-free snapshots on the render thread. A stopped simulation
         -- must not leave the last phone frame pinned over a pause menu.
-        if g.phone.is_open() ~= false or not noCall() or lastHud - now > HEARTBEAT_MS then
+        if g.phone.is_open() ~= state.held or not noCall() or lastHud - now > HEARTBEAT_MS then
             interrupted = true
             return
         end
-        local _, x,y,w,h = pcall(g.phone.screen_rect)
-        local ok, drawn = pcall(UI.draw, ui, ride, pad, x,y,w,h,language)
+        local ok, drawn
+        if state.held then
+            ok, drawn = pcall(Glass.draw,ui,UI,ride,pad,pose,language)
+        else
+            local _, x,y,w,h = pcall(g.phone.screen_rect)
+            ok, drawn = pcall(UI.draw, ui, ride, pad, x,y,w,h,language)
+        end
         viewportValid = drawn ~= nil
         if not ok or drawn == false then
             drawFailed = true
@@ -388,7 +418,7 @@ if vise then
     local ok, reason = pcall(function()
         local Game = require("yandaxi_game")
         install(vise, require("game_ui"), require("phone_app"), require("yandaxi_phone"), require("yandaxi_ui"),
-            require("yandaxi_ride"), Game, nil, Game.dispatch(require("yandaxi_places")))
+            require("yandaxi_ride"), Game, nil, Game.dispatch(require("yandaxi_places")), require("yandaxi_glass"))
     end)
     if not ok then vise.log("[Yandaxi] " .. tostring(reason)) end
 end

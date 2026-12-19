@@ -1,4 +1,4 @@
-YANDAXI 0.4.4-beta.8   |   Windows x64   |   GTA VI 1.0.2.1
+YANDAXI 0.4.4-hand.1   |   Windows x64   |   GTA VI 1.0.2.1
 
 РУССКИЙ
 
@@ -11,6 +11,11 @@ YANDAXI 0.4.4-beta.8   |   Windows x64   |   GTA VI 1.0.2.1
    оверлей VISE и сохранит копию vise.ini, если изменит настройки.
 3. В свободной игре сядьте за руль машины со свободным местом.
    Откройте Yandaxi в телефоне и нажмите «На линию».
+
+При формате 16:9 приложение следует за телефоном в руке пешком и
+в салоне. Если ракурс не распознан, откроется компактный экран.
+Backspace или B возвращает к значкам. Уберите телефон для обзора
+дороги. Маршрут и заказ сохранятся. Для возврата выберите Yandaxi.
 
 Примите заказ (Enter / A / ×) и следуйте по GPS. Дождитесь посадки
 пассажира. После оплаты поиск продолжится сам. Чтобы завершить смену
@@ -31,6 +36,11 @@ Make a separate save before your first trip. Fares pay in-game money.
    overlay and backs up vise.ini if it changes the settings.
 3. In free roam, drive a car with a free passenger seat. Open Yandaxi
    on your phone and select Go online.
+
+At 16:9 the app follows the handset on foot and in the car. Other
+camera angles use a compact view. Backspace or B returns to the
+phone grid. Put the phone away for a clear view of the road.
+Your trip and GPS stay active. Select Yandaxi to reopen it.
 
 Accept an order (Enter / A / ×) and follow the GPS. Wait for boarding.
 Orders resume after payment. Press E or D-pad right during a trip
