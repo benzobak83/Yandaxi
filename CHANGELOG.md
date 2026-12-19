@@ -3,6 +3,8 @@
 ## 0.4.6-city.3 · Local test build
 
 - Ignore small fluctuations and gradual engine wear on a damaged taxi when deciding passenger reactions and ratings. Continuous damage triggers one complaint. A separate impact can still trigger another.
+- Allow 30 seconds from the first stop for the entire pickup, including replacements. Cancel without payment if nobody boards.
+- After a failed boarding, only accept a newly observed pedestrian matching the requested model and spawn point. Keep waiting for a delayed replacement instead of assigning bystanders.
 
 ## 0.4.6-city.2 · Local test build
 

@@ -125,7 +125,7 @@ local function failed(mode,reason,mutate)
     assert(string.find(result.message,reason,1,true),result.message)
 end
 failed("refused","vehicle request refused")
-failed("stuck","timeout:")
+failed("stuck","blocked")
 failed("lost","seat lost")
 failed("no-exit","blocked")
 failed("timeout","timeout: model")

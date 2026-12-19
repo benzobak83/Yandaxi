@@ -19,8 +19,10 @@ YANDAXI TAXI 0.4.6-city.3   |   Windows x64   |   GTA VI 1.0.2.1
 заказа убирает телефон. Маршрут и заказ сохранятся. Пока телефон
 убран, Enter / A принимает новый заказ, Delete / X пропускает.
 
-Примите заказ (Enter / A / ×) и следуйте по GPS. Дождитесь посадки
-пассажира. После оплаты поиск продолжится сам. Чтобы уйти с линии,
+Примите заказ (Enter / A / ×) и следуйте по GPS. С первой остановки
+в зоне подачи на посадку даётся 30 секунд. Если пассажир застрял,
+мод запросит замену. При отмене по таймеру оплаты нет.
+После оплаты поиск продолжится сам. Чтобы уйти с линии,
 откройте Yandaxi Taxi и нажмите Enter / A на чеке или Delete / X во время поиска.
 
 Спрос в районе подачи может повысить цену в 1,5–3 раза.
@@ -64,7 +66,9 @@ The app renders on the phone model with a compact fallback. During
 a trip press Backspace or B to stow the phone. GPS stays active.
 With the phone away press Enter / A to accept, Delete / X to skip.
 
-Accept an order (Enter / A / ×) and follow the GPS. Wait for boarding.
+Accept an order (Enter / A / ×) and follow the GPS. Boarding has a single
+30-second limit from the first stop in the pickup zone. If the passenger
+gets stuck, the app requests a replacement. A timeout cancels without payment.
 Orders resume after payment. To go offline, open Yandaxi Taxi and
 press Enter / A on the receipt or Delete / X while searching.
 

@@ -128,6 +128,7 @@ function Game.new(host, dispatch)
     local searches = 0
     local capacity, frontFirst = 0, false
     local pickup, destination, pendingSpawn
+    local seenWalkers = {}
     local missed = {}
     local offers, completed = {}, {}
 
@@ -600,11 +601,47 @@ function Game.new(host, dispatch)
         return false
     end
 
-    -- VISE queues an ambient pedestrian, not a handle. The regular search
-    -- below can claim either the arrival or a suitable local who arrives first.
+    -- VISE confirms a request without returning the pedestrian's handle.
     local spawnModel = "0x4BEC7AD8E68C98D3" -- vise-validate: model-hash (a_m_y_skater_01)
+    local function matchingModel(model)
+        return type(model)=="string" and string.lower(model)==string.lower(spawnModel)
+    end
+
+    -- A partial snapshot could make an existing pedestrian look new.
+    local function readHandles(set,q,radius)
+        call("ENTITY::_GET_ENTITIES_NEAR_POINT","v3,f32,i32,i32->i32",q.x,q.y,q.z,radius,set,1)
+        local count = call("ITEMSETS::GET_ITEMSET_SIZE","i32->i32",set)
+        if type(count)~="number" or count<0 or count>=96 then return nil end
+        local handles = {}
+        for i=0,count-1 do
+            local item = call("ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET","i32,i32->i32",i,set)
+            local ped = call("MISC::_GET_PED_FROM_INDEXED_ITEM","i32->h",item)
+            if not ped or ped==NO_ENTITY then return nil end
+            handles[ped]=true
+        end
+        return handles
+    end
+
+    local function closest(q)
+        local out = buffer.create(16)
+        if not call("PED::GET_CLOSEST_PED","v3,f32,b,b,buf,b,b,b,b->b",
+            q.x,q.y,q.z,3,true,true,out,false,false,false,false) then return nil end
+        return buffer.readstring(out,0,16)
+    end
+
+    local function nearbyHandles(q,radius)
+        local set = call("ITEMSETS::CREATE_ITEMSET","b->i32",true)
+        if type(set)~="number" or set==-1 then return nil end
+        local ok,handles = pcall(readHandles,set,q,radius)
+        call("ITEMSETS::DESTROY_ITEMSET","i32->",set)
+        if not ok or not handles then return nil end
+        local found,near = pcall(closest,q)
+        if not found then return nil end
+        if near then handles[near]=true end
+        return handles
+    end
     local offsets = {{0,0},{6,0},{-6,0},{0,6},{0,-6},{10,10},{-10,-10},{10,-10},{-10,10}}
-    local function queuePassenger(attempt)
+    local function queuePassenger(attempt,replacing)
         if fare or not native.resolve("VISE::_CREATE_PED") then return false end
         local car = position(cab)
         for pass=1,2 do
@@ -612,6 +649,10 @@ function Game.new(host, dispatch)
                 local offset = offsets[(i+attempt-2)%#offsets+1]
                 local q = safePoint({x=pickup.x+offset[1],y=pickup.y+offset[2],z=pickup.z},pass==1)
                 if q and math.abs(q.z-pickup.z)<2 and distance(q,pickup)<=18 and distance(q,car)>=5 then
+                    if replacing then
+                        q.before = nearbyHandles(q,12)
+                        if not q.before then return false end
+                    end
                     if call("VISE::_CREATE_PED","u64,v3,f32->i32",spawnModel,q.x,q.y,q.z,0.0)==1 then
                         pendingSpawn = q
                         return true
@@ -623,11 +664,11 @@ function Game.new(host, dispatch)
         return false
     end
 
-    function world.spawnPassenger(attempt)
-        local ok, queued = pcall(queuePassenger,attempt)
+    function world.spawnPassenger(attempt,replacing)
+        local ok, queued = pcall(queuePassenger,attempt,replacing)
         if ok and queued then
             host.log("[Yandaxi] passenger queued on attempt "..attempt)
-        elseif attempt==1 then
+        elseif attempt==1 or replacing then
             host.log("[Yandaxi] passenger spawn unavailable: "..tostring(queued))
         end
         return ok and queued
@@ -658,12 +699,8 @@ function Game.new(host, dispatch)
     -- Poll the requested spot separately. Streaming may hide a new arrival
     -- or omit it from the capped list of nearby entities.
     local function arrival(player)
-        local q = pendingSpawn
-        local out = buffer.create(16)
-        if not call("PED::GET_CLOSEST_PED","v3,f32,b,b,buf,b,b,b,b->b",
-            q.x,q.y,q.z,3,true,true,out,false,false,false,false) then return nil end
-        local ped = buffer.readstring(out,0,16)
-        if not eligible(ped,player) or call("ENTITY::GET_ENTITY_MODEL","h->u64",ped)~=spawnModel then return nil end
+        local ped = closest(pendingSpawn)
+        if not ped or not eligible(ped,player) or not matchingModel(call("ENTITY::GET_ENTITY_MODEL","h->u64",ped)) then return nil end
         if not atSpawn(position(ped)) then return nil end
         return ped
     end
@@ -673,13 +710,14 @@ function Game.new(host, dispatch)
     local function candidate(set,i,player,car,radius,excluded)
         local item = call("ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET","i32,i32->i32",i,set)
         local ped = call("MISC::_GET_PED_FROM_INDEXED_ITEM","i32->h",item)
+        if ped then seenWalkers[ped]=true end
         if excluded[ped] or not eligible(ped,player) then return nil end
         local model = call("ENTITY::GET_ENTITY_MODEL","h->u64",ped)
         if not model or protagonists[model] then return nil end
         local p = position(ped)
         local d = distance(p,pickup)
         if d>radius or math.abs(p.z-pickup.z)>3 then return nil end
-        local spawned = pendingSpawn and model==spawnModel and atSpawn(p)
+        local spawned = pendingSpawn and matchingModel(model) and atSpawn(p)
         if not spawned and not call("ENTITY::IS_ENTITY_VISIBLE","h->b",ped) then return nil end
         local score = if car then distance(p,car) else d
         -- Prefer a walking passenger to someone seated at a cafe. A scenario
@@ -723,16 +761,48 @@ function Game.new(host, dispatch)
         return call("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",ped)==true
     end
 
+    local function replacement(player,excluded)
+        local q = pendingSpawn
+        if not q or not q.before or q.ambiguous then return nil end
+        local after = nearbyHandles(q,12)
+        if not after then return nil end
+        local match
+        for ped in after do
+            if q.before[ped] or seenWalkers[ped] or excluded[ped] or not exists(ped) then continue end
+            local p = position(ped)
+            if distance(p,q)>3 then
+                -- A walker seen approaching from the surrounding area is not the spawn.
+                seenWalkers[ped]=true
+                continue
+            end
+            if not matchingModel(call("ENTITY::GET_ENTITY_MODEL","h->u64",ped)) then continue end
+            if not atSpawn(p) or not eligible(ped,player) then continue end
+            if match then
+                q.ambiguous=true
+                host.log("[Yandaxi] ambiguous replacement at pickup "..world.from)
+                return nil
+            end
+            match=ped
+        end
+        return match
+    end
+
+    function world.boardEvent(event,elapsed,seat)
+        host.log(string.format("[Yandaxi] pickup %d %s elapsed=%.2f seat=%s",
+            world.from,event,elapsed,tostring(seat)))
+    end
+
     function world.find(player,radius,stopped,excluded,spawnOnly)
         if fare then return true end
         local count,errors,candidates = 0,0,0
         if pendingSpawn then
-            local ok,found = pcall(arrival,player)
+            local ok,found = pcall(if spawnOnly then replacement else arrival,player,excluded)
             if ok and found and not excluded[found] then
                 local claimed,taken=pcall(claim,found,true)
                 if claimed and taken then fare,pendingSpawn=found,nil end
             end
         end
+        if spawnOnly and not fare then return false end
         if not fare then
             local set = call("ITEMSETS::CREATE_ITEMSET","b->i32",true)
             if type(set)~="number" or set==-1 then return false end
@@ -741,7 +811,6 @@ function Game.new(host, dispatch)
             if not ok then error(rows) end
             candidates,count,errors = #rows,n,failed
             for _,row in rows do
-                if spawnOnly and not row.spawned then continue end
                 local claimed,taken=pcall(claim,row.ped,row.spawned)
                 if claimed and taken then
                     fare,pendingSpawn = row.ped,nil
@@ -750,6 +819,7 @@ function Game.new(host, dispatch)
             end
         else
             candidates,count=1,1
+            if spawnOnly then host.log("[Yandaxi] replacement confirmed at pickup "..world.from) end
         end
         if stopped and (fare or not world.scanLogged) then
             host.log(string.format("[Yandaxi] pickup %d: nearby=%d candidates=%d errors=%d claimed=%s",
@@ -879,6 +949,7 @@ function Game.new(host, dispatch)
     end
 
     function world.release()
+        table.clear(seenWalkers)
         cab, bucket = nil, nil
         pickup, destination, comfort, demand = nil,nil,nil,nil
         world.clearRoutes()
@@ -888,6 +959,7 @@ function Game.new(host, dispatch)
     -- Once a save has changed, handles (including simulated path IDs) may have
     -- been reassigned. Only our reserved GPS slot is independent of the world.
     function world.forget()
+        table.clear(seenWalkers)
         table.clear(probes)
         cab, fare, bucket, pendingSpawn = nil, nil, nil, nil
         pickup, destination, comfort, demand = nil,nil,nil,nil
