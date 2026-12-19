@@ -1,8 +1,8 @@
-# Yandaxi · Работайте в такси в GTA VI
+# GTA 6 — мод на работу таксистом Yandaxi Taxi
 
 **[Скачать для Windows](https://github.com/benzobak83/Yandaxi/releases)** · **[Попробовать поездку в браузере](https://benzobak83.github.io/Yandaxi/)** · [English](README.md)
 
-Превратите свою машину в такси в сюжетном режиме. Откройте жёлтое приложение в игровом телефоне, примите заказ поблизости и следуйте по GPS. Подойдёт даже двухместное купе.
+Работайте таксистом на своей машине в сюжетном режиме GTA VI. В игровом телефоне нажмите на жёлтую иконку с шашечками, примите заказ поблизости и следуйте по GPS. Подойдёт даже двухместное купе.
 
 <a href="https://benzobak83.github.io/Yandaxi/"><img src="docs/img/home.png" width="24%" alt="Выход на линию"> <img src="docs/img/offer.png" width="24%" alt="Заказ от Key Lento Mini-Mart до The Rusty Anchor"> <img src="docs/img/drive.png" width="24%" alt="Расстояние до места высадки"> <img src="docs/img/receipt.png" width="24%" alt="Пять звёзд и $34 с чаевыми"></a>
 
@@ -15,13 +15,13 @@
 Для локальной сборки с выводом на экран модели телефона нужны Windows x64, GTA VI 1.0.2.1, VODKA и [VISE 0.9.0 с Luau](https://github.com/letilav0/VISE/releases/tag/v0.9.0). В разделе `[vise]` оставьте `game_tick = frame`. Пока телефон убран, Enter / A принимает новый заказ, Delete / X пропускает. Дополнительно можно управлять заказами через Palmline 0.2 в доверенной локальной сети.
 
 1. Закройте игру. На [странице релизов](https://github.com/benzobak83/Yandaxi/releases) скачайте архив `Yandaxi-….zip` из раздела **Assets** и распакуйте в отдельную папку.
-2. Запустите **Install.cmd** и выберите **vodka.exe**. Установщик скопирует файлы Yandaxi и включит оверлей VISE. Перед изменением `vise.ini` он сохранит копию файла.
-3. Запустите игру. В свободном режиме сядьте за руль и откройте **Yandaxi** в телефоне.
+2. Запустите **Install.cmd** и выберите **vodka.exe**. Установщик скопирует файлы Yandaxi Taxi и включит оверлей VISE. Перед изменением `vise.ini` он сохранит копию файла.
+3. Запустите игру. В свободном режиме сядьте за руль и откройте **Yandaxi Taxi** в телефоне (в старых версиях — **Yandaxi**).
 
 <details>
 <summary><b>В архиве нет Install.cmd? Установите мод вручную</b></summary>
 
-Для старых выпусков закройте игру и откройте папку с `vodka.exe`. После установки VISE с Luau в ней должны быть `vise_core.dll`, `vise.ini` и `plugins/vise-luau.asi`. В файле `vise.ini` укажите `enable_overlay = true` в разделе `[vise]`. Скопируйте папки `scripts` и `plugins` из архива к `vodka.exe`. Объедините папки и замените только файлы Yandaxi. Если у вас свой звук заказа, пропустите замену `scripts/media/yandaxi/order.wav`.
+Для старых выпусков закройте игру и откройте папку с `vodka.exe`. После установки VISE с Luau в ней должны быть `vise_core.dll`, `vise.ini` и `plugins/vise-luau.asi`. В файле `vise.ini` укажите `enable_overlay = true` в разделе `[vise]`. Скопируйте папки `scripts` и `plugins` из архива к `vodka.exe`. Объедините папки и замените только файлы Yandaxi Taxi. Если у вас свой звук заказа, пропустите замену `scripts/media/yandaxi/order.wav`.
 
 </details>
 
@@ -86,6 +86,6 @@
 
 [Сообщить об ошибке](https://github.com/benzobak83/Yandaxi/issues/new/choose) · [Что нового](CHANGELOG.md) · [Помочь проекту](CONTRIBUTING.md)
 
-Спасибо [Armaku](https://github.com/armaku-mods/OberDriver) за Ober Driver и [letilav0](https://github.com/letilav0/VISE) за VISE. Код и оригинальные материалы Yandaxi распространяются по [лицензии MIT](LICENSE). См. [лицензии сторонних компонентов](THIRD_PARTY_NOTICES.md).
+Спасибо [Armaku](https://github.com/armaku-mods/OberDriver) за Ober Driver и [letilav0](https://github.com/letilav0/VISE) за VISE. Код и оригинальные материалы Yandaxi Taxi распространяются по [лицензии MIT](LICENSE). См. [лицензии сторонних компонентов](THIRD_PARTY_NOTICES.md).
 
-Yandaxi — независимый неофициальный мод. Проект не связан с Rockstar Games, Take-Two Interactive или Яндексом.
+Yandaxi Taxi — независимый неофициальный мод. Проект не связан с Rockstar Games, Take-Two Interactive или Яндексом.

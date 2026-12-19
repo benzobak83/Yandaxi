@@ -1,10 +1,10 @@
-# Yandaxi — Taxi Driver Mod for GTA VI
+# Yandaxi Taxi — GTA 6 Taxi Driver Mod
 
 **[Download for Windows](https://github.com/benzobak83/Yandaxi/releases)** · **[Try a trip in your browser](https://benzobak83.github.io/Yandaxi/)** · [Русский](README.ru.md)
 
-Turn your car into a taxi in story mode. Open the yellow app on your in-game phone, accept a nearby fare and follow the GPS. Even a two-seater works.
+Drive your own car as a taxi in GTA VI story mode. Open the yellow app with the checkered stripe on your in-game phone, accept a nearby fare and follow the GPS. Even a two-seater works.
 
-**По-русски:** Yandaxi добавляет работу таксистом в одиночный режим GTA VI: принимай заказы в игровом телефоне, вези пассажиров по GPS и получай оплату, чаевые и оценки.
+**По-русски:** Yandaxi Taxi добавляет работу таксистом в одиночный режим GTA VI: принимай заказы в игровом телефоне, вези пассажиров по GPS и получай оплату, чаевые и оценки.
 
 <a href="https://benzobak83.github.io/Yandaxi/"><img src="docs/img/en/home.png" width="24%" alt="Go online"> <img src="docs/img/en/offer.png" width="24%" alt="Trip from Key Lento Mini-Mart to The Rusty Anchor"> <img src="docs/img/en/drive.png" width="24%" alt="GPS distance to drop-off"> <img src="docs/img/en/receipt.png" width="24%" alt="Five stars and $34 including a tip"></a>
 
@@ -17,13 +17,13 @@ Turn your car into a taxi in story mode. Open the yellow app on your in-game pho
 For the local native display build you’ll need Windows x64, GTA VI 1.0.2.1, VODKA and [VISE 0.9.0 with Luau](https://github.com/letilav0/VISE/releases/tag/v0.9.0). Keep `game_tick = frame` under `[vise]`. With the phone stowed, press Enter / A to accept a new offer or Delete / X to skip. Palmline 0.2 can optionally control orders over a trusted LAN.
 
 1. Close the game. Download `Yandaxi-….zip` under **Assets** on the [releases page](https://github.com/benzobak83/Yandaxi/releases) and extract it to a new folder.
-2. Run **Install.cmd** and select **vodka.exe**. The installer copies Yandaxi and enables the VISE overlay. It backs up `vise.ini` before making any changes to it.
-3. Start the game. In free roam, get behind the wheel and open **Yandaxi** on your phone.
+2. Run **Install.cmd** and select **vodka.exe**. The installer copies Yandaxi Taxi and enables the VISE overlay. It backs up `vise.ini` before making any changes to it.
+3. Start the game. In free roam, get behind the wheel and open **Yandaxi Taxi** (**Yandaxi** in earlier builds) on your phone.
 
 <details>
 <summary><b>No Install.cmd in your ZIP? Install manually</b></summary>
 
-For older releases, close the game and open the folder containing `vodka.exe`. VISE with Luau adds `vise_core.dll`, `vise.ini` and `plugins/vise-luau.asi`. In `vise.ini`, set `enable_overlay = true` under `[vise]`. Copy the extracted `scripts` and `plugins` folders next to `vodka.exe`, merging folders. Replace only Yandaxi files. Skip `scripts/media/yandaxi/order.wav` if you use a custom alert.
+For older releases, close the game and open the folder containing `vodka.exe`. VISE with Luau adds `vise_core.dll`, `vise.ini` and `plugins/vise-luau.asi`. In `vise.ini`, set `enable_overlay = true` under `[vise]`. Copy the extracted `scripts` and `plugins` folders next to `vodka.exe`, merging folders. Replace only Yandaxi Taxi files. Skip `scripts/media/yandaxi/order.wav` if you use a custom alert.
 
 </details>
 
@@ -36,7 +36,7 @@ For older releases, close the game and open the folder containing `vodka.exe`. V
 3. Follow the GPS. Stop when prompted, leave the door clear and watch for the yellow arrow above your passenger.
 4. Once they’re in, the GPS switches to the destination. Stop there and let them out to get paid. Want to finish your shift after this trip? Press **E** or **D-pad right** during the ride.
 
-Yandaxi uses Russian on Russian-language Windows and English otherwise. The [browser demo](https://benzobak83.github.io/Yandaxi/) follows your browser language and pauses the order timer.
+Yandaxi Taxi uses Russian on Russian-language Windows and English otherwise. The [browser demo](https://benzobak83.github.io/Yandaxi/) follows your browser language and pauses the order timer.
 
 ## Driver’s guide
 
@@ -74,8 +74,8 @@ Arrows mean the D-pad. Release the button between presses. In the cancellation d
 
 - **No icon.** Reopen the phone and check for a free app slot. Check `scripts/yandaxi.luau` and the overlay setting. In `vise.log`, search for `[Yandaxi]`. The entry `tile registered` confirms the app requested a slot. If you see `grid full`, free up a slot.
 - **No route.** Try a neighboring street. Other taxi mods may be using GPS slot 3.
-- **No passenger.** Stay parked within 16 m of pickup. In a coupe, leave space on the right. If the passenger can’t reach a door for 16 seconds, Yandaxi looks for someone else.
-- **Payment unconfirmed.** Check BuckMe and cash. Yandaxi skips a second attempt to avoid paying twice. If damage data is unavailable, you receive the base fare without a rating or tip.
+- **No passenger.** Stay parked within 16 m of pickup. In a coupe, leave space on the right. If the passenger can’t reach a door for 16 seconds, Yandaxi Taxi looks for someone else.
+- **Payment unconfirmed.** Check BuckMe and cash. Yandaxi Taxi skips a second attempt to avoid paying twice. If damage data is unavailable, you receive the base fare without a rating or tip.
 
 </details>
 
@@ -88,6 +88,6 @@ Close the game. To update, run **Install.cmd** from the new extracted ZIP. It ke
 
 [Report a bug](https://github.com/benzobak83/Yandaxi/issues/new/choose) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-Thanks to [Armaku](https://github.com/armaku-mods/OberDriver) for Ober Driver and [letilav0](https://github.com/letilav0/VISE) for VISE. Yandaxi’s code and original assets use the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md).
+Thanks to [Armaku](https://github.com/armaku-mods/OberDriver) for Ober Driver and [letilav0](https://github.com/letilav0/VISE) for VISE. Yandaxi Taxi’s code and original assets use the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md).
 
-Yandaxi is an independent, unofficial mod with no affiliation with Rockstar Games, Take-Two Interactive or Yandex.
+Yandaxi Taxi is an independent, unofficial mod with no affiliation with Rockstar Games, Take-Two Interactive or Yandex.

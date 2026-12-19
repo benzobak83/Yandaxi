@@ -13,6 +13,15 @@ const html=fs.readFileSync("tools/template.html","utf8")
 .replace(/data:image\/png;base64,[^"]+/,"")
 .replace("show('main')\n})();","window.go=go;window.ic=ic;window.nav=nav;show('main')\n})();");
 await p.setContent(html);
+const brand=process.argv.includes("--brand");
+if (brand && !english) {
+ const icon=await browser.newPage({viewport:{width:256,height:256}});
+ const svg=await p.locator(".brand svg").evaluate(el=>el.outerHTML);
+ await icon.setContent('<style>body{margin:0}svg{display:block;width:256px}</style>'+svg);
+ const png=await icon.screenshot({omitBackground:true});
+ for(const path of [root+"icon.png","docs/img/icon.png"]) fs.writeFileSync(path,png);
+ await icon.close();
+}
 if (english) await p.evaluate(copy => {
  window.translateScreen = root => {
    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -38,6 +47,10 @@ body::before,#scene,.dock,.brand,.city svg g[font-family],.city svg g[transform^
 #phone .proFoot .bottom{margin-top:12px}
 #phone .proFoot b{font-size:22px}
 #phone .proFoot small{font-size:18px}
+.bar>span{display:flex;align-items:center;gap:4px;font:bold 14px Arial;letter-spacing:-.5px}
+.bar>span b{background:#ffdb00;color:#141414;font:bold 11px Arial;padding:2px 4px;border-radius:4px}
+.priority b{background:#ffdb00;overflow:hidden}
+.priority svg{width:54px}
 .incomePill button:first-child{width:128px}
 .incomePill b{visibility:hidden}.incomePill small{font-size:17px}.status{font-size:18px}
 #phone .newSheet{position:absolute;inset:0;z-index:2;letter-spacing:-.03em;color:#1c1c1e;font-size:21px}
@@ -68,6 +81,7 @@ body::before,#scene,.dock,.brand,.city svg g[font-family],.city svg g[transform^
 .bottom{position:relative;z-index:4}
 `});
 const snap=async(sel,name)=>{
+ if(brand&&!/^(r_(offer|pickup|board|drive|bill)|v2_(home|search|income)|e04_profile)$/.test(name))return;
  if(process.argv.includes("--parking")&&!["r_pickup","r_inside","r_zone_searching","r_zone_full"].includes(name))return;
  if(process.argv.includes("--seats")&&!name.startsWith("state_"))return;
  if(process.argv.includes("--boarding")&&!["r_board","r_bill"].includes(name))return;
@@ -99,13 +113,13 @@ for(const stage of ["r_offer","r_pickup","r_board","r_drive","r_bill","home","se
    const start=dynamic?"":keys?"Fleeca Bank":"Burger Shot",end=dynamic?"":keys?"New Wave Customs":"Lombank";
    const main=kind==="home"||kind==="search", account=kind==="profile"||kind==="income";
    window.go(main?"main":kind==="drive"?"ride":kind==="board"?"pickup":kind==="bill"?"receipt":kind);
-   document.querySelector(".bar>span").textContent="Yandaxi";
+   document.querySelector(".bar>span").innerHTML='Yandaxi <b>TAXI</b>';
    if(kind==="offer"){
      document.querySelector(".pro").innerHTML='<div class="ticket"><div class="ticketHead"><div class="handle"></div><b>До подачи</b></div><div class="ticketInner"><div class="spread gain">Обычный спрос<b>×1,0</b></div><div class="addr"><small>Откуда</small>&nbsp;</div><div class="addr"><small>Куда</small>&nbsp;</div><div class="price spread"><div><b></b><small>За поездку</small></div><span class="chip">Комфорт</span></div><div style="height:97px"></div></div></div>';
      return;
    }
    if(main){
-     document.querySelector(".priority b").textContent="Я";
+     document.querySelector(".priority b").replaceChildren(document.querySelector(".brand svg").cloneNode(true));
      document.querySelector(".status").textContent=kind==="home"?"Вне линии":"На линии";
      document.querySelector(".incomePill small").textContent="Доход";
      document.querySelector(".proFoot").innerHTML='<div class="handle"></div><div class="row"><span class="x">×1,0</span><div><b>Обычный спрос</b><small>Заказы рядом с вами</small></div></div>'+window.nav();
@@ -118,7 +132,7 @@ for(const stage of ["r_offer","r_pickup","r_board","r_drive","r_bill","home","se
    const add=document.createElement("div");add.className="newSheet";
    if(kind==="receipt"||kind==="bill"){
      add.innerHTML=`<div class="bill">
-       <small style="margin-top:72px;font-size:22px">Чек Yandaxi</small>
+       <small style="margin-top:72px;font-size:22px">Чек Yandaxi Taxi</small>
        <div style="font-size:29px;font-weight:700;margin-top:12px">Поездка завершена</div>
        <div class="items"><div>Поездка</div>${dynamic?"":"<div>Ожидание</div>"}<div>Чаевые</div><div>Оценка</div><div><b>Доход за сессию</b></div></div>
        <div style="position:absolute;top:654px;width:100%;font-size:20px">${dynamic?"":start+" → "+end}</div>
@@ -126,7 +140,7 @@ for(const stage of ["r_offer","r_pickup","r_board","r_drive","r_bill","home","se
      if(dynamic) for(const row of add.querySelectorAll(".items div"))row.style.height="66px";
    }else if(account){
      add.innerHTML='<div class="account">'+(kind==="profile"?
-       '<h1>Профиль</h1><div class="row">'+avatar+'<div><b style="font-size:24px">Водитель Yandaxi</b><small>&nbsp;</small></div></div><h2 style="margin-top:34px">Тариф</h2><div class="panel" style="height:154px;padding-top:78px"><small>Цена фиксируется при принятии заказа.</small></div><h2 style="margin-top:29px">Уведомления</h2><div class="panel" style="height:155px"><div style="line-height:34px">Звук заказов</div><div style="margin-top:22px;border-radius:16px;background:white;display:flex;align-items:center;justify-content:center;gap:7px;height:54px;font-size:19px">'+ic("sound",21)+'Прослушать сигнал</div></div>':
+       '<h1>Профиль</h1><div class="row">'+avatar+'<div><b style="font-size:22px">Водитель Yandaxi Taxi</b><small>&nbsp;</small></div></div><h2 style="margin-top:34px">Тариф</h2><div class="panel" style="height:154px;padding-top:78px"><small>Цена фиксируется при принятии заказа.</small></div><h2 style="margin-top:29px">Уведомления</h2><div class="panel" style="height:155px"><div style="line-height:34px">Звук заказов</div><div style="margin-top:22px;border-radius:16px;background:white;display:flex;align-items:center;justify-content:center;gap:7px;height:54px;font-size:19px">'+ic("sound",21)+'Прослушать сигнал</div></div>':
        '<h1>Доход</h1><div class="panel" style="height:175px;background:#ffdc2f"><div>За эту сессию</div><div style="margin-top:74px;font-size:18px">Завершено поездок</div></div><h2 style="margin-top:25px">История поездок</h2>')+'</div>';
      if(kind==="profile"){
        add.querySelector(".account").insertAdjacentHTML("beforeend",'<small style="margin-top:9px;text-align:center">Локальный рейтинг общий для всех сохранений и персонажей</small>');
@@ -148,7 +162,7 @@ for(const stage of ["r_offer","r_pickup","r_board","r_drive","r_bill","home","se
  await snap("#device",stage.startsWith("r_")?stage:(/(profile|wait|receipt)$/.test(stage)?"e04_":"v2_")+stage);
  await p.evaluate(()=>document.querySelector(".newSheet")?.remove());
 }
-if(process.argv.includes("--boarding"))return;
+if(brand||process.argv.includes("--boarding"))return;
 await p.evaluate(()=>document.body.innerHTML='<div id="a"></div>');
 const make=async(name,html,style,file)=>{await p.evaluate(([html,style])=>{let a=document.querySelector('#a');a.style="position:absolute;left:0;top:0;display:flex;align-items:center;justify-content:center;text-align:center;"+style;a.innerHTML=html; if(a.scrollWidth>a.offsetWidth+1||a.scrollHeight>a.offsetHeight+1)throw Error(html)},[html,style]);await snap("#a",file ?? (/^(e04_|r_|state_)/.test(name)?name:"v2_"+name))};
 for(const [id,title,sub] of [

@@ -186,7 +186,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         assert(key, why or "icon unavailable")
         icon = key
         local id, reason = PhoneApp.register_home({
-            id = "yandaxi", label = "Yandaxi", icon_key = icon,
+            id = "yandaxi", label = "Yandaxi Taxi", icon_key = icon,
             on_open = function(selected)
                 if tile and selected == tile then launch = true end
             end,

@@ -35,7 +35,7 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
         end,
     }
     local app = {register_home = function(opts)
-        assert(opts.id == "yandaxi" and opts.icon_key == "key" and r.tiles == 0)
+        assert(opts.id == "yandaxi" and opts.label == "Yandaxi Taxi" and opts.icon_key == "key" and r.tiles == 0)
         if r.full then return nil, "grid full" end
         r.tiles += 1
         r.open = opts.on_open

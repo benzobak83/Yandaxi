@@ -201,7 +201,7 @@ function getFrame() {
 }
 
 async function drawScreen(title, action) {
-  const src = (language === "en" ? "img/en/" : "img/") + getFrame() + ".png";
+  const src = (language === "en" ? "img/en/" : "img/") + getFrame() + ".png?v=4";
   const version = ++screenVersion;
   const message = $("screen-message");
   phone.setAttribute("aria-busy", "true");

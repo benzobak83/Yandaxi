@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased · Yandaxi Taxi
+
+- Look for the yellow icon with a black Y and a checkered stripe on your in-game phone. Your driver rating, settings and custom order sound carry over.
+
 ## 0.4.4-beta.8 · Passenger boarding
 
 - Passengers already at the door start boarding directly. A retry waits for the entry task to finish and checks that the passenger is back on foot.

@@ -37,7 +37,7 @@ function Enable-Overlay([string]$Content) {
 if (!$Folder) {
     Add-Type -AssemblyName System.Windows.Forms
     $picker = New-Object System.Windows.Forms.OpenFileDialog
-    $picker.Title = Localize 'Select vodka.exe to install Yandaxi and enable the VISE overlay' 'Выберите vodka.exe для установки Yandaxi и включения оверлея VISE'
+    $picker.Title = Localize 'Select vodka.exe to install Yandaxi Taxi and enable the VISE overlay' 'Выберите vodka.exe для установки Yandaxi Taxi и включения оверлея VISE'
     $picker.Filter = 'VODKA|vodka.exe'
     if ($picker.ShowDialog() -ne 'OK') { exit 0 }
     $Folder = [IO.Path]::GetDirectoryName($picker.FileName)
@@ -56,7 +56,7 @@ foreach ($name in 'vodka.exe','vise.ini','vise_core.dll','plugins/vise-luau.asi'
 $files = @(
     # PACKAGE_FILES
 )
-if (!$files.Count) { throw 'Run Install.cmd from the extracted Yandaxi release ZIP.' }
+if (!$files.Count) { throw 'Run Install.cmd from the extracted Yandaxi Taxi release ZIP.' }
 # Refuse redirected subdirectories before changing anything in the selected folder.
 $checked = @{}
 foreach ($name in ($files + 'vise.ini')) {
@@ -99,4 +99,4 @@ if ($updated -cne $previous) {
         if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
     }
 }
-Write-Host (Localize 'Yandaxi installed. In free roam, open the yellow phone app and select Go online.' 'Yandaxi установлен. В свободной игре откройте жёлтое приложение в телефоне и нажмите «На линию».')
+Write-Host (Localize 'Yandaxi Taxi installed. In free roam, open the yellow phone app and select Go online.' 'Yandaxi Taxi установлен. В свободной игре откройте жёлтое приложение в телефоне и нажмите «На линию».')

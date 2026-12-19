@@ -1,4 +1,4 @@
-YANDAXI 0.4.5-native.1   |   Windows x64   |   GTA VI 1.0.2.1
+YANDAXI TAXI 0.4.5-native.2   |   Windows x64   |   GTA VI 1.0.2.1
 
 РУССКИЙ
 
@@ -11,7 +11,7 @@ YANDAXI 0.4.5-native.1   |   Windows x64   |   GTA VI 1.0.2.1
 2. Запустите Install.cmd и выберите vodka.exe. Установщик включит
    оверлей VISE и сохранит копию vise.ini, если изменит настройки.
 3. В свободной игре сядьте за руль машины со свободным местом.
-   Откройте Yandaxi в телефоне и нажмите «На линию».
+   Откройте Yandaxi Taxi в телефоне и нажмите «На линию».
 
 Приложение рисуется на экране модели телефона. Если дисплей
 недоступен, откроется компактный экран. Backspace или B во время
@@ -37,7 +37,7 @@ Make a separate save before your first trip. Fares pay in-game money.
 1. Close the game and extract this ZIP into a separate folder.
 2. Run Install.cmd and select vodka.exe. The installer enables the VISE
    overlay and backs up vise.ini if it changes the settings.
-3. In free roam, drive a car with a free passenger seat. Open Yandaxi
+3. In free roam, drive a car with a free passenger seat. Open Yandaxi Taxi
    on your phone and select Go online.
 
 The app renders on the phone model with a compact fallback. During

@@ -1,4 +1,4 @@
-# Contributing to Yandaxi
+# Contributing to Yandaxi Taxi
 
 See the [installation guide](README.md) to play. Use the [GitHub issue form](https://github.com/benzobak83/Yandaxi/issues/new/choose) to report bugs. Remove personal paths from logs before posting.
 
@@ -31,11 +31,11 @@ luau-analyze scripts tests tools/frames.luau
 
 The Luau simulation covers boarding, exit, payment, failed spawns, timeouts and mission restrictions. The separate Python suite uses temporary fixtures and a mock process to test staging, report handling and ZIP contents. It substitutes a placeholder for the compiled plug-in. Neither suite launches the game. Run the Python suite separately even when using `python project/check.py`.
 
-To build the Windows ZIP, use Python 3.10 or later, Zig 0.15.2, and the [VISE 0.5.0 source](https://github.com/letilav0/VISE/tree/v0.5.0). Point `--vise-sdk` at the directory containing `vise.h`. Use `--zig` to specify the executable if it is outside your PATH.
+To build the Windows ZIP, use Python 3.10 or later, Zig 0.15.2, and the [VISE 0.9.0 developer SDK](https://github.com/letilav0/VISE/releases/tag/v0.9.0). Point `--vise-sdk` at the directory containing `vise.h`. Use `--zig` to specify the executable if it is outside your PATH.
 
 ```sh
-python tools/release.py --vise-sdk <path-to-VISE>/sdk/include
-python tests/installer.py dist/Yandaxi-0.4.4-beta.8.zip
+python tools/release.py --vise-sdk <path-to-extracted-SDK>/include
+python tests/installer.py dist/Yandaxi-0.4.5-native.2.zip
 ```
 
 The build compiles the locale plug-in, verifies the public alert WAV, and writes the ZIP and its SHA-256 checksum to `dist/`. Update the image list in `tools/release.py` when adding UI textures. The ZIP contains the mod files and the locale plug-in. It excludes game and loader binaries, settings, personal data, and saves.
@@ -58,6 +58,7 @@ The runner prints the temporary folder and records the result in `scripts/.data/
 
 The repository includes the generated PNG and WAV files. To regenerate screens, install Chrome and Node.js, then run `npm install --no-save --package-lock=false playwright-core@1.66.0`.
 
+- Run `node tools/export-screens.cjs --brand` and then `node tools/export-screens.cjs --brand --en` to rebuild the shared icon and branded screens from `tools/template.html`. Refresh the demo frames in both languages afterward.
 - `node tools/export-screens.cjs --en` rebuilds the English phone textures. Edit `tools/screen-copy-en.cjs` for text shared with the Russian screen templates.
 - `node tools/export-screens.cjs --boarding` rebuilds the Russian boarding screen and receipt. Use `--seats` to rebuild the Russian seat availability notices.
 - `node tools/screenshots.cjs` runs `tools/frames.luau` and renders both ride classes for the web demo. Use `--en` to write the English frames to `docs/img/en/`.
