@@ -229,8 +229,7 @@ local function start(host, Game, Ride, allowMission, scenario, seed, tipRoll)
             stage("order")
         else
             local before = ride.phase
-            local command = if before=="home" or before=="offer" then "accept"
-                elseif before=="pickup" and not ride.last then "right" else nil
+            local command = if before=="home" or before=="offer" then "accept" else nil
             if before=="drive" then
                 assert(ride.world.passengerSeat(ride.seat)==ride.seat and ride.seat~=nil,"seat lost")
                 driving += dt
@@ -240,14 +239,16 @@ local function start(host, Game, Ride, allowMission, scenario, seed, tipRoll)
             assert(event~="error",tostring(err))
             assert(ride.phase~="home" and ride.phase~="cancel",tostring(ride.reason or ride.cancelReason))
             if ride.phase=="drive" then result.seat = ride.seat end
-            if ride.phase=="receipt" then
+            if ride.phase=="checking" and ride.receipt then
                 assert(driving>=2 and result.seat~=nil and result.paidOutside,"boarding or exit unconfirmed")
                 assert(result.payments==1 and result.amount==ride.receipt.amount and ride.count==1
                     and #ride.history==1 and ride.income==result.amount,"settlement mismatch")
-                if before=="receipt" and elapsed>=2 then
-                    finish("PASS","passenger seated, exited, one simulated payment")
-                    return
-                end
+                stage("receipt")
+                -- Leave the line from the receipt before the next offer.
+                local stopped = Ride.step(ride,ped,0,"accept")
+                assert(stopped~="error" and ride.phase=="home" and result.payments==1,"failed to go offline")
+                finish("PASS","passenger seated, exited, one simulated payment")
+                return
             else
                 assert(result.payments==0,"early payment")
             end

@@ -163,10 +163,10 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
 
     local function clock(seconds:number)
         local total = math.clamp(math.floor(seconds+1e-6),0,5999)
-        label(string.format("%02d",math.floor(total/60)),128,333,37)
-        label(string.format("%02d",total%60),181,333,37)
+        label(string.format("%02d",math.floor(total/60)),128,394,37)
+        label(string.format("%02d",total%60),181,394,37)
         for _,dy in {-6,6} do
-            ui.draw_rect(x+152*k,y+(331+dy)*k,5*k,5*k,0.11,0.11,0.12,1,2*k)
+            ui.draw_rect(x+152*k,y+(392+dy)*k,5*k,5*k,0.11,0.11,0.12,1,2*k)
         end
     end
 
@@ -243,8 +243,6 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
         label(income,362-#income*size*0.275,608,size)
         if page=="record" then
             prompt,base = "v2_back",215
-        elseif ride.last then
-            prompt,base = "receipt",380
         else
             prompt,base = "v2_again",610
         end
@@ -275,28 +273,26 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
     else
         local sheet = if page=="pickup" then "pickup" elseif page=="board" then "board" else "drive"
         if not image("r_"..sheet,0,0,410,838) then return false end
-        place(ride.from,31,432,320)
-        place(ride.to,31,504,320)
+        place(ride.from,31,493,320)
+        place(ride.to,31,565,320)
         if sheet=="pickup" then
             if ride.distance<=ride.world.radius then
-                if not image("r_inside",90,322,192,69) then return false end
+                if not image("r_inside",90,383,192,69) then return false end
             else
-                label(range(math.ceil(ride.distance-ride.world.radius)),178,333,31)
+                label(range(math.ceil(ride.distance-ride.world.radius)),178,394,31)
             end
         elseif sheet=="drive" then
             clock(if page=="exit" then ride.duration else ride.elapsed)
         end
-        label("$"..ride.amount,346,583,28)
-        if ride.last and not image("v2_on",324,627,54,32) then return false end
+        label("$"..ride.amount,346,644,28)
         local status = if ride.reason=="move" then "move"
             elseif page=="board" or page=="exit" then page else nil
         local hint = UI.hint(ride)
         if hint and hint~="move" and (hint~=page or page=="drive") then
             if not zone(ui,ride,hint,x+28*k,y+683*k,k,language) then return false end
         elseif status and not image("v2_"..status,28,683,354,60) then return false end
-        prompt,base = "v2_trip",605
+        prompt,base = "v2_trip",410
         if page=="exit" then
-            ui.draw_rect(x+22*k,y+603*k,366*k,75*k,1,1,1,1,0)
             ui.draw_rect(x+30*k,y+752*k,350*k,47*k,1,1,1,1,0)
             prompt,base = "trip",210
         elseif ride.confirm then

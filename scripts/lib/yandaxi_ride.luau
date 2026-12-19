@@ -30,7 +30,7 @@ function Ride.active(r)
 end
 
 local function finish(r, reason)
-    r.confirm, r.last, r.tab = nil, false, nil
+    r.confirm, r.tab = nil, nil
     r.phase, r.reason, r.passenger = "home", reason, false
     r.seat, r.entering, r.remaining = nil, false, 0
     r.health = nil
@@ -109,7 +109,7 @@ local function assess(r)
 end
 
 local function search(r,player)
-    r.reason, r.meters, r.last = nil, nil, false
+    r.reason, r.meters = nil, nil
     r.amount = if r.economy then 24 else 32
     local why = r.world.prepare(player,r.amount+TIP)
     if why then return finish(r,why) end
@@ -147,7 +147,7 @@ local function settle(r,player)
         if r.saveRatings then pcall(r.saveRatings,r.ratings) end
     end
     r.world.release()
-    if not r.last and receipt.result~="unknown" then search(r,player) end
+    if receipt.result~="unknown" then search(r,player) end
 end
 
 local function board(r, dt)
@@ -249,7 +249,7 @@ end
 
 local function update(r, player, dt, command)
     local w, phase = r.world, r.phase
-    if phase == "receipt" and command == "skip" and not r.last then
+    if phase == "receipt" and command == "skip" then
         phase, r.phase, command = "home", "home", "accept"
     end
     if phase == "home" then
@@ -289,8 +289,6 @@ local function update(r, player, dt, command)
                 r.confirm = true
             elseif r.confirm and (command=="accept" or command=="back") then
                 r.confirm = nil
-            elseif not r.confirm and command=="right" then
-                r.last = not r.last
             end
         end
     end

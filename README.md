@@ -14,7 +14,7 @@ Drive your own car as a taxi in GTA VI story mode. Open the yellow app with the 
 
 ## Installation
 
-Version 0.4.5-beta.1 requires Windows x64, GTA VI 1.0.2.1, VODKA and [VISE 0.9.0 with Luau](https://github.com/letilav0/VISE/releases/tag/v0.9.0). Keep `game_tick = frame` under `[vise]` in `vise.ini`.
+Version 0.4.5-trip.1 requires Windows x64, GTA VI 1.0.2.1, VODKA and [VISE 0.9.0 with Luau](https://github.com/letilav0/VISE/releases/tag/v0.9.0). Keep `game_tick = frame` under `[vise]` in `vise.ini`.
 
 Yandaxi Taxi now appears on your character’s in-game phone. If the screen is unavailable, the app switches to a compact view. With the phone stowed, press **Enter / A** to accept a new offer or **Delete / X** to skip it.
 
@@ -36,7 +36,7 @@ For older releases, close the game and open the folder containing `vodka.exe`. V
 1. Pick a car with a free passenger seat. Finish active missions and lose any wanted level.
 2. Select **Go online**. When the alert sounds, press **Enter / A / ×** within 15 seconds to accept.
 3. Follow the GPS. Stop when prompted, leave the door clear and watch for the yellow arrow above your passenger.
-4. Once they’re in, the GPS switches to the destination. Stop there and let them out to get paid. Want to finish your shift after this trip? Press **E** or **D-pad right** during the ride.
+4. Once they’re in, the GPS switches to the destination. Stop there and let them out to get paid. Search resumes after payment. To go offline, open Yandaxi Taxi and press **Enter / A / ×** on the receipt or **Delete / X / □** while searching.
 
 To switch languages, run **Install.cmd** again and complete the installation. Without a saved preference, Yandaxi Taxi uses Russian on Russian-language Windows and English otherwise. The [browser demo](https://benzobak83.github.io/Yandaxi/) follows your browser language and pauses the order timer.
 
@@ -53,7 +53,6 @@ To switch languages, run **Install.cmd** again and complete the installation. Wi
 | Open Earnings or Profile from Home | Q / E | ← / → | ← / → |
 | Change class or browse receipts | Q / E | ← / → | ← / → |
 | In Profile, toggle or play the alert | Enter / Delete | A / X | × / □ |
-| Mark a trip as your last | E | → | → |
 | Cancel an accepted order | Delete twice | X twice | □ twice |
 
 Arrows mean the D-pad. Release the button between presses. In the cancellation dialog, press Enter, A or × to continue driving.

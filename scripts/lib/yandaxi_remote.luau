@@ -5,9 +5,6 @@ local actions = {
     home = {[1]="accept"},
     checking = {[6]="skip"},
     offer = {[2]="accept",[3]="skip"},
-    pickup = {[4]="right"},
-    board = {[4]="right"},
-    drive = {[4]="right"},
     receipt = {[5]="accept"},
 }
 function Remote.new(events)
@@ -21,7 +18,7 @@ function Remote.new(events)
         end
     end)
     local function signature(r)
-        return table.concat({r.phase,tostring(r.id),r.tab or "-",tostring(r.confirm),tostring(r.last),tostring(r.receipt~=nil)},":")
+        return table.concat({r.phase,tostring(r.id),r.tab or "-",tostring(r.confirm),tostring(r.receipt~=nil)},":")
     end
     function self.due(now)
         return pending~=nil or now>=nextTime
@@ -51,7 +48,7 @@ function Remote.new(events)
         local route=r.phase=="offer" or r.phase=="pickup" or r.phase=="board" or r.phase=="drive" or r.phase=="exit"
         events.emit("Yandaxi.state.v1",{
             revision=revision,accepted=accepted,phase=r.phase,enabled=allowed,open=open,
-            income=r.income,count=r.count,last=r.last==true,reason=r.reason,
+            income=r.income,count=r.count,reason=r.reason,
             origin=if route then r.from else receipt and receipt.from,
             destination=if route then r.to else receipt and receipt.to,
             amount=if route then r.amount else receipt and receipt.amount,

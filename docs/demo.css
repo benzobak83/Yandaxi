@@ -132,7 +132,7 @@ select {
   #zones button:hover { background: #ffffff2e; box-shadow: inset 0 0 0 2px #33260c66; }
 }
 #zones button:focus-visible { outline: 3px solid #1b5b95; outline-offset: -2px; }
-#zones .toggle-off::before, #zones .toggle-on::before {
+#zones .toggle-off::before {
   position: absolute;
   content: "";
   left: var(--toggle-left);
@@ -141,9 +141,6 @@ select {
   height: var(--toggle-height);
   border-radius: 99px;
   background: radial-gradient(circle at 30% 50%, white 0 29%, transparent 33%), #b5b5bc;
-}
-#zones .toggle-on::before {
-  background: radial-gradient(circle at 70% 50%, white 0 29%, transparent 33%), #f5c621;
 }
 .screen-message {
   position: absolute;

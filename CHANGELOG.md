@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.5-trip.1 · Trip controls
+
+- Removed the Last order switch. Go offline from the receipt or while searching for the next fare.
+
 ## 0.4.5-beta.1 · Yandaxi Taxi
 
 - Open the yellow Yandaxi Taxi icon on your character’s phone to view offers, active trips and receipts. A compact view is available if the phone display is unavailable.

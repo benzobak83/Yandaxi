@@ -794,16 +794,17 @@ do
     p.step()
     assert(shows(p,"r_drive") and not shows(p,"r_board"))
     press(p,"DPAD_RIGHT")
-    assert(shows(p,"v2_on"))
+    assert(shows(p,"r_drive") and not shows(p,"v2_on"))
     s.at(2)
     p.step()
     assert(shows(p,"v2_exit") and s.writes==0)
     s.inside,s.walking,s.sitting = false,true,nil
     p.step()
-    assert(shows(p,"r_bill") and not shows(p,"v2_xbox_again") and s.balance==124)
+    assert(shows(p,"r_bill") and shows(p,"v2_xbox_again") and s.balance==124)
     press(p,"X")
-    assert(shows(p,"r_bill"))
-    press(p,"A")
+    assert(shows(p,"v2_search"))
+    press(p,"X")
+    assert(p.render()==home)
     press(p,"DPAD_LEFT")
     assert(shows(p,"r_row") and shows(p,"v2_income"))
     press(p,"A")
@@ -819,6 +820,11 @@ do
     press(p,"A")
     p.step(2000)
     press(p,"A")
+    p.keys.E=true
+    p.step()
+    assert(shows(p,"r_pickup") and not shows(p,"v2_on"))
+    p.keys.E=false
+    p.step()
     p.buttons.X=true
     p.step(450)
     assert(shows(p,"v2_confirm") and p.sim.stopped==0)
@@ -839,7 +845,7 @@ do
     p.keys.BACKSPACE=true
     assert(p.step()==home)
 end
-print("PASS search, immediate boarding, ride, last order, manual cancel, income, tariff and sound controls")
+print("PASS search, immediate boarding, ride, continued search, manual cancel, income, tariff and sound controls")
 
 for _,keys in {false,true} do
     local p=rig()

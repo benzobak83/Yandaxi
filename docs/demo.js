@@ -20,7 +20,6 @@ let sound = false;
 let tariff = "comfort";
 let rideTariff = tariff;
 let paidTariff = null;
-let lastOrder = false;
 let screenVersion = 0;
 
 function notify(message = "") {
@@ -53,7 +52,6 @@ function go(target, { preview = false, back = false } = {}) {
   if (!back) visited.push(page);
   if (!back && (target === "offer" || (preview && [...tripScreens, "exit"].includes(target)))) {
     rideTariff = tariff;
-    lastOrder = false;
   }
   if (target === "receipt" && ((!back && page === "exit") || !paidTariff)) paidTariff = rideTariff;
   bell.pause();
@@ -71,7 +69,6 @@ function restart() {
   visited.length = 0;
   paidTariff = null;
   rideTariff = tariff;
-  lastOrder = false;
   page = "home";
   bell.pause();
   render();
@@ -80,7 +77,6 @@ function restart() {
 
 function cancelOrder(message = copy.canceled) {
   visited.length = 0;
-  lastOrder = false;
   page = "home";
   bell.pause();
   render();
@@ -90,7 +86,7 @@ function cancelOrder(message = copy.canceled) {
 function primaryAction() {
   const following = route[route.findIndex(step => step[0] === page) + 1]?.[0];
   if (page === "income") go(paidTariff ? "receipt" : "offer");
-  else if (page === "profile" || (page === "receipt" && lastOrder)) go("home");
+  else if (page === "profile") go("home");
   else go(following);
 }
 
@@ -116,8 +112,8 @@ function zone(label, [x, y, width, height], action, pressed, toggle) {
     width: width / 4.1 + "%", height: height / 8.38 + "%",
   });
   if (toggle) {
-    const [left, top, toggleWidth, toggleHeight, className] = toggle;
-    control.classList.toggle(className, className === "toggle-on" ? pressed : !pressed);
+    const [left, top, toggleWidth, toggleHeight] = toggle;
+    control.classList.toggle("toggle-off", !pressed);
     control.style.setProperty("--toggle-left", left / width * 100 + "%");
     control.style.setProperty("--toggle-top", top / height * 100 + "%");
     control.style.setProperty("--toggle-width", toggleWidth / width * 100 + "%");
@@ -132,20 +128,12 @@ function changeTariff(nextTariff) {
   notify(copy.fareChanged.replace("{fare}", fares[tariff].name));
 }
 
-function toggleLastOrder() {
-  lastOrder = !lastOrder;
-  render();
-  notify(lastOrder ? copy.lastOrderOn : copy.lastOrderOff);
-}
-
 function drawOptions() {
   options.replaceChildren();
   if (page === "offer") {
     option(copy.skip, () => cancelOrder(copy.skipped));
   } else if (tripScreens.includes(page)) {
     option(copy.cancel, cancelOrder);
-  } else if (page === "receipt" && lastOrder) {
-    option(copy.viewEarnings, () => go("income"));
   } else if (page === "profile") {
     for (const id of ["economy", "comfort"]) {
       const fare = fares[id];
@@ -167,7 +155,6 @@ function drawZones(action) {
   } else if (tripScreens.includes(page)) {
     zone(action, [28, 677, 354, 72], primaryAction);
     zone(copy.cancel, [70, 752, 270, 56], cancelOrder);
-    zone(copy.lastOrder, [30, 610, 351, 65], toggleLastOrder, lastOrder, [294, 17, 54, 32, "toggle-on"]);
   } else if (page === "exit") {
     zone(action, [28, 677, 354, 72], primaryAction);
   } else if (page === "receipt") {
@@ -179,7 +166,7 @@ function drawZones(action) {
       const fare = fares[id];
       zone(fare.name + " · $" + fare.base, [44 + i * 161, 292, 161, 65], () => changeTariff(id), tariff === id);
     });
-    zone(copy.orderAlerts, [43, 493, 324, 64], toggleSound, sound, [263, 24, 54, 32, "toggle-off"]);
+    zone(copy.orderAlerts, [43, 493, 324, 64], toggleSound, sound, [263, 24, 54, 32]);
     zone(copy.playAlert, [43, 563, 324, 64], ring);
   }
   if (["home", "income", "profile"].includes(page)) {
@@ -201,7 +188,7 @@ function getFrame() {
 }
 
 async function drawScreen(title, action) {
-  const src = (language === "en" ? "img/en/" : "img/") + getFrame() + ".png?v=4";
+  const src = (language === "en" ? "img/en/" : "img/") + getFrame() + ".png?v=5";
   const version = ++screenVersion;
   const message = $("screen-message");
   phone.setAttribute("aria-busy", "true");
@@ -235,7 +222,6 @@ function render() {
   let action = defaultAction;
   if (page === "receipt") {
     descriptionText = copy.receipt.replace("{total}", String(fares[paidTariff].base + 2));
-    if (lastOrder) action = copy.goHome;
   } else if (page === "income" && !paidTariff) {
     descriptionText = copy.noTrips;
     action = copy.goOnline;

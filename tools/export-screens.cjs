@@ -54,7 +54,7 @@ body::before,#scene,.dock,.brand,.city svg g[font-family],.city svg g[transform^
 .incomePill button:first-child{width:128px}
 .incomePill b{visibility:hidden}.incomePill small{font-size:17px}.status{font-size:18px}
 #phone .newSheet{position:absolute;inset:0;z-index:2;letter-spacing:-.03em;color:#1c1c1e;font-size:21px}
-.newSheet section{position:absolute;left:0;right:0;bottom:0;height:542px;background:white;border-radius:30px 30px 0 0;box-shadow:0 -4px 20px #0001}
+.newSheet section{position:absolute;left:0;right:0;bottom:0;height:481px;background:white;border-radius:30px 30px 0 0;box-shadow:0 -4px 20px #0001}
 .newSheet .handle{margin:12px auto}
 .newSheet .rowTitle{font-size:20px;color:#68686c}
 .newSheet .navhead{position:absolute;top:65px;left:16px;border-radius:20px;padding:15px 19px;background:#1c1c1e;color:white;font-size:23px;font-weight:700}
@@ -66,9 +66,7 @@ body::before,#scene,.dock,.brand,.city svg g[font-family],.city svg g[transform^
 .newSheet small{display:block;color:#727276;font-weight:500;font-size:18px}
 .newSheet .stripe{position:absolute;left:22px;right:22px;height:61px;display:flex;align-items:center;border-top:1px solid #ececef;font-weight:550}
 .newSheet .foot{position:absolute;bottom:28px;left:0;right:0;text-align:center;font-weight:600;color:#cc3938;font-size:18px}
-.newSheet .action{position:absolute;top:397px;left:18px;width:354px;height:60px;font-size:21px;display:grid;place-items:center}
-.newSheet .toggle{position:absolute;right:0;width:54px;height:32px;background:#dedee2;border-radius:19px}
-.newSheet .toggle::before{content:'';position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:white;box-shadow:0 1px 3px #0002}
+.newSheet .action{position:absolute;top:336px;left:18px;width:354px;height:60px;font-size:21px;display:grid;place-items:center}
 #phone .account{position:absolute;top:65px;left:19px;right:19px}
 .account h1{font-size:36px;margin:0 0 20px}.account h2{font-size:25px;margin:20px 0 10px}
 .account .panel{border-radius:24px;padding:19px;background:#f3f3f5;font-weight:600}
@@ -81,6 +79,7 @@ body::before,#scene,.dock,.brand,.city svg g[font-family],.city svg g[transform^
 .bottom{position:relative;z-index:4}
 `});
 const snap=async(sel,name)=>{
+ if(process.argv.includes("--trip")&&!/^(r_(pickup|board|drive)|v2_(kb|ps|xbox)_trip)$/.test(name))return;
  if(brand&&!/^(r_(offer|pickup|board|drive|bill)|v2_(home|search|income)|e04_profile)$/.test(name))return;
  if(process.argv.includes("--parking")&&!["r_pickup","r_inside","r_zone_searching","r_zone_full"].includes(name))return;
  if(process.argv.includes("--seats")&&!name.startsWith("state_"))return;
@@ -147,7 +146,7 @@ for(const stage of ["r_offer","r_pickup","r_board","r_drive","r_bill","home","se
      }
    }else{
      const [icon,head,sub,action]=kind==="pickup"?["car","К пассажиру",dynamic?"До зоны посадки":"До подачи",dynamic?"Остановитесь в радиусе 16 м":"Остановитесь у подачи"]:kind==="board"?["car","На месте","Не трогайтесь","Пассажир садится"]:kind==="wait"?["clock","На месте","","Ждём пассажира"]:["nav","В пути","Время в пути","Остановитесь у цели"];
-     add.innerHTML='<div class="navhead">'+ic(icon,24)+head+'<small>'+(kind==="wait"||kind==="board"?"Посадка пассажира":"Игровой GPS")+'</small></div><section><div class="handle"></div><div class="phaseIcon">'+ic(icon,31)+'</div><small style="position:absolute;top:69px;left:93px">'+sub+'</small><div class="scale">×1,0</div><div class="loc" style="top:120px"><small>Откуда</small>'+start+'</div><div class="loc" style="top:192px"><small>Куда</small>'+end+'</div><div class="stripe" style="top:266px">За поездку</div><div class="stripe" style="top:327px">Последний заказ<div class="toggle"></div></div><div class="action">'+action+'</div><div class="foot">Отменить заказ</div></section>';
+     add.innerHTML='<div class="navhead">'+ic(icon,24)+head+'<small>'+(kind==="wait"||kind==="board"?"Посадка пассажира":"Игровой GPS")+'</small></div><section><div class="handle"></div><div class="phaseIcon">'+ic(icon,31)+'</div><small style="position:absolute;top:69px;left:93px">'+sub+'</small><div class="scale">×1,0</div><div class="loc" style="top:120px"><small>Откуда</small>'+start+'</div><div class="loc" style="top:192px"><small>Куда</small>'+end+'</div><div class="stripe" style="top:266px">За поездку</div><div class="action">'+action+'</div><div class="foot">Отменить заказ</div></section>';
    }
    if(kind==="board"){
      add.querySelector("section").insertAdjacentHTML("beforeend",'<b style="position:absolute;top:33px;left:93px;font-size:26px">Посадка</b>');
@@ -183,7 +182,7 @@ if(!process.argv.includes("--e04")){
    names.forEach((s,i)=>ctx.fillText(s,320*(i%6)+3,36*Math.floor(i/6)+17,313));
    return c.toDataURL();
  },names);
- if (!english) fs.writeFileSync(dest+"r_places.png",Buffer.from(atlas.split(",")[1],"base64"));
+ if (!english && !process.argv.includes("--trip")) fs.writeFileSync(dest+"r_places.png",Buffer.from(atlas.split(",")[1],"base64"));
  const ab='<div style="display:grid;gap:4px;font-size:16px;font-weight:650"><span style="background:#ffdb00;border-radius:20px;width:25px;height:25px;line-height:25px">А</span><span style="background:#1c1c1e;color:white;border-radius:20px;width:25px;height:25px;line-height:25px">Б</span></div>';
  await make("r_row",ab, "width:352px;height:86px;background:#f4f4f6;border-radius:20px;justify-content:flex-start;padding-left:13px");
  await make("r_ab",ab, "width:26px;height:56px");
@@ -230,7 +229,7 @@ for(const [kind,[ok,back,skip,lr]] of Object.entries({kb:["Enter","Backspace","D
  }
  for(const [phase,w,html] of [
   ["home",660,hint(kind==="kb"?"Q":"←","Доход")+hint(kind==="kb"?"E":"→","Профиль")+hint(ok,"На линию")+fold],
-  ["trip",605,hint(kind==="kb"?"E":"→","Последний")+hint(skip,"Отменить")+fold],
+  ["trip",410,hint(skip,"Отменить")+fold],
   ["profile",680,hint(lr,"Тариф")+hint(ok,"Звук")+hint(skip,"Сигнал")+home],
   ["income",565,hint(lr,"История")+hint(ok,"Чек")+home],
   ["back",215,home],["confirm",420,hint(skip,"Да, отменить")+hint(ok,"Продолжить")],

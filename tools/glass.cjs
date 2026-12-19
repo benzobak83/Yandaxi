@@ -3,8 +3,10 @@
 const fs = require('node:fs'), path = require('node:path');
 const {chromium} = require('playwright-core');
 const root = 'scripts/media/yandaxi';
-const layers = JSON.parse(require('node:child_process').execFileSync('python',
-    ['-c', "import json,runpy;print(json.dumps(runpy.run_path('tools/release.py')['GLASS']))"]));
+// Legacy hand-camera fixtures are no longer part of the release manifest.
+const tripOnly = process.argv.includes('--trip');
+const layers = tripOnly ? ['r_pickup', 'r_board', 'r_drive']
+    : fs.readdirSync(path.join(root,'glass')).map(file => path.basename(file,'.png'));
 
 async function draw({assets, masks}) {
     for (const key in assets) {
@@ -91,7 +93,7 @@ async function draw({assets, masks}) {
                 if (!file.endsWith('.png') || !layers.includes(file.slice(0,-4))) continue;
                 assets[file.slice(0,-4)] = 'data:image/png;base64,'+fs.readFileSync(path.join(dir,file)).toString('base64');
             }
-            if (dir===root) {
+            if (dir===root && !tripOnly) {
                 for (const [width,height,radius] of [[5,5,2],[360,94,23],[362,70,19],[366,75,0],[350,47,0]]) {
                     masks['rect_'+width] = {width,height,radius};
                 }
