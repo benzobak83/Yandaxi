@@ -37,14 +37,15 @@ function Vehicle.forSearch(ride, player, read, classes, manualEconomy)
         return result
     end
     result.cab, result.model = cab, model
-    local rule = classes and classes[model]
-    if type(rule) ~= "table" or type(rule.category) ~= "string" or rule.category == ""
-        or type(rule.comfort) ~= "boolean" then
-        result.reason = "unknown"
-        return result
-    end
-    result.reason, result.category, result.comfort = "known", rule.category, rule.comfort
-    result.economy = manualEconomy or not rule.comfort
+    -- Only explicit entries count. Never invoke __index on the map or the rule.
+    result.reason = "unknown"
+    if type(classes) ~= "table" then return result end
+    local rule = rawget(classes, model)
+    if type(rule) ~= "table" then return result end
+    local category, comfort = rawget(rule, "category"), rawget(rule, "comfort")
+    if type(category) ~= "string" or category == "" or type(comfort) ~= "boolean" then return result end
+    result.reason, result.category, result.comfort = "known", category, comfort
+    result.economy = manualEconomy or not comfort
     return result
 end
 

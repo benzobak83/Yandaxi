@@ -91,12 +91,21 @@ for _, economy in {false, true} do
     fallback("missing")
     assert(s.modelReads == reads)
     local function substitute() return s.cab, A end
-    local result = Vehicle.forSearch(r, s.player, substitute, nil, economy)
-    assert(result.reason == "unknown" and result.economy == economy)
-    result = Vehicle.forSearch(r, s.player, substitute, {[A]={comfort=false}}, economy)
-    assert(result.reason == "unknown" and result.economy == economy)
+    local function unknown(rules)
+        local result = Vehicle.forSearch(r, s.player, substitute, rules, economy)
+        assert(result.reason == "unknown" and result.model == A and result.economy == economy)
+        assert(result.category == nil and result.comfort == nil)
+    end
+    local broken = {__index=function() error("classification lookup failed") end}
+    unknown(nil)
+    unknown(42)
+    unknown({})
+    unknown({[A]=42})
+    unknown({[A]={comfort=false}})
+    unknown(setmetatable({}, broken))
+    unknown({[A]=setmetatable({category="basic"}, broken)})
 end
-print("PASS both preferences survive unknown, absent, malformed and failed model reads")
+print("PASS both preferences survive unavailable models and malformed classification tables")
 
 local function driving()
     local s, r = rig()
@@ -148,13 +157,31 @@ do
 end
 print("PASS fresh tariff per search, Game and Ride cancel without payout on cab change")
 
-do
+for _, uncertain in {false, true} do
     local s, r = driving()
+    s.uncertain = uncertain
     s.at(2)
     s.tick(0.1)
     assert(r.phase == "exit" and s.writes == 0 and s.preview(false) == nil)
     s.inside, s.walking = false, true
     s.tick(0.1)
     assert(r.receipt.base == 32 and r.receipt.amount == 32 and s.writes == 1 and s.balance == 132)
+    if uncertain then
+        -- Only an unconfirmed credit keeps Ride in receipt until explicit restart.
+        local receipt = r.receipt
+        assert(r.phase == "receipt" and receipt.result == "unknown")
+        s.model = B
+        assert(s.preview(false).economy == false)
+        s.vehicle, s.model = "replacement cab", A
+        local nextOrder = s.preview(false)
+        assert(nextOrder.cab == s.vehicle and nextOrder.model == A and nextOrder.economy == true)
+        r.economy = nextOrder.economy
+        s.tick(0, "skip")
+        assert(r.phase == "checking" and r.amount == 24)
+        assert(s.tick(2) == "alert" and r.phase == "offer" and r.amount == 24)
+        assert(receipt.amount == 32 and s.writes == 1)
+    else
+        assert(r.phase == "checking" and s.preview(false) == nil)
+    end
 end
-print("PASS accepted price survives a different model reading through receipt and one simulated credit")
+print("PASS locked price, one simulated credit and fresh tariff on cab change at receipt")
