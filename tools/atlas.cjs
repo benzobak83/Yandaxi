@@ -65,7 +65,7 @@ async function pack(images) {
             for(const f of files) {
                 if(!f.startsWith(root)||!f.endsWith('.png'))continue;
                 const name=path.basename(f);
-                if (/^(atlas_|icon|r_places|v2_home|v2_search|v2_income|e04_profile|r_bill|r_offer|r_board|r_drive|r_pickup)/.test(name))continue;
+                if (/^(atlas_|dev_|icon|r_places|v2_home|v2_search|v2_income|e04_profile|r_bill|r_offer|r_board|r_drive|r_pickup)/.test(name))continue;
                 if (f.includes('/en/') && lang==='ru')continue;
                 if (name.startsWith('caption_') && lang==='en')continue;
                 images[name]='data:image/png;base64,'+fs.readFileSync(f).toString('base64');

@@ -1,6 +1,6 @@
 -- Session-only controls. Only the profile can open them, never an active order.
 local Controls = {}
-local keys = {"experimental", "tipsy", "urgent", "demand", "regular"}
+local keys = {"experimental", "urgent", "demand", "regular"}
 local levels = {1, 1.5, 2, 3}
 local function nextValue(value)
     if value == nil then return true end

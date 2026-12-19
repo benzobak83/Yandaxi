@@ -139,14 +139,14 @@ do
     s.dead,s.speed=nil,0
     s.tick()
     assert(r.phase=="board" and s.claims==2 and s.spawns==0)
-    s.chat,s.inside,s.walking=28,true,false
+    s.chat,s.inside,s.walking=1,true,false
     s.tick()
     assert(r.phase=="board" and not r.chat and s.chatDraws==0)
     s.sitting=s.entered[1]
     s.tick()
     assert(r.phase=="drive" and s.chatDraws==1 and r.caption=="hello")
     s.tick(9)
-    assert(r.caption=="tipsy" and s.chatDraws==1)
+    assert(r.caption=="coffee" and s.chatDraws==1)
 end
 print("PASS wider search before spawn, optional spawn and lost reservation recovery")
 
@@ -1022,17 +1022,16 @@ do
 end
 print("PASS ten-second searches, rural spawn retries, invisible arrivals, late boarding, chatter and complaints")
 
-for roll=1,30 do
+for roll=1,3 do
     local s,r=rig()
     s.chat=roll
     s.drive()
     s.tick(8.75)
     assert(s.chatDraws==1 and s.greeted==1 and r.caption=="hello")
-    if roll>=28 then assert(r.chat=="tipsy") end
     r.caption=nil -- greeting expired in the HUD
     s.tick(0.25)
-    local expected = if roll>=28 then "tipsy" elseif roll%3==1 then "coffee"
-        elseif roll%3==2 then "music" else nil
+    local expected = if roll==1 then "coffee"
+        elseif roll==2 then "music" else nil
     assert(r.caption==expected and not r.chat, tostring(roll))
     if expected then assert(r.captionTime==3.5) end
     r.caption=nil
@@ -1041,75 +1040,15 @@ for roll=1,30 do
     complete(s)
     assert(r.caption=="bye" and r.rating==5 and s.draws==1 and s.chatDraws==1)
 end
-print("PASS single boarding roll, all 30 chat outcomes, greeting, no extra speech or penalty")
-
-local function boardNext(s,r,roll)
-    s.chat=roll
-    if r.phase=="home" then s.tick(0,"accept") end
-    assert(s.tick(2)=="alert")
-    s.tick(0,"accept")
-    s.at(#s.routes)
-    s.tick(4)
-    s.inside,s.walking,s.sitting=true,false,2
-    s.tick()
-    assert(r.phase=="drive" and r.caption=="hello")
-    if roll>=28 then assert(r.chat=="tipsy") end
-end
-
-do
-    local s,r=rig()
-    local rolls={30,28,29,29,1,2,30}
-    for i,key in {"tipsy","tipsy2","tipsy3","tipsy","coffee","music","tipsy2"} do
-        boardNext(s,r,rolls[i])
-        s.tick(8.99)
-        assert(r.caption=="hello")
-        s.tick(0.01)
-        assert(r.caption==key and r.captionTime==3.5 and not r.chat,key)
-        complete(s)
-        assert(r.rating==5 and r.income==32*i and s.writes==i and s.draws==i and s.chatDraws==i)
-    end
-    Ride.reset(r,true)
-    boardNext(s,r,29)
-    s.tick(9)
-    assert(r.caption=="tipsy")
-end
-print("PASS tipsy lines cycle across rides, ignore regular chatter and restart on reset")
-
-do
-    local s,r=rig()
-    boardNext(s,r,28)
-    s.tick(9)
-    complete(s)
-    boardNext(s,r,29)
-    s.body=0.98
-    s.tick(9)
-    assert(r.caption=="damage" and not r.chat)
-    complete(s)
-    boardNext(s,r,30)
-    s.tick(8)
-    complete(s)
-    assert(r.caption=="bye" and not r.chat)
-    for _,key in {"tipsy2","tipsy3"} do
-        boardNext(s,r,28)
-        s.tick(9)
-        assert(r.caption==key)
-        s.tick(0,"skip")
-        s.tick(0,"skip")
-        assert(r.phase=="cancel" and not r.caption and not r.captionTime and not r.chat)
-        s.inside,s.walking,s.sitting=false,true,nil
-        s.tick()
-        assert(r.phase=="home" and s.writes==3)
-    end
-end
-print("PASS skipped tipsy lines stay queued and cancellation clears both new captions")
+print("PASS single boarding roll, all three chat outcomes, greeting, no extra speech or penalty")
 
 for _,when in {8,9,10} do
     local s,r=rig()
-    s.chat=29
+    s.chat=1
     s.drive()
     if when>9 then
         s.tick(9)
-        assert(r.caption=="tipsy")
+        assert(r.caption=="coffee")
     end
     s.body=0.98
     s.tick(if when>9 then 1 else when)
@@ -1121,7 +1060,7 @@ for _,when in {8,9,10} do
 end
 for _,when in {8,9,10} do
     local s,r=rig()
-    s.chat=30
+    s.chat=2
     s.drive()
     if when>9 then s.tick(9) end
     s.at(2)
@@ -1131,7 +1070,7 @@ for _,when in {8,9,10} do
     s.tick()
     assert(r.phase=="checking" and not r.chat and r.caption=="bye")
 end
-print("PASS complaints and drop-off take priority before, during and after tipsy chatter")
+print("PASS complaints and drop-off take priority before, during and after chatter")
 
 local function checkChatCleanup(roll,key,shown)
     for _,action in {"cancel","reset","lost"} do
@@ -1161,7 +1100,7 @@ local function checkChatCleanup(roll,key,shown)
         assert(not r.chat and r.caption~=key and s.writes==0)
         if shown then assert(not r.captionTime) end
         if action=="cancel" then
-            s.chat=27
+            s.chat=3
             s.tick(0,"accept")
             assert(s.tick(2)=="alert")
             s.tick(0,"accept")
@@ -1175,7 +1114,7 @@ local function checkChatCleanup(roll,key,shown)
         end
     end
 end
-local chatRolls = {[1]="coffee",[2]="music",[28]="tipsy"}
+local chatRolls = {[1]="coffee",[2]="music"}
 for roll,key in chatRolls do
     checkChatCleanup(roll,key,false)
     checkChatCleanup(roll,key,true)
@@ -1193,12 +1132,12 @@ for roll,key in chatRolls do
 end
 do
     local s,r=rig()
-    s.chat=28
+    s.chat=1
     s.drive()
     s.tick(9-2e-6)
-    assert(r.chat=="tipsy")
+    assert(r.chat=="coffee")
     s.tick(1.5e-6)
-    assert(r.caption=="tipsy" and not r.chat)
+    assert(r.caption=="coffee" and not r.chat)
 end
 print("PASS chatter starts on frame 540 at 60 Hz and tolerates sub-microsecond drift")
 

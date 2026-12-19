@@ -1047,11 +1047,11 @@ print("PASS subtitles with unavailable speech, automatic next offer with phone c
 -- Use the QA preset through the real install/tick/HUD chain. The first
 -- payment must reach the test ledger only. The underlying fake host records no cash calls.
 for _,lang in {"ru","en"} do
-    for _,kind in {"tipsy","regular"} do
+    for _,seed in {1,130} do
         local p=rig(lang)
         local s=p.sim
         local places=require("../scripts/lib/yandaxi_places")
-        local options={seed=130,pickup=333,destination=311,tipRoll=50,passenger=kind}
+        local options={seed=seed,pickup=333,destination=311,tipRoll=50}
         local stored=false
         p.host.storage={get=function() return "5" end, set=function() stored=true end}
         local testHost,ledger
@@ -1070,12 +1070,13 @@ for _,lang in {"ru","en"} do
         press(p,"B")
         s.inside,s.sitting,s.walking,s.mute=true,2,false,true
         p.step() -- board -> drive
-        local expected=if lang=="ru" then "media/yandaxi/caption_tipsy.png"
-            else "Passenger  Oof... That last drink was one too many."
+        local expected=if lang=="ru" then "media/yandaxi/caption_"..(if seed==1 then "coffee" else "music")..".png"
+            elseif seed==1 then "Passenger  No lid on my coffee. I've got both hands on it!"
+            else "Passenger  If I start singing along, just turn it up."
         for ms=125,16000,125 do
             p.step(125)
-            local visible=kind=="tipsy" and ms>=9000 and ms<12500
-            assert((p.subtitle==expected)==visible,lang.." "..kind.." "..ms)
+            local visible=ms>=9000 and ms<12500
+            assert((p.subtitle==expected)==visible,lang.." "..seed.." "..ms)
             if ms==10000 then
                 p.paused=true
                 p.step(5000)
@@ -1096,44 +1097,7 @@ for _,lang in {"ru","en"} do
         assert(s.reads==0 and s.writes==0 and s.balance==100 and not stored)
     end
 end
-print("PASS one-shot passenger preset, muted RU/EN HUD, pause, same tip and next offer")
-
--- One uninterrupted shift, including automatic redispatch. Repeating the same
--- random value must still rotate the lines without advancing the tip stream.
-for _,lang in {"ru","en"} do
-    local p=rig(lang)
-    local s=p.sim
-    s.chat=28
-    p.init()
-    local lines={}
-    for i=1,4 do
-        p.begin()
-        p.finish()
-        if i==1 then
-            press(p,"A")
-            p.step(2000)
-        end
-        press(p,"A")
-        assert(#s.routes==2*i-1)
-        s.at(#s.routes)
-        p.step()
-        assert(s.claimed)
-        press(p,"B")
-        s.inside,s.sitting,s.walking=true,s.entered[i],false
-        p.step()
-        p.step(9100)
-        lines[i]=assert(p.subtitle,"missing passenger line")
-        s.at(#s.routes)
-        p.step()
-        s.inside,s.sitting,s.walking=false,nil,true
-        p.step()
-        p.step(2200)
-        assert(s.writes==i and s.draws==i and s.chatDraws==i)
-    end
-    assert(lines[1]~=lines[2] and lines[2]~=lines[3] and lines[1]~=lines[3])
-    assert(lines[4]==lines[1] and s.balance==228)
-end
-print("PASS three rotating RU/EN captions across four paid rides, one chat and tip draw per ride")
+print("PASS seeded chatter, muted RU/EN HUD, pause, same tip and next offer")
 
 for _,result in {"bank","wallet","unknown","open","failedSearch"} do
     local p=rig()

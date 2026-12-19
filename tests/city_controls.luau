@@ -8,13 +8,8 @@ assert(Controls.input(r,"right",false)=="right")
 assert(Controls.input(r,"left",true)==nil and r.tab=="dev")
 press("left")
 press("accept")
-assert(r.dev.regular and r.devRow==5)
+assert(r.dev.regular and r.devRow==4)
 press("right")
-press("right")
-for _,choice in {true,false,"auto"} do
-    press("accept")
-    assert(r.dev.tipsy==choice or (choice=="auto" and r.dev.tipsy==nil))
-end
 press("right")
 press("accept")
 assert(r.dev.urgent and r.dev.experimental)
@@ -40,10 +35,10 @@ for _,lang in {"ru","en"} do
         end,
         pop_clip_rect=function() assert(clip) clip=nil end,
     }
-    assert(UI.draw(ui,r,"kb",0,0,1,1,lang) and drawn==6 and not clip)
+    assert(UI.draw(ui,r,"kb",0,0,1,1,lang) and drawn==5 and not clip)
 end
 press("skip")
-assert(r.dev.experimental==false and not r.dev.tipsy and not r.dev.demand and not r.dev.regular and not r.dev.urgent)
+assert(r.dev.experimental==false and not r.dev.demand and not r.dev.regular and not r.dev.urgent)
 press("back")
 assert(r.tab=="profile")
 r.phase="offer"

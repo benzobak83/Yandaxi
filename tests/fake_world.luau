@@ -22,7 +22,7 @@ local function create()
     end
     function sim.random(low,high)
         if low==2 and high==10 then return sim.delay or 2 end
-        if low==1 and high==30 then
+        if low==1 and high==3 then
             sim.chatDraws += 1
             return sim.chat or 3
         end

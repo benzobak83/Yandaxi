@@ -1,4 +1,4 @@
-YANDAXI TAXI 0.4.5-receipt.3   |   Windows x64   |   GTA VI 1.0.2.1
+YANDAXI TAXI 0.4.6-city.1   |   Windows x64   |   GTA VI 1.0.2.1
 
 РУССКИЙ
 

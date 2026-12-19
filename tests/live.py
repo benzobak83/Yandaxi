@@ -15,7 +15,6 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = Path.home() / "Downloads/GTA.6.Recomp-InsaneRamZes/Vodka-v0.5.5"
-PASSENGER_ROLLS = {"tipsy": 28, "regular": 3}
 
 
 def _check_path(path):
@@ -38,17 +37,15 @@ def _copy_tree(source, dest, *patterns):
     shutil.copytree(source, dest, ignore=checked)
 
 
-def _validate_preset(seed, tip_roll, passenger):
+def _validate_preset(seed, tip_roll):
     if seed is not None and (type(seed) is not int or not 1 <= seed <= 2147483646):
         raise ValueError("seed must be an integer from 1 to 2147483646")
     if tip_roll is not None and (seed is None or type(tip_roll) is not int or not 1 <= tip_roll <= 100):
         raise ValueError("tip roll requires a seed and an integer from 1 to 100")
-    if passenger is not None and (seed is None or type(passenger) is not str or passenger not in PASSENGER_ROLLS):
-        raise ValueError("--passenger requires --seed and either tipsy or regular")
 
 
-def stage(source, runtime, allow_mission=False, *, seed=None, tip_roll=None, passenger=None):
-    _validate_preset(seed, tip_roll, passenger)
+def stage(source, runtime, allow_mission=False, *, seed=None, tip_roll=None):
+    _validate_preset(seed, tip_roll)
     source = source.resolve(strict=True)
     if runtime.resolve().is_relative_to(source):
         raise ValueError("Use an empty runtime outside the source directory")
@@ -90,8 +87,6 @@ def stage(source, runtime, allow_mission=False, *, seed=None, tip_roll=None, pas
     if seed is not None:
         shutil.copy2(ROOT / "tests/scenario.luau", lib / "scenario.luau")
         extra = f',require("scenario"),{seed},{tip_roll if tip_roll is not None else "nil"}'
-        if passenger is not None:
-            extra += "," + json.dumps(passenger)
     (runtime / "scripts/yandaxi_live.luau").write_text(
         'local start = require("live_scenario")\n'
         f'start(vise,require("yandaxi_game"),require("yandaxi_ride"),{json.dumps(allow_mission)}{extra})\n',
@@ -118,11 +113,6 @@ def _read_report(report, allow_mission, *, preset=None):
     # Dict equality alone treats True and 1.0 as the integer 1.
     if actual != preset or (preset and any(type(actual[k]) is not type(v) for k, v in preset.items())):
         return state | dict(status="FAIL", message=f"Preset mismatch, expected {preset!r}")
-    if preset and "passenger" in preset:
-        kind, roll = preset["passenger"], state.get("passengerRoll")
-        expected = PASSENGER_ROLLS[kind]
-        if state.get("passenger") != kind or type(roll) is not int or roll != expected:
-            return state | dict(status="FAIL", message=f"Passenger mismatch, expected {kind} with roll {expected}")
     trace = state.get("trace")
     if not isinstance(trace, list) or trace[-4:] != ["board", "drive", "exit", "receipt"]:
         return None
@@ -203,20 +193,17 @@ def main(argv=None):
     parser.add_argument("--timeout", type=int, default=1200)
     parser.add_argument("--seed", type=int, help="Local RNG for the first QA offer")
     parser.add_argument("--tip-roll", type=int, help="Fix the 1..100 tip roll for --seed")
-    parser.add_argument("--passenger", choices=PASSENGER_ROLLS, help="Fix the first passenger for --seed")
     parser.add_argument("--allow-mission", action="store_true",
                         help="Exercise ride modules even if the copied save opens in a mission")
     try:
         args = parser.parse_args(argv)
-        _validate_preset(args.seed, args.tip_roll, args.passenger)
+        _validate_preset(args.seed, args.tip_roll)
         preset = None
         if args.seed is not None:
             preset = dict(seed=args.seed, pickup=1, destination=2)
             if args.tip_roll is not None:
                 preset["tipRoll"] = args.tip_roll
-            if args.passenger is not None:
-                preset["passenger"] = args.passenger
-        prepare = partial(stage, seed=args.seed, tip_roll=args.tip_roll, passenger=args.passenger)
+        prepare = partial(stage, seed=args.seed, tip_roll=args.tip_roll)
         read_report = partial(_read_report, preset=preset)
         return run(args.source, args.timeout, args.allow_mission, prepare=prepare, read_report=read_report)
     except (OSError, ValueError) as error:

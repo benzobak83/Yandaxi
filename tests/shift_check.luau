@@ -1,4 +1,4 @@
--- Cross-check I-04..08 against a real Ride running in fake_world.
+-- Cross-check I-04..06 and I-08 against a real Ride running in fake_world.
 -- The forecast is a separate calculation. Only Ride can update the fake balance.
 local Game = require("../scripts/lib/yandaxi_game")
 local Ride = require("../scripts/lib/yandaxi_ride")
@@ -20,9 +20,9 @@ local expected = {
     ["45"]={[600]={23,27}, [4000]={53,63}},
 }
 
-local function replay(model, history, passenger, meters, telemetry, urgency, accept)
+local function replay(model, history, seed, meters, telemetry, urgency, accept)
     local s = create()
-    local options = {seed=130,pickup=1,destination=2,tipRoll=50,passenger=passenger,urgency=urgency}
+    local options = {seed=seed,pickup=1,destination=2,tipRoll=50,urgency=urgency}
     local dispatch,random,drawUrgency = scenario(options,{s.dispatch({y=s.y})},s.dispatch,s.random)
     local r = Ride.new(Game.new(s.host,dispatch),history,nil,random)
     local function step(command, dt)
@@ -55,7 +55,7 @@ local function replay(model, history, passenger, meters, telemetry, urgency, acc
     -- Both clocks advance together. Distances are synthetic, never read from pickup.
     for ms=250,meters*100-250,250 do
         step(nil,0.25)
-        if ms==9000 then assert((r.caption=="tipsy")==(passenger=="tipsy")) end
+        if ms==9000 then assert(r.caption==(if seed==130 then "music" else "coffee")) end
         assert(request.tick(250,false,r.distance,false)==nil)
     end
     s.at(2)
@@ -87,12 +87,12 @@ end
 local runs = 0
 for _,model in {basic,premium,unknown} do
     for _,history in {"","1","45"} do
-        for _,passenger in {"regular","tipsy"} do
+        for _,seed in {130,1} do
             for _,meters in {600,4000} do
                 for _,telemetry in {false,true} do
                     for _,urgency in {"urgent","ordinary"} do
                         for _,accept in {false,true} do
-                            replay(model,history,passenger,meters,telemetry,urgency,accept)
+                            replay(model,history,seed,meters,telemetry,urgency,accept)
                             runs+=1
                         end
                     end

@@ -109,7 +109,7 @@ for _,lang in {"ru","en"} do
     end
     assert(#paths==3)
     print("PASS",lang,"folded card anchor, tariff, pickup, endpoints, device buttons and countdown")
-    for _,key in {"tipsy","tipsy2","tipsy3"} do
+    for _,key in {"coffee","music"} do
         table.clear(sprites)
         screen.hud(UI,{caption=key},"none",lang,"caption")
         assert(#sprites==1 and sprites[1].name=="caption_"..key..".png")
