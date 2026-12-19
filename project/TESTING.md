@@ -11,14 +11,16 @@ $env:LUAU_BIN = Join-Path $env:TEMP 'yandaxi-luau-cli'
 python project/check.py --dispatch --record
 ```
 
-[Проверяющий скрипт](check.py) запускает ride, phone, scenario_check, live_check и geo_check в Luau, тесты двух мониторов в Python и подготовку фиктивного профиля [GEO](../tests/geo.md). Анализ Luau охватывает scripts, tests, tools/frames.luau, измеритель и симуляцию экономики. Код 1 означает ошибку. Флаг --record добавляет локальную JSON-строку с UTC, HEAD, статусом файлов и результатами. Не публиковать журнал. --dispatch включает [измерение](dispatch.luau), которое не проверяет дороги.
+[Проверяющий скрипт](check.py) запускает ride, phone, native, scenario_check, live_check, geo_check и тесты трёх прототипов (reputation, urgency, vehicle) в Luau, тесты двух мониторов в Python и подготовку фиктивного профиля [GEO](../tests/geo.md). Анализ Luau охватывает scripts, tests, tools/frames.luau, измеритель и симуляцию экономики. Код 1 означает ошибку. Флаг --record добавляет локальную JSON-строку с UTC, HEAD, статусом файлов и результатами. Не публиковать журнал. --dispatch включает [измерение](dispatch.luau), которое не проверяет дороги.
+
+После изменений графики дополнительно вызвать `python tests/captions_check.py` с Pillow. Проверяются размеры и границы ячеек в атласах обоих языков, отсутствие наложений, видимый текст и различимость подписей. Читаемость и точность перевода требуют визуальной проверки.
 
 [Тестовый заказ](../tests/scenario.luau) принимает настройки `{seed=130,pickup=1,destination=3,tipRoll=50}`, массив точек и штатные dispatch и random. Номера строк каталога начинаются с 1, метки атласа с 0. При отсутствии tipRoll используется локальный генератор. Обе возвращённые функции передавать только из тестовой копии в Game.new и Ride.new. После первой попытки диспетчеризации повторный поиск использует штатные функции. [Примеры](../tests/scenario_check.luau).
 
-Для текущего локального архива беты 8. Для другой версии заменить имя файла. Запускать installer.py только на проверенной собственной сборке, поскольку тест выполняет установщик из архива во временных каталогах.
+Для текущего локального архива. Для другой версии заменить имя файла. Запускать installer.py только на проверенной собственной сборке, поскольку тест выполняет установщик из архива во временных каталогах.
 
 ```powershell
-$zip = 'dist/Yandaxi-0.4.4-beta.8.zip'
+$zip = 'dist/Yandaxi-0.4.5-pax.1.zip'
 python project/check.py --zip $zip --record
 if ($LASTEXITCODE -eq 0) { python tests/installer.py $zip }
 python project/check.py --zip $zip --installed --record

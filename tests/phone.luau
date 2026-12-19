@@ -225,8 +225,8 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
         r.event = nil
         return r.render()
     end
-    function r.init()
-        install(host, game, app, Phone, UI, Ride, Game, sim.random, sim.dispatch,tracking and Glass)
+    function r.init(testHost)
+        install(testHost or host, game, app, Phone, UI, Ride, Game, sim.random, sim.dispatch,tracking and Glass)
         r.render()
         r.step()
     end
@@ -1045,16 +1045,20 @@ end
 print("PASS subtitles with unavailable speech, automatic next offer with phone closed")
 
 -- Use the QA preset through the real install/tick/HUD chain. The first
--- payment here only updates fake_world. No scripted passenger may change it.
+-- payment must reach the test ledger only. The underlying fake host records no cash calls.
 for _,lang in {"ru","en"} do
     for _,kind in {"tipsy","regular"} do
         local p=rig(lang)
         local s=p.sim
-        local stops={s.dispatch({y=s.y})}
-        s.dispatch,s.random=require("./scenario")({
-            seed=130,pickup=1,destination=2,tipRoll=50,passenger=kind,
-        },stops,s.dispatch,s.random)
-        p.init()
+        local places=require("../scripts/lib/yandaxi_places")
+        local options={seed=130,pickup=333,destination=311,tipRoll=50,passenger=kind}
+        local stored=false
+        p.host.storage={get=function() return "5" end, set=function() stored=true end}
+        local testHost,ledger
+        testHost,s.random,s.dispatch,ledger=require("./passenger_hud")(
+            p.host,require("./scenario"),places,s.dispatch,s.random,options)
+        assert(testHost.storage==nil and p.host.storage)
+        p.init(testHost)
         p.begin()
         p.finish()
         press(p,"A")
@@ -1065,31 +1069,31 @@ for _,lang in {"ru","en"} do
         assert(s.claimed)
         press(p,"B")
         s.inside,s.sitting,s.walking,s.mute=true,2,false,true
-        local visible,appearances=false,0
-        for _=1,80 do
-            p.step(200)
-            local expected=(if lang=="ru" then "media/yandaxi/caption_tipsy.png" else "Passenger  Oof... That last drink was one too many.")
-            local now=p.subtitle==expected
-            if now and not visible then
-                appearances+=1
+        p.step() -- board -> drive
+        local expected=if lang=="ru" then "media/yandaxi/caption_tipsy.png"
+            else "Passenger  Oof... That last drink was one too many."
+        for ms=125,16000,125 do
+            p.step(125)
+            local visible=kind=="tipsy" and ms>=9000 and ms<12500
+            assert((p.subtitle==expected)==visible,lang.." "..kind.." "..ms)
+            if ms==10000 then
                 p.paused=true
                 p.step(5000)
                 assert(not p.subtitle)
                 p.paused=false
-                p.step()
-                assert(p.subtitle==expected)
+                p.step(0)
+                assert((p.subtitle==expected)==visible)
             end
-            visible=now
         end
-        assert(appearances==(if kind=="tipsy" then 1 else 0))
-        assert(not p.subtitle and s.writes==0)
+        assert(not p.subtitle and ledger.payments==0)
         s.at(2)
         p.step()
-        assert(s.writes==0)
+        assert(ledger.payments==0)
         s.inside,s.sitting,s.walking=false,nil,true
         p.step()
         p.step(3000)
-        assert(s.writes==1 and s.balance==134 and p.plays==2)
+        assert(ledger.payments==1 and ledger.balance==134 and p.plays==2)
+        assert(s.reads==0 and s.writes==0 and s.balance==100 and not stored)
     end
 end
 print("PASS one-shot passenger preset, muted RU/EN HUD, pause, same tip and next offer")
