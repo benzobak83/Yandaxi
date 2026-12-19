@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.6-city.3 · Local test build
+
+- Ignore small fluctuations and gradual engine wear on a damaged taxi when deciding passenger reactions and ratings. Continuous damage triggers one complaint. A separate impact can still trigger another.
+
 ## 0.4.6-city.2 · Local test build
 
 - Start every session with long trips, route and rating pricing, vehicle classes and rush requests enabled. Reset restores these defaults and clears overrides.

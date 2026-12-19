@@ -111,10 +111,37 @@ local function comfort(r,dt)
     end
 end
 
+-- Health channels are fractions. Track new lows from boarding so a rebound
+-- cannot replay an impact. Advance the baseline even for ignored wear.
+local function sampleDamage(r)
+    local health = r.world.health()
+    local low = r.health
+    if not low or not health then
+        r.missedSamples += 1
+        return nil
+    end
+    local body = math.max(0,low.body-health.body)
+    local engine = math.max(0,low.engine-health.engine)
+    -- A damaged engine may keep deteriorating. Require a clear engine
+    -- step, or a fresh loss on both channels above body sensor noise.
+    -- Missed samples widen the wear window but never erase a body hit.
+    local wear = low.engine<1 and engine+EPSILON<0.005*(1+r.missedSamples)
+    local combined = body>0.0001+EPSILON and not r.engineWear and r.missedSamples==0
+    r.engineWear = wear and engine>EPSILON
+    r.missedSamples = 0
+    low.body = math.min(low.body,health.body)
+    low.engine = math.min(low.engine,health.engine)
+    if wear and not combined then engine = 0 end
+    local hit = body+engine+EPSILON>=0.001
+    local newHit = hit and not r.takingDamage
+    r.takingDamage = hit
+    if hit then r.damageLoss += body+engine end
+    return newHit
+end
+
 local function assess(r)
-    local start, stop = r.health, r.world.health()
-    if not start or not stop then return nil, 0, nil end
-    local loss = math.max(0,start.body-stop.body) + math.max(0,start.engine-stop.engine)
+    if sampleDamage(r)==nil then return nil, 0, nil end
+    local loss = r.damageLoss
     local stars = 5
     if loss > 0 then
         for _,band in quality do
@@ -249,8 +276,9 @@ local function board(r, dt)
         if not r.greeted then r.greeted = speak(r,"hello","hello") end
         -- The third outcome leaves the ride quiet.
         r.chat = chatter[r.random(1,3)]
-        r.bumped = false
-        r.damageTimer, r.lastHealth, r.complaintTimer = 0,r.health,0
+        r.damageLoss, r.takingDamage = 0,false
+        r.missedSamples, r.engineWear = 0,false
+        r.damageTimer, r.complaintTimer = 0,0
         r.distance = w.range(true)
         r.phase, r.reason, r.unseated = "drive", nil, 0
         r.elapsed = 0
@@ -492,19 +520,12 @@ local function update(r, player, dt, command)
         local complaint = if strikes<r.motion.strikes then r.motion.reason else nil
         r.damageTimer -= dt
         r.complaintTimer -= dt
-        if r.damageTimer<=0 and r.lastHealth then
-            r.damageTimer = 0.5
-            local health = w.health()
-            if health then
-                if health.body<r.lastHealth.body or health.engine<r.lastHealth.engine then
-                    complaint = "damage"
-                    r.bumped = true
-                end
-                r.lastHealth = health
-            end
-        end
         r.distance = w.range(true)
         local arrived = r.distance <= w.radius and w.stopped()
+        if (r.damageTimer<=0 or arrived) and r.health then
+            r.damageTimer = 0.5
+            if sampleDamage(r) then complaint = "damage" end
+        end
         -- Count the interval up to the first stop, including the deadline.
         -- A delayed exit task must not cost the driver the bonus.
         if r.urgent and r.rushWon==nil and (arrived or r.seconds==0) then
@@ -512,7 +533,7 @@ local function update(r, player, dt, command)
         end
         if arrived and w.leave() then
             r.phase, r.elapsed, r.retry, r.duration, r.confirm = "exit", 0, 8, r.elapsed, nil
-            r.farewell = if r.bumped or r.motion.strikes>0 then "curt" else "bye"
+            r.farewell = if r.damageLoss>0 or r.motion.strikes>0 then "curt" else "bye"
             r.saidBye = speak(r,r.farewell,r.farewell)
         elseif complaint and r.complaintTimer<=0 then
             speak(r,complaint,"grumble")
@@ -523,6 +544,11 @@ local function update(r, player, dt, command)
         end
     elseif phase == "exit" then
         r.elapsed += dt
+        r.damageTimer -= dt
+        if r.damageTimer<=0 and r.health then
+            r.damageTimer = 0.5
+            sampleDamage(r)
+        end
         local ready = w.stopped() and w.range(true) <= w.radius
         if r.elapsed >= STALL then
             cancel(r,"blocked")

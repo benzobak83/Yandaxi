@@ -662,6 +662,87 @@ for _,mode in {"missing","invalid","nan","absent"} do
 end
 print("PASS health monitoring, damage and chance boundaries, old damage, braking and missing data")
 
+for _,hit in {"none","body","engine"} do
+    local s,r=rig()
+    s.body,s.engine=0.56,0.63
+    s.drive()
+    for i=1,40 do
+        s.engine-=0.001
+        s.body=if i%2==0 then 0.5601 else 0.5599
+        s.tick(0.5)
+        assert(r.caption~="damage" and #s.lines==0,"wear mistaken for a crash")
+    end
+    if hit~="none" then
+        for n=1,2 do
+            s[hit]-=0.02
+            s.tick(0.5)
+            assert(r.caption=="damage" and #s.lines==n)
+            for _=1,16 do
+                s.engine-=0.001
+                s.tick(0.5)
+            end
+            assert(#s.lines==n)
+        end
+    end
+    complete(s)
+    if hit=="none" then
+        assert(r.caption=="bye" and r.receipt.stars==5 and not r.receipt.why)
+    else
+        assert(r.caption=="curt" and r.receipt.stars==3 and r.receipt.why=="damage")
+    end
+end
+for _,case in {"uneven","wear","gap"} do
+    local s,r=rig()
+    if case=="wear" then s.engine=0.6 end
+    s.drive()
+    if case=="uneven" then
+        s.body,s.engine=0.9996,0.9994
+    elseif case=="wear" then
+        s.engine=0.599
+        s.tick(0.5)
+        s.body,s.engine=0.971,0.598
+    else
+        s.engine=nil
+        s.tick(0.5)
+        s.engine,s.body=1,0.7
+    end
+    s.tick(0.5)
+    assert(r.caption=="damage" and #s.lines==1)
+    complete(s)
+    assert(r.receipt.stars==(if case=="gap" then 1 else 4))
+end
+do
+    local s,r=rig()
+    s.engine=0.6
+    s.drive()
+    s.engine=nil
+    s.tick(0.5)
+    s.engine=0.594
+    s.tick(0.5)
+    assert(#s.lines==0)
+    s.at(2)
+    s.tick()
+    for _=1,16 do
+        s.engine-=0.001
+        s.tick(0.5)
+    end
+    s.inside,s.walking,s.sitting = false,true,nil
+    s.tick()
+    assert(r.receipt.stars==5 and not r.receipt.why)
+end
+do
+    local s,r=rig()
+    s.drive()
+    for _=1,20 do
+        s.body-=0.01
+        s.tick(0.5)
+    end
+    assert(#s.lines==1)
+    complete(s)
+    assert(r.receipt.stars==1)
+end
+print("PASS damaged cab, wear, jitter, delayed exit, continuous and distinct impacts")
+
 do
     local s,r=rig()
     assert(not r.rating)
