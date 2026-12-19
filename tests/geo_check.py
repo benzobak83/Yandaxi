@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import geo
 import live
@@ -27,7 +27,8 @@ class Reports(unittest.TestCase):
         self.path.write_text(json.dumps({"result": {**self.state, **changes}}), "utf-8")
         return geo.read_report(self.path, False)
 
-    def test_isolated_verdict(self):
+    @patch("builtins.print")
+    def test_isolated_verdict(self, output):
         self.assertEqual(self.read(), self.state)
         self.assertIsNone(live._read_report(self.path, False))
         process = Mock(returncode=0)
@@ -35,6 +36,7 @@ class Reports(unittest.TestCase):
         self.assertEqual(live._monitor(process, self.path, 10, False, geo.read_report), 0)
         self.assertEqual(self.read(status="FAIL", failures=1)["status"], "FAIL")
         self.assertEqual(live._monitor(process, self.path, 10, False, geo.read_report), 1)
+        self.assertEqual([call.args[0]["status"] for call in output.call_args_list], ["PASS", "FAIL"])
         self.path.write_text('{"result":', "ascii")
         self.assertIsNone(geo.read_report(self.path, False))
 
