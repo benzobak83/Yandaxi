@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.5-trip.2 · Incoming offers
+
+- With the phone stowed, the bottom-right card shows the fare, ride class, pickup distance and both stops. The green Accept button counts down the remaining seconds.
+
 ## 0.4.5-trip.1 · Trip controls
 
 - Removed the Last order switch. Go offline from the receipt or while searching for the next fare.

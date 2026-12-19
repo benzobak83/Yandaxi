@@ -12,7 +12,7 @@
 
 ## Установка
 
-Для версии 0.4.5-trip.1 нужны Windows x64, GTA VI 1.0.2.1, VODKA и [VISE 0.9.0 с Luau](https://github.com/letilav0/VISE/releases/tag/v0.9.0). В разделе `[vise]` файла `vise.ini` оставьте `game_tick = frame`.
+Для версии 0.4.5-trip.2 нужны Windows x64, GTA VI 1.0.2.1, VODKA и [VISE 0.9.0 с Luau](https://github.com/letilav0/VISE/releases/tag/v0.9.0). В разделе `[vise]` файла `vise.ini` оставьте `game_tick = frame`.
 
 Yandaxi Taxi теперь открывается прямо на экране игрового телефона персонажа. Если экран недоступен, приложение переключится на компактный вид. Когда телефон убран, нажмите **Enter / A**, чтобы принять заказ, или **Delete / X**, чтобы пропустить.
 

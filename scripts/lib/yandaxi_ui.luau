@@ -20,14 +20,19 @@ function UI.layout(w:number, h:number, x:any, y:any, rw:any, rh:any): (number, n
     return w*(x+rw/2)-205*k, h*(y+rh/2)-419*k, k
 end
 
-local function numberLabel(ui:any,x:number,y:number,k:number,value:string, cx:number, cy:number, size:number, white:boolean?, language:string?)
+local function numberWidth(value:string, size:number):number
+    local width = 0
+    for i=1,#value do width += (widths[value:sub(i,i)] or 0.55)*size end
+    return width
+end
+
+local function numberLabel(ui:any,x:number,y:number,k:number,value:string, cx:number, cy:number, size:number, white:boolean?, language:string?, strip:string?)
     local glyphs = if language == "ru" then "0123456789$.,kmc~" else "0123456789$.,kms~"
-    local atlas = assets(language) .. "digits.png"
+    local atlas = assets(language) .. (strip or "digits.png")
     local px = size*k
     local cell = 64/76*px
     local top = y+cy*k-48/76*px
-    local left = x+cx*k
-    for i=1,#value do left -= (widths[value:sub(i,i)] or 0.55)*px/2 end
+    local left = x+cx*k-numberWidth(value,px)/2
     local c = if white then 1 else 0.11
     for i=1,#value do
         local ch = value:sub(i,i)
@@ -38,7 +43,7 @@ local function numberLabel(ui:any,x:number,y:number,k:number,value:string, cx:nu
             ui.push_clip_rect(gx,top,cell,1.5*cell)
             local ok = ui.draw_image(atlas,gx-(index-1)*cell,top,#glyphs*cell,1.5*cell,c,c,c,1)
             ui.pop_clip_rect()
-            if not ok then error("missing digits.png") end
+            if not ok then error("missing "..atlas) end
         end
         left += advance
     end
@@ -116,29 +121,35 @@ end
 
 -- Short dispatch card for driving with the phone put away.
 function UI.offer(ui:any,ride:any,pad:string,language:string?)
-    local x,y=1440,716
-    ui.draw_rect(x,y,392,242,0.07,0.07,0.09,0.96,16)
-    ui.draw_rect(x,y,392,64,1,0.83,0.04,1,16)
-    local meters=math.ceil(ride.meters)
-    numberLabel(ui,x,y,1,"$"..ride.amount,66,32,34,false,language)
-    numberLabel(ui,x,y,1,tostring(meters).." m",210,32,25,false,language)
-    numberLabel(ui,x,y,1,tostring(math.ceil(ride.remaining))..(if language=="ru" then " c" else " s"),340,32,24,false,language)
-    ui.draw_rect(x,y+64,392,106,1,1,1,1,0)
-    ui.draw_image(root.."r_ab.png",x+17,y+85,29,64,1,1,1,1)
+    -- Keep the bottom-right anchor. Rounded layers are baked by tools/offer-card.cjs.
+    local x,y=1440,722
+    local dir=assets(language)
+    ui.draw_image(dir.."hud_card.png",x,y,392,236,1,1,1,1)
+    numberLabel(ui,x,y,1,"$"..ride.amount,50,37,37,false,language)
+    ui.draw_image(dir..(if ride.economy then "hud_eco.png" else "hud_comfort.png"),x+91,y+21,96,32,1,1,1,1)
+    local meters=ride.meters
+    local distance=if meters<1000 then tostring(math.ceil(meters)).." m" else string.format("%.1f km",meters/1000)
+    if language=="ru" then distance=string.gsub(distance,"%.",",") end
+    if ride.estimate then distance="~"..distance end
+    local size=math.min(21,80/numberWidth(distance,1))
+    local width=numberWidth(distance,size)
+    ui.draw_image(dir.."hud_pickup.png",x+374-width-99,y+22,94,30,1,1,1,1)
+    numberLabel(ui,x,y,1,distance,374-width/2,37,size,true,language,"hud_distance.png")
     for i,id in {ride.from,ride.to} do
-        local left,top=x+57,y+75+(i-1)*42
+        local left,top=x+54,y+82+(i-1)*36
         ui.push_clip_rect(left,top,320,36)
         ui.draw_image(root.."r_places.png",left-(id%6)*320,top-math.floor(id/6)*36,1920,2016,1,1,1,1)
         ui.pop_clip_rect()
     end
     local device=if pad=="dualshock" or pad=="dualsense" then "ps" elseif pad=="none" then "kb" else "xbox"
-    local left=if language=="ru" then (if device=="kb" then 0 else 54) else (if device=="kb" then 60 else 112)
-    local width=if language=="ru" then (if device=="kb" then 324 else 272) else (if device=="kb" then 216 else 192)
-    local start=x+196-width/2
-    ui.push_clip_rect(start,y+178,width,48)
-    ui.draw_image(assets(language)..device.."_offer.png",start-left,y+178,510,48,1,1,1,1)
-    ui.pop_clip_rect()
-    ui.draw_rect(x,y+236,392*math.clamp(ride.remaining/15,0,1),6,1,0.83,0.04,1,0)
+    local remaining=math.clamp(ride.remaining,0,15)
+    if remaining>0 then
+        ui.push_clip_rect(x+176,y+168,198*remaining/15,52)
+        ui.draw_image(dir.."hud_fill.png",x+176,y+168,198,52,1,1,1,1)
+        ui.pop_clip_rect()
+    end
+    ui.draw_image(dir.."hud_"..device..".png",x+18,y+168,356,52,1,1,1,1)
+    numberLabel(ui,x,y,1,tostring(math.ceil(remaining))..(if language=="ru" then " c" else " s"),346,194,19,true,language)
 end
 
 function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, language:string?): boolean?

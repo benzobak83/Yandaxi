@@ -3,6 +3,7 @@
 const fs=require('node:fs'), path=require('node:path');
 const {execFileSync}=require('node:child_process');
 const {chromium}=require('playwright-core');
+const offerCard=require('./offer-card.cjs');
 const files=JSON.parse(execFileSync('python',['-c',
     "import runpy,json;print(json.dumps(runpy.run_path('tools/release.py')['FILES']))"]));
 const root='scripts/media/yandaxi/';
@@ -16,22 +17,27 @@ async function pack(images) {
         const scale=name==='pixel.png'?1:.8;
         items.push({name,image,w:Math.ceil(image.width*scale),h:Math.ceil(image.height*scale)});
     }
-    const pages=[],rects={};
-    let x,y,row,ctx;
+    const pages=[],rects={},rows=[];
     for(const {name,image,w,h} of items.sort((a,b)=>b.h-a.h||b.w-a.w)) {
         if(w+2*padding>size || h+2*padding>size) throw Error(name);
-        if(ctx && x+w+padding>size) { x=padding; y+=row+2*padding; row=0; }
-        if(!ctx || y+h+padding>size) {
-            const canvas=document.createElement('canvas');
-            canvas.width=canvas.height=size;
-            pages.push(canvas);
-            ctx=canvas.getContext('2d');
-            ctx.imageSmoothingQuality='high';
-            x=y=padding;row=0;
+        // Fill spare row ends before allocating another VISE picture.
+        let row=rows.find(r=>h<=r.h && r.x+w+padding<=size);
+        if(!row) {
+            const prev=rows.at(-1);
+            let y=prev ? prev.y+prev.h+2*padding : padding;
+            if(!prev || y+h+padding>size) {
+                const canvas=document.createElement('canvas');
+                canvas.width=canvas.height=size;
+                canvas.getContext('2d').imageSmoothingQuality='high';
+                pages.push(canvas);
+                y=padding;
+            }
+            row={page:pages.length,x:padding,y,h};
+            rows.push(row);
         }
-        ctx.drawImage(image,x,y,w,h);
-        rects[name]=[pages.length,x,y,w,h];
-        x+=w+2*padding;row=Math.max(row,h);
+        pages[row.page-1].getContext('2d').drawImage(image,row.x,row.y,w,h);
+        rects[name]=[row.page,row.x,row.y,w,h];
+        row.x+=w+2*padding;
     }
     return {rects,pages:pages.map(p=>p.toDataURL().split(',')[1])};
 }
@@ -66,7 +72,9 @@ async function pack(images) {
                     },line);
                 }
             }
+            Object.assign(images,await page.evaluate(offerCard,lang));
             const {rects,pages}=await page.evaluate(pack,images);
+            if(pages.length!==2)throw Error('Release expects two atlas pages per language');
             rows.push('    '+lang+' = {');
             for (const [name,rect] of Object.entries(rects)) rows.push('        ["'+name+'"]={'+rect.join(',')+'},');
             rows.push('    },');
