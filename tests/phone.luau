@@ -821,7 +821,7 @@ for _,mode in {"measured","broken","late","unknown","damaged","paused"} do
         continue
     end
     assert(ride.tripSource=="curve" and math.round(ride.tripMeters)==1144)
-    assert(ride.amount==30 and ride.urgent and math.ceil(ride.seconds)==130)
+    assert(ride.amount==30 and ride.urgent and math.ceil(ride.seconds)==85)
     press(p,"A")
     s.at(1)
     p.step(4300)
@@ -835,7 +835,7 @@ for _,mode in {"measured","broken","late","unknown","damaged","paused"} do
         assert(ride.seconds==remaining)
         p.paused=false
     elseif mode=="late" then
-        p.step(131000)
+        p.step(90000) -- after the new deadline, before the old one
         assert(ride.seconds==0)
     elseif mode=="damaged" then
         s.body=0.6
@@ -846,13 +846,13 @@ for _,mode in {"measured","broken","late","unknown","damaged","paused"} do
     p.step()
     local bill=ride.receipt
     assert(bill and bill.base==30 and bill.rushWon==(mode~="late"),mode)
-    assert(bill.tip==(if mode=="late" then 1 elseif mode=="damaged" then 0 else 3))
+    assert(bill.tip==(if mode=="late" then 1 else 3))
     if mode=="unknown" then
         assert(bill.result=="unknown" and not ride.history[1] and ride.income==0)
     else
         assert(bill==ride.history[1] and ride.income==bill.amount and s.balance==100+bill.amount)
     end
-    if mode=="damaged" then assert(bill.review=="damage" and bill.stars==1) end
+    assert(bill.stars==5 and bill.review==(if mode=="late" then "great" else "rush"))
     p.step(1600)
     assert(s.writes==1)
 end
@@ -1205,7 +1205,7 @@ do
     local s=p.sim
     s.inside,s.sitting,s.walking,s.mute=true,2,false,true
     p.step()
-    assert(p.subtitle=="media/yandaxi/caption_hello.png")
+    assert(not p.subtitle and s.greeted==1)
     press(p,"B")
     s.at(2)
     p.step()
@@ -1246,34 +1246,45 @@ for _,lang in {"ru","en"} do
         press(p,"B")
         s.inside,s.sitting,s.walking,s.mute=true,2,false,true
         p.step() -- board -> drive
-        local expected=if lang=="ru" then "media/yandaxi/caption_"..(if seed==1 then "coffee" else "music")..".png"
-            elseif seed==1 then "Passenger  No lid on my coffee. I've got both hands on it!"
-            else "Passenger  If I start singing along, just turn it up."
+        assert(not p.subtitle and s.greeted==1)
         for ms=125,16000,125 do
             p.step(125)
-            local visible=ms>=9000 and ms<12500
-            assert((p.subtitle==expected)==visible,lang.." "..seed.." "..ms)
+            assert(not p.subtitle,lang.." "..seed.." "..ms)
             if ms==10000 then
                 p.paused=true
                 p.step(5000)
                 assert(not p.subtitle)
                 p.paused=false
                 p.step(0)
-                assert((p.subtitle==expected)==visible)
+                assert(not p.subtitle)
             end
         end
         assert(not p.subtitle and ledger.payments==0)
+        s.vx,s.speed=7,13
+        p.step(800)
+        s.vx,s.speed=0,0
+        local complaint=if lang=="ru" then "media/yandaxi/caption_turn.png"
+            else "Passenger  Easy on the turns, I get carsick!"
+        assert(p.subtitle==complaint)
+        p.paused=true
+        p.step(5000)
+        assert(not p.subtitle)
+        p.paused=false
+        p.step(0)
+        assert(p.subtitle==complaint)
+        p.step(3000)
+        assert(not p.subtitle)
         s.at(2)
         p.step()
         assert(ledger.payments==0)
         s.inside,s.sitting,s.walking=false,nil,true
         p.step()
         p.step(3000)
-        assert(ledger.payments==1 and ledger.balance==134 and p.plays==2)
+        assert(ledger.payments==1 and ledger.balance==132 and p.plays==2)
         assert(s.reads==0 and s.writes==0 and s.balance==100 and not stored)
     end
 end
-print("PASS seeded chatter, muted RU/EN HUD, pause, same tip and next offer")
+print("PASS quiet drive, muted RU/EN turn complaint, pause, rating penalty and next offer")
 
 for _,result in {"bank","wallet","unknown","open","failedSearch"} do
     local p=rig()

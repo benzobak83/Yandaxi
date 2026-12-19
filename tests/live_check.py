@@ -278,7 +278,10 @@ class Package(unittest.TestCase):
             with patch.object(release, "ROOT", root), patch.object(release, "build_locale_plugin", return_value=b"stub"):
                 release.build(None, None)
             with zipfile.ZipFile(root / "dist" / release.NAME) as archive:
-                self.assertEqual(sum("/caption_" in name for name in archive.namelist()), 8)
+                self.assertEqual(
+                    {name for name in archive.namelist() if "/caption_" in name},
+                    {f"scripts/media/yandaxi/caption_{key}.png" for key in ("bye", "curt", "damage", "speed", "turn")},
+                )
                 paths = "\n".join(archive.namelist()) + "\n" + archive.read("Install.ps1").decode("utf-8-sig")
                 self.assertNotRegex(paths.lower(), r"tests[/\\]|contributing\.md|live[_\.]|yandaxi_live|[/\\]\.data[/\\]")
 

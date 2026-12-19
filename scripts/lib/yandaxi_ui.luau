@@ -95,6 +95,7 @@ local cityCells: {[string]:{number}} = {
     won={2,865,154,38},
     ecoOnly={160,865,128,34},
     declineRush={292,865,350,48},
+    review_rush={646,865,350,44},
 }
 
 local function decimal(value:string,language:string?):string
@@ -198,14 +199,11 @@ function UI.timer(ui:any,ride:any,w:number,h:number,language:string?)
 end
 
 local dialogue: {[string]:string} = {
-    hello="Hi there!",
     bye="Thanks, have a good one!",
     curt="Well, thanks... Bye.",
-    speed="Slow down a little? I'm in no rush.",
+    speed="Could you slow down a little?",
     turn="Easy on the turns, I get carsick!",
     damage="Hey! Watch it!",
-    coffee="No lid on my coffee. I've got both hands on it!",
-    music="If I start singing along, just turn it up.",
 }
 
 function UI.caption(ui:any,key:string,language:string?)

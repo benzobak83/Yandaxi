@@ -7,7 +7,7 @@ local function create()
         scans=0, spawns=0, claims=0, releases=0, leaves=0, deleted=0, stopped=0, entered={}, routes={},
         paths={}, active={}, x=1320, y=211, z=2.1, fx=1717, fy=174, fz=2.1,
         hidden=true, ready=true, walking=true, load=1, api=true, body=1, engine=1, healthReads=0, clears=0,
-        rolls={}, draws=0, chatDraws=0, lines={},
+        rolls={}, draws=0, lines={},
     }
     -- Fixed known kerbs for the lifecycle tests. Production dispatch has
     -- its own tests using the complete map.
@@ -23,10 +23,6 @@ local function create()
     end
     function sim.random(low,high)
         if low==2 and high==10 then return sim.delay or 2 end
-        if low==1 and high==3 then
-            sim.chatDraws += 1
-            return sim.chat or 3
-        end
         sim.draws += 1
         local value = sim.rolls[sim.draws] or 80 -- no tip
         assert(low <= value and value <= high)
@@ -203,7 +199,7 @@ local function create()
             sim.validGreeting = a==fare and sim.claimed and sig=="h,sbuf->b" and buffer.readu32(b,0x10)==0xDA68DAB1
                 and buffer.readu32(b,0x1C)==0xA7D938A5 and buffer.readu8(b,0x46)==1
             if sim.mute then error("missing audio") end
-            if sim.refuse and not sim.inside then return false end
+            if sim.refuse then return false end
             return true
         end
         if name=="ENTITY::GET_ENTITY_VELOCITY" then

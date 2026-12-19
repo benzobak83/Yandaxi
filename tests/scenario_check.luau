@@ -23,15 +23,14 @@ local function replay(seed, roll, urgency, action)
         assert(r.phase=="board" and s.entered[entry])
         s.walking, s.inside, s.sitting = false, true, s.entered[entry]
         step()
-        assert(r.phase=="drive" and r.caption=="hello")
+        assert(r.phase=="drive" and not r.caption and s.validGreeting)
     end
     local function checkDefault()
-        assert(r.phase=="offer" and r.from==45 and r.to==164 and s.chatDraws==0)
-        s.chat = 1
+        assert(r.phase=="offer" and r.from==45 and r.to==164)
         step("accept")
         assert(drawUrgency(1,100)==80 and s.draws==1)
         board()
-        assert(s.chatDraws==1 and r.chat=="coffee")
+        assert(s.draws==1 and not r.caption)
         assert(random(1,100)==80 and s.draws==2)
     end
     if action=="replan" then s.off = 1 end -- first pickup probe misses the kerb
@@ -47,7 +46,7 @@ local function replay(seed, roll, urgency, action)
     step(nil, delay)
     assert(r.phase=="offer" and r.from==places[1].label and r.to==places[3].label)
     s.delay = 9
-    local chat, tip
+    local tip
     if action~="skip" then
         step("accept")
         assert(r.phase=="pickup")
@@ -66,7 +65,6 @@ local function replay(seed, roll, urgency, action)
         step("accept")
     else
         board()
-        chat = r.chat
         s.at(2)
         step()
         assert(r.phase=="exit" and s.writes==0)
@@ -78,17 +76,17 @@ local function replay(seed, roll, urgency, action)
     assert(r.phase=="checking" and r.delay==9)
     step(nil, 9)
     checkDefault()
-    return delay, chat, tip
+    return delay, tip
 end
 
-local a,b,c = replay(130,50)
-local d,e,f = replay(130,50)
-assert(a==d and b==e and c==2 and f==2)
-local alt,_,noTip = replay(131,51)
+local a,c = replay(130,50)
+local d,f = replay(130,50)
+assert(a==d and c==2 and f==2)
+local alt,noTip = replay(131,51)
 assert(alt~=a and noTip==0)
-local seedDelay,seedChat,seedTip = replay(130)
-local againDelay,againChat,againTip = replay(130)
-assert(seedDelay==againDelay and seedChat==againChat and seedTip==againTip and seedTip==2)
+local seedDelay,seedTip = replay(130)
+local againDelay,againTip = replay(130)
+assert(seedDelay==againDelay and seedTip==againTip and seedTip==2)
 for _=1,2 do
     local probe = create()
     local first, draw = scenario({seed=130,pickup=1,destination=3},places,probe.dispatch,probe.random)
@@ -101,10 +99,10 @@ for _,urgency in {"urgent","ordinary"} do
     for _,action in {"skip","cancel","replan"} do
         replay(130,1,urgency,action)
     end
-    -- For seed 131 the second draw would miss the tip, but the third earns it.
-    local delay,chat,tip = replay(131,nil,urgency)
-    assert(delay==alt and tip==2 and chat=="music")
-    local _,_,explicit = replay(131,51,urgency)
+    -- For seed 131 the second draw now determines the tip.
+    local delay,tip = replay(131,nil,urgency)
+    assert(delay==alt and tip==0)
+    local _,explicit = replay(131,51,urgency)
     assert(explicit==0)
 end
 print("PASS urgency and tips reset after completion, skip, cancellation or road replan")
@@ -124,7 +122,7 @@ for _,case in {
     plain()
     assert(rideDraw(2,10)==control(2,10))
     assert(drawUrgency(1,100)==case.expected and probe.draws==1)
-    assert(rideDraw(1,3)==control(1,3) and rideDraw(1,100)==control(1,100))
+    assert(rideDraw(1,100)==control(1,100))
     assert(drawUrgency(1,100)==80 and probe.draws==2)
 end
 print("PASS one independent seeded urgency draw with defaults before and after")

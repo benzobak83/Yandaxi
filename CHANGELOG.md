@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.6-city.6 · Local test build
+
+- Reduced rush deadlines by 35%. Arrive on time for five stars and a thank-you for punctuality. Speed and sharp turns no longer lower rush ratings.
+- Passengers greet the driver by voice once seated. Removed coffee and music chatter. Driving reactions remain.
+
 ## 0.4.6-city.5 · Local test build
 
 - Start the passenger request on nearby acceptance, check both sides of the street and accept short pedestrian paths that omit the starting point.

@@ -29,8 +29,9 @@ local function quote(economy: boolean, rating: number?, tripMeters: number?, dem
     return math.max(8, math.round(raw + 1e-12)), multiplier
 end
 
-local function review(stars: number?, why: string?, regular: boolean): string?
+local function review(stars: number?, why: string?, regular: boolean, rushWon: boolean?): string?
     if not stars or not integer(stars, 1, 5) then return nil end
+    if rushWon then return "rush" end
     if why and complaints[why] then return why end
     if stars < 4 then return nil end
     return if regular then "regular" else "great"
@@ -107,10 +108,10 @@ function City.new(random: ((number, number) -> number)?, saved: string?, save: (
     function city.rush(tripMeters: number?, forceUrgent: boolean?): number?
         if not tripMeters or not usable(tripMeters) or forceUrgent == false then return nil end
         if not forceUrgent and (roll(1, 100) or 101) > 10 then return nil end
-        -- Match the I-06 prototype, rounding travel time up to a millisecond.
+        -- Keep 65% of the entire previous allowance, including the stop buffer.
         local ms = math.floor(tripMeters * 100)
         if tripMeters > ms / 100 then ms += 1 end
-        return (15000 + ms) / 1000
+        return (15000 + ms) * 65 / 100000
     end
 
     return city

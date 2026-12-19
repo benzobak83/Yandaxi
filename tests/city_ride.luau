@@ -1,5 +1,6 @@
 -- Ride owns the lifecycle. A deterministic City records the inputs it sees,
 -- while fake_world exercises actual seat, GPS, health and account handling.
+local City = require("../scripts/lib/yandaxi_city")
 local Ride = require("../scripts/lib/yandaxi_ride")
 local Game = require("../scripts/lib/yandaxi_game")
 local create = require("./fake_world")
@@ -50,10 +51,7 @@ local function rig()
         s.tipped = true
         return if won then 100 elseif regular then 10 else 1
     end
-    function city.review(stars,why,regular)
-        assert(stars)
-        return why or (if regular then "regular" else "great")
-    end
+    city.review = City.new().review
     function city.complete(id,stars)
         s.completions += 1
         assert(id==12 and s.writes==s.completions)
@@ -270,18 +268,41 @@ for _,mode in {"late","moving","delay","no health","lost health","damage"} do
     end
     local row = s.drop(if mode=="late" then 10.001 elseif mode=="delay" then 4 else 0)
     assert(s.writes==1 and s.completions==1 and r.count==1 and row.base==63)
-    if mode=="no health" or mode=="lost health" then
-        assert(not row.stars and not row.review and row.tip==0 and not s.saved and not s.completed)
-        assert(r.ratings=="4" and row.amount==63)
-    elseif mode=="damage" then
-        assert(row.review=="damage" and row.stars==3 and s.completed==3 and s.saved=="43")
-    elseif mode=="delay" then
-        assert(row.rushWon and row.seconds==2 and row.tip==100)
+    if mode~="late" and mode~="moving" then
+        assert(row.rushWon and row.tip==100 and row.stars==5 and not row.why)
+        assert(row.review=="rush" and s.completed==5 and s.saved=="45" and r.caption=="bye")
+        if mode=="delay" then assert(row.seconds==2) end
     else
         assert(not row.rushWon and row.seconds==0 and row.tip==1 and row.stars==5 and s.saved=="45")
     end
 end
-print("PASS late arrival preserves normal tip and stars, first stop freezes time, missing health and damage")
+print("PASS on-time rush guarantees five stars even with missing health, damage or delayed exit")
+
+for _,mode in {"on time","late","late damage","declined"} do
+    local s,r = rig()
+    s.offer()
+    if mode=="declined" then s.tick(0,"left") end
+    s.drive()
+    s.vx,s.speed=7,13
+    for _=1,3 do s.tick(0.2) end
+    assert(r.caption=="turn" and s.lines[1]==0x26EE6CFC)
+    s.vx,s.speed=0,36
+    for _=1,36 do s.tick(0.2) end
+    assert(r.caption=="speed" and s.lines[2]==0x26EE6CFC)
+    s.speed=0
+    if mode=="late damage" then s.body=0.96 end
+    local row=s.drop(if mode=="on time" then 2.2 else 2.201)
+    assert(s.writes==1 and s.completed==row.stars and row==r.history[1])
+    if mode=="declined" then
+        assert(not row.urgent and row.stars==3 and row.review=="speed" and r.caption=="curt")
+    elseif mode=="late damage" then
+        assert(not row.rushWon and row.stars==3 and row.review=="damage" and r.caption=="curt")
+    else
+        assert(row.rushWon==(mode=="on time") and row.stars==5 and s.saved=="45")
+        assert(not row.why and r.caption=="bye" and row.review==(if row.rushWon then "rush" else "great"))
+    end
+end
+print("PASS rush retains audible complaints without turn or speed penalties, refusal restores penalties")
 
 do
     local s,r = rig()
@@ -330,6 +351,32 @@ do
     assert(r.phase=="home" and r.reason=="lost" and s.writes==0 and s.completions==0)
 end
 print("PASS missing seat index requires in-cab confirmation for an on-time stop and actual exit for payment")
+
+for _,regular in {true,false} do
+    for _,elapsed in {48.75,48.751} do
+        local s,r = rig()
+        -- Use production rush and tip rules for a 600 m trip. A roll of 60
+        -- earns a tip only for a regular. Missing health cannot erase a win.
+        local rules=City.new(function(low,high)
+            return if high==100 then 60 else low
+        end)
+        r.city.rush,r.city.tip=rules.rush,rules.tip
+        r.dev.urgent,r.dev.regular=true,regular
+        s.drive()
+        assert(r.limit==48.75 and r.regular==regular)
+        s.engine=nil
+        local row=s.drop(elapsed)
+        if elapsed==48.75 then
+            assert(row.rushWon and row.review=="rush" and row.stars==5 and s.saved=="45")
+            assert(row.tip==(if regular then 3 else 0))
+        else
+            assert(not row.rushWon and not row.review and not row.stars and row.tip==0)
+            assert(not s.saved and not s.completed and row.amount==row.base)
+        end
+        assert(s.writes==1 and s.balance==100+row.amount)
+    end
+end
+print("PASS production deadline, regular tip threshold and late missing health")
 
 for _,mode in {"skip","exit","throw","uncertain"} do
     local s,r = rig()

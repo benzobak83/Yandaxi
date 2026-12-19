@@ -55,7 +55,7 @@ local function replay(model, history, seed, meters, telemetry, urgency, accept)
     -- Both clocks advance together. Distances are synthetic, never read from pickup.
     for ms=250,meters*100-250,250 do
         step(nil,0.25)
-        if ms==9000 then assert(r.caption==(if seed==130 then "music" else "coffee")) end
+        assert(not r.caption)
         assert(request.tick(250,false,r.distance,false)==nil)
     end
     s.at(2)
@@ -78,7 +78,7 @@ local function replay(model, history, seed, meters, telemetry, urgency, accept)
         assert(tips==nil)
     end
     assert(request.compare(exit,bill.tip,10,10)==nil and quote.base==frozen)
-    assert(s.draws==0 and s.chatDraws==0 and bill.tip==(if telemetry then 2 else 0))
+    assert(s.draws==0 and bill.tip==(if telemetry then 2 else 0))
     assert(bill.amount==(if telemetry then 34 else 32))
     assert(s.writes==1 and s.balance==100+bill.amount and #r.history==1)
     assert(r.ratings==history..(if telemetry then "5" else ""))

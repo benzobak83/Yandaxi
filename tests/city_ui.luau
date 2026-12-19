@@ -6,7 +6,7 @@ local preview = ...
 local function fixture()
     local receipt = {from=147,to=268,base=256,tip=100,amount=356,stars=5,income=123456,
         result="bank",tripMeters=12345,tripEstimate=true,demand=1.5,multiplier=1.1,
-        economy=false,regular=true,client=10,urgent=true,rushWon=true,review="regular"}
+        economy=false,regular=true,client=10,urgent=true,rushWon=true,review="rush"}
     local ride:any = table.clone(receipt)
     ride.rushWon,ride.economy=nil,true
     ride.amount,ride.meters,ride.estimate=receipt.base,532,true
@@ -21,6 +21,7 @@ local function render(ride,lang,page,pad)
     local folded=page=="folded"
     local hud=folded or page=="timer" or page=="mini"
     local w,h=if hud then 1920 else 410,if hud then 1080 else 838
+    local rushReviews=0
     local clip,places,tiles,digits,images,content=nil,{},{},{},{},{}
     local function trace(...)
         if preview==lang then print(...) end
@@ -60,6 +61,10 @@ local function render(ride,lang,page,pad)
                 assert(path=="media/yandaxi/atlas_city_"..lang..".png")
                 local u,v=math.round((clip[1]-x)*1024/width),math.round((clip[2]-y)*1024/height)
                 assert(u>=0 and v>=0 and u+clip[3]*1024/width<=1024 and v+clip[4]*1024/height<=1024)
+                if u==646 and v==865 then
+                    assert(clip[3]==350 and clip[4]==44)
+                    rushReviews+=1
+                end
                 if page~="income" or clip[3]<352 then table.insert(tiles,clip) end
             elseif name=="digits" or name=="hud_bill_paid" then
                 if page=="mini" then
@@ -104,6 +109,10 @@ local function render(ride,lang,page,pad)
         local count=if page=="income" then math.min(3,#ride.history) else 1
         assert(#places==2*count and places[1].id==147 and places[2].id==268,page)
     end
+    if page=="receipt" or page=="record" or page=="mini" then
+        local row=if page=="record" then ride.history[ride.cursor] else ride.receipt
+        assert(rushReviews==(if row.review=="rush" then 1 else 0),page)
+    end
     return table.concat(content),table.concat(digits),images,tiles
 end
 
@@ -112,13 +121,14 @@ if preview then
     -- Use a coherent illustrative order for the visual preview. The larger
     -- boundary values in fixture() are reserved for layout stress tests.
     local bill=ride.receipt
-    ride.economy,ride.locked,ride.tripMeters,ride.seconds=bill.economy,false,2800,295
+    local seconds=assert(require("../scripts/lib/yandaxi_city").new().rush(2800,true))
+    ride.economy,ride.locked,ride.tripMeters,ride.seconds=bill.economy,false,2800,seconds
     ride.amount=math.round((16+8*2.8)*1.2*ride.multiplier*ride.demand)
     bill.tripMeters,bill.base,bill.tip=ride.tripMeters,ride.amount,15
     bill.amount=bill.base+bill.tip
     bill.income=bill.amount
     for _,page in {"offer","folded","pickup","drive","timer","receipt","profile","income","mini"} do
-        if page=="drive" then ride.seconds=295-ride.elapsed end
+        if page=="drive" then ride.seconds=seconds-ride.elapsed end
         render(ride,preview,page,"none")
     end
     return
@@ -179,7 +189,7 @@ for _,lang in {"ru","en"} do
     local noTime,shown=render(ride,lang,"offer","none")
     assert(noTime~=regular and shown==partial)
     local reviews={}
-    for i,review in {"great","regular","damage","speed","turn","damage_speed","damage_turn"} do
+    for i,review in {"great","regular","damage","speed","turn","damage_speed","damage_turn","rush"} do
         ride.receipt.review=review
         ride.history[1]=table.clone(ride.receipt)
         local bill=render(ride,lang,"receipt","xbox")

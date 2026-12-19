@@ -124,7 +124,7 @@ do
     assert(s.spawns==1 and not r.boardTime and not s.facing and s.scans==2)
     s.x-=80
     s.tick()
-    assert(s.facing and s.greeted==1 and #s.entered==0)
+    assert(s.facing and not s.greeted and not r.caption and #s.entered==0)
     s.at(1)
     s.tick()
     assert(r.phase=="board" and s.target and not r.reason)
@@ -399,20 +399,20 @@ do
     s.dead=s.fare
     s.tick()
     assert(r.phase=="pickup" and not r.passenger and s.releases==1 and s.stopped==0)
-    assert(s.chatDraws==0 and not r.chat)
+    assert(not s.greeted and not r.caption)
     s.dead,s.speed=nil,0
     s.spawnArrival(true)
     s.fx,s.fy=s.x+1.5,s.y
     s.tick(0.25)
     assert(r.phase=="board" and s.claims==2 and s.spawns==2)
-    s.chat,s.inside,s.walking=1,true,false
+    s.inside,s.walking=true,false
     s.tick()
-    assert(r.phase=="board" and not r.chat and s.chatDraws==0)
+    assert(r.phase=="board" and not s.greeted and not r.caption)
     s.sitting=s.entered[1]
     s.tick()
-    assert(r.phase=="drive" and s.chatDraws==1 and r.caption=="hello")
+    assert(r.phase=="drive" and s.greeted==1 and not r.caption)
     s.tick(9)
-    assert(r.caption=="coffee" and s.chatDraws==1)
+    assert(not r.caption and s.greeted==1)
 end
 print("PASS preload, concealed spawn, no ambient fallback and lost reservation recovery")
 
@@ -801,7 +801,7 @@ for _, failure in {"gone","dead","vehicle","drivable","failRoute"} do
     local s,r = rig()
     if failure == "failRoute" then s.failRoute = 2 end
     s.drive()
-    if failure == "failRoute" then assert(s.chatDraws==0 and not r.chat) end
+    if failure == "failRoute" then assert(not s.greeted and not r.caption) end
     if failure == "gone" then s.gone = s.fare
     elseif failure == "dead" then s.dead = s.player
     elseif failure == "vehicle" then s.vehicle = "other"
@@ -1182,7 +1182,7 @@ do
     assert(r.phase=="pickup")
     s.x=s.routes[1].x+16
     s.tick(4)
-    assert(r.phase=="board" and s.greeted==1 and s.onFootGreeting)
+    assert(r.phase=="board" and not s.greeted and not r.caption)
     s.inside,s.sitting,s.walking=true,2,false
     s.tick()
     assert(r.phase=="drive" and s.validGreeting)
@@ -1200,7 +1200,7 @@ for _,mode in {"speed","slide","brief","combined","missing","turn","repeat"} do
     s.mute=true
     s.noVelocity=mode=="missing"
     s.drive()
-    assert(s.validGreeting and s.greeted==2) -- optional audio failed outside and inside
+    assert(s.validGreeting and s.greeted==1 and not r.caption) -- optional audio failed after seating
     if mode=="combined" then s.body=0.99 end
     for i=1,(if mode=="brief" then 14 elseif mode=="repeat" then 60 else 16) do
         s.speed=36
@@ -1213,7 +1213,7 @@ for _,mode in {"speed","slide","brief","combined","missing","turn","repeat"} do
     complete(s)
     local expected=if mode=="missing" or mode=="brief" then 5 elseif mode=="combined" or mode=="repeat" then 3 else 4
     local why=if expected==5 then nil elseif mode=="combined" then "damage_speed" elseif mode=="turn" or mode=="slide" then "turn" else "speed"
-    assert(r.rating==expected and r.receipt.why==why and s.greeted==2 and s.writes==1,mode)
+    assert(r.rating==expected and r.receipt.why==why and s.greeted==1 and s.writes==1,mode)
 end
 print("PASS 16 m boundary, greeting once, unsupported voice/velocity, speed, slide, hard turn, combined and repeated penalties")
 
@@ -1371,19 +1371,19 @@ for _,mode in {"wave","refuse","noTurn","late"} do
         assert(not s.facing and s.claimed and not s.greeted)
         s.x-=60
         for _=1,20 do s.tick() end
-        assert(s.greeted==1 and s.validGreeting and s.onFootGreeting and not s.target)
+        assert(not s.greeted and not r.caption and not s.target)
         s.at(1)
     end
     s.tick(0)
     assert(r.phase=="board" and not s.target and s.entered[1]==2 and s.draws==0)
     s.inside,s.sitting,s.walking=true,2,false
     s.tick()
-    assert(r.phase=="drive" and s.greeted==(if mode=="refuse" then 2 else 1))
-    assert(s.onFootGreeting==(mode=="wave" or mode=="noTurn"))
+    assert(r.phase=="drive" and s.greeted==1 and s.validGreeting)
+    assert(not s.onFootGreeting and not r.caption)
     complete(s)
     assert(s.releases==1 and s.writes==1 and s.balance==132)
 end
-print("PASS face, one roadside greeting, declined speech, optional turn and arrival without a run-up")
+print("PASS face, one seated greeting, declined speech, optional turn and arrival without a run-up")
 
 -- A two-seater exposes one passenger seat (0). A coupe may report
 -- rear seats despite only having front doors.
@@ -1489,11 +1489,10 @@ do
 end
 do
     local s,r=rig()
-    s.chat=1
     s.drive()
-    assert(r.caption=="hello")
+    assert(not r.caption and s.greeted==1)
     s.tick(9)
-    assert(r.caption=="coffee")
+    assert(not r.caption)
     s.body=0.98
     s.tick(0.5)
     assert(r.caption=="damage" and s.lines[1]==0x26EE6CFC)
@@ -1503,130 +1502,58 @@ do
     complete(s)
     assert(r.caption=="curt" and s.lines[2]==0x3844C3A7)
 end
-print("PASS ten-second searches, rural spawn retries, invisible arrivals, late boarding, chatter and complaints")
+print("PASS ten-second searches, rural spawn retries, invisible arrivals, late boarding and complaints")
 
-for roll=1,3 do
-    local s,r=rig()
-    s.chat=roll
-    s.drive()
-    s.tick(8.75)
-    assert(s.chatDraws==1 and s.greeted==1 and r.caption=="hello")
-    r.caption=nil -- greeting expired in the HUD
-    s.tick(0.25)
-    local expected = if roll==1 then "coffee"
-        elseif roll==2 then "music" else nil
-    assert(r.caption==expected and not r.chat, tostring(roll))
-    if expected then assert(r.captionTime==3.5) end
-    r.caption=nil
-    s.tick(9)
-    assert(not r.caption and #s.lines==0 and s.chatDraws==1 and s.draws==0)
-    complete(s)
-    assert(r.caption=="bye" and r.rating==5 and s.draws==1 and s.chatDraws==1)
-end
-print("PASS single boarding roll, all three chat outcomes, greeting, no extra speech or penalty")
-
-for _,when in {8,9,10} do
-    local s,r=rig()
-    s.chat=1
-    s.drive()
-    if when>9 then
-        s.tick(9)
-        assert(r.caption=="coffee")
-    end
-    s.body=0.98
-    s.tick(if when>9 then 1 else when)
-    assert(r.caption=="damage" and not r.chat and #s.lines==1)
-    s.tick(9)
-    assert(r.caption=="damage")
-    complete(s)
-    assert(r.caption=="curt" and s.chatDraws==1)
-end
-for _,when in {8,9,10} do
-    local s,r=rig()
-    s.chat=2
-    s.drive()
-    if when>9 then s.tick(9) end
-    s.at(2)
-    s.tick(if when>9 then 1 else when)
-    assert(r.phase=="exit" and not r.chat and r.caption=="bye" and s.leaves==1)
-    s.inside,s.walking,s.sitting=false,true,nil
-    s.tick()
-    assert(r.phase=="checking" and not r.chat and r.caption=="bye")
-end
-print("PASS complaints and drop-off take priority before, during and after chatter")
-
-local function checkChatCleanup(roll,key,shown)
-    for _,action in {"cancel","reset","lost"} do
-        local s,r=rig()
-        s.chat=roll
-        s.drive()
-        if shown then s.tick(9) end
-        assert((if shown then r.caption else r.chat)==key)
-        if action=="reset" then
-            Ride.reset(r,true)
-            assert(r.phase=="home" and not r.caption)
-        elseif action=="lost" then
-            s.gone=s.fare
-            s.tick()
-            assert(r.reason=="lost")
-        else
-            s.tick(0,"skip")
-            assert(r.confirm and (if shown then r.caption else r.chat)==key)
-            s.tick(0,"skip")
-            assert(r.phase=="cancel" and not r.chat)
-            if shown then assert(not r.caption and not r.captionTime)
-            else assert(r.caption=="hello" and r.captionTime==2.8) end
-            s.inside,s.walking,s.sitting=false,true,nil
-            s.tick()
-            assert(r.phase=="home" and r.reason=="cancelled")
-        end
-        assert(not r.chat and r.caption~=key and s.writes==0)
-        if shown then assert(not r.captionTime) end
-        if action=="cancel" then
-            s.chat=3
-            s.tick(0,"accept")
-            assert(s.tick(2)=="alert")
-            s.tick(0,"accept")
-            s.at(3)
-            s.tick()
-            assert(r.phase=="board" and s.chatDraws==1 and not r.chat)
-            s.inside,s.walking,s.sitting=true,false,s.entered[2]
-            s.tick()
-            s.tick(9)
-            assert(r.phase=="drive" and s.chatDraws==2 and r.caption~=key)
-        end
-    end
-end
-local chatRolls = {[1]="coffee",[2]="music"}
-for roll,key in chatRolls do
-    checkChatCleanup(roll,key,false)
-    checkChatCleanup(roll,key,true)
-end
-print("PASS pending and visible chatter cleared on cancellation, reset and passenger loss")
-
-for roll,key in chatRolls do
-    local s,r=rig()
-    s.chat=roll
-    s.drive()
-    for _=1,539 do s.tick(1/60) end
-    assert(r.chat==key and r.caption=="hello")
-    s.tick(1/60)
-    assert(r.caption==key and not r.chat and s.chatDraws==1)
-end
 do
     local s,r=rig()
-    s.chat=1
     s.drive()
-    s.tick(9-2e-6)
-    assert(r.chat=="coffee")
-    s.tick(1.5e-6)
-    assert(r.caption=="coffee" and not r.chat)
+    for _=1,1200 do
+        s.tick(1/60)
+        assert(not r.caption and #s.lines==0)
+    end
+    assert(s.greeted==1 and s.draws==0)
+    complete(s)
+    assert(r.caption=="bye" and r.rating==5 and s.draws==1)
 end
-print("PASS chatter starts on frame 540 at 60 Hz and tolerates sub-microsecond drift")
+print("PASS no small talk or additional random draw on a quiet drive")
+
+for _,action in {"cancel","reset","lost"} do
+    local s,r=rig()
+    s.drive()
+    s.tick(9)
+    if action=="reset" then
+        Ride.reset(r,true)
+    elseif action=="lost" then
+        s.gone=s.fare
+        s.tick()
+        assert(r.reason=="lost")
+    else
+        s.tick(0,"skip")
+        assert(r.confirm)
+        s.tick(0,"skip")
+        assert(r.phase=="cancel")
+        s.inside,s.walking,s.sitting=false,true,nil
+        s.tick()
+        assert(r.reason=="cancelled")
+    end
+    assert(r.phase=="home" and not r.caption and s.writes==0)
+    if action=="cancel" then
+        s.tick(0,"accept")
+        assert(s.tick(2)=="alert")
+        s.tick(0,"accept")
+        s.at(3)
+        s.tick()
+        assert(r.phase=="board" and s.greeted==1)
+        s.inside,s.walking,s.sitting=true,false,s.entered[2]
+        s.tick()
+        s.tick(9)
+        assert(r.phase=="drive" and s.greeted==2 and not r.caption)
+    end
+end
+print("PASS no stray dialogue after cancellation, reset or passenger loss")
 
 for _,key in {"damage","bye","curt"} do
     local s,r=rig()
-    s.chat=1
     s.drive()
     if key~="bye" then
         s.body=0.98

@@ -7,7 +7,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 MEDIA = ROOT / "scripts/media/yandaxi"
 ATLAS = (ROOT / "scripts/lib/yandaxi_atlas.luau").read_text("utf-8")
-CAPTIONS = {"hello", "bye", "curt", "damage", "speed", "turn", "coffee", "music"}
+CAPTIONS = {"bye", "curt", "damage", "speed", "turn"}
 
 
 def check_language(lang):

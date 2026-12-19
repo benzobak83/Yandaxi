@@ -59,7 +59,7 @@ for percentile = 1, 100 do
             assert(c.tip(stars, regular, true) == ordinary * (if stars >= 4 then 3 else 1))
         end
     end
-    assert(c.rush(1000) == (if percentile <= 10 then 115 else nil))
+    assert(c.rush(1000) == (if percentile <= 10 then 74.75 else nil))
     local id, regular = City.new(draw, "AL").customer()
     assert(regular == (percentile <= 25) and id == (if regular then 1 else 2))
 end
@@ -84,18 +84,20 @@ local function unassessed(stars)
 end
 unassessed(nil)
 for _, stars in {0, 4.5, 6, math.huge, 0/0} do unassessed(stars) end
-assert(broken.rush(120, false) == nil and broken.rush(120, true) == 27 and calls == 0)
+assert(broken.rush(120, false) == nil and broken.rush(120, true) == 17.55 and calls == 0)
 assert(broken.tip(5, true, true) == 0 and broken.rush(1000) == nil and calls == 2)
 assert(broken.customer() == 1)
-for _, meters in {0.001, 1.1, 1.1000000000000003, 123.456, 4000, 30000} do
+for _, meters in {0.001, 1.1, 1.1000000000000003, 123.456, 1650, 4000, 30000} do
     local _, ms = Urgency.new(meters, first).status()
-    assert(city.rush(meters, true) == ms / 1000)
+    assert(city.rush(meters, true) == ms * 65 / 100000)
 end
 for _, why in {"damage", "speed", "turn", "damage_speed", "damage_turn"} do
     assert(city.review(4, why, true) == why and city.review(1, why, false) == why)
 end
 assert(city.review(5, nil, false) == "great" and city.review(5, nil, true) == "regular")
 assert(city.review(2, "unknown", true) == nil)
+assert(city.rush(1650, true) == 117 and city.rush(4000, true) == 269.75)
+assert(city.review(5, nil, true, true) == "rush")
 print("PASS city missing telemetry, review keys, deadlines, override and RNG failure")
 
 local saved, writes = "", 0

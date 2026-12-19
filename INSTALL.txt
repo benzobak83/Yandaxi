@@ -1,4 +1,4 @@
-YANDAXI TAXI 0.4.6-city.5   |   Windows x64   |   GTA VI 1.0.2.1
+YANDAXI TAXI 0.4.6-city.6   |   Windows x64   |   GTA VI 1.0.2.1
 
 РУССКИЙ
 
@@ -41,9 +41,10 @@ Backspace / B возвращает в профиль. Настройки дей�
 ограничение Комфорта по машине и срочные заказы. Они влияют на
 игровые деньги. Расстояния пока приблизительные. Если путь неизвестен,
 действуют обычные цены со спросом и без таймера. До принятия заказа
-нажмите Q / ←, чтобы снять срочность. При остановке в срок и оценке
-от 4 звёзд полученные чаевые умножаются на 3–10. Опоздание не снижает
-стоимость поездки.
+нажмите Q / ←, чтобы снять срочность. Если успеете остановиться у цели
+до конца отсчёта, получите 5 звёзд, а выпавшие чаевые умножатся на 3–10.
+В срочной поездке манёвры и скорость не снижают оценку. При опоздании
+учитывается урон машине, цена заказа сохраняется.
 
 Для смены языка снова запустите Install.cmd и завершите установку.
 При обновлении установщик сохранит ваш order.wav
@@ -88,8 +89,9 @@ for this session. Reset re-enables long trips, distance and rating
 pricing, vehicle eligibility for Comfort and rush trips. They affect
 in-game money. Distances are approximate. If no path is available, the
 regular fare with demand applies without a timer. Press Q / Left before
-accepting to remove urgency. Stopping on time with at least four stars
-multiplies earned tips by 3 to 10. Arriving late leaves the fare intact.
+accepting to remove urgency. Stopping at the destination on time earns
+five stars and multiplies any tips by 3 to 10. Speed and sharp turns do
+not lower rush ratings. If late, damage counts and the fare stays intact.
 
 Run Install.cmd again to update or change the language. The installer
 keeps your order.wav and rating.

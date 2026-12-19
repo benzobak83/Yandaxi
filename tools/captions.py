@@ -5,14 +5,11 @@ from PIL import Image, ImageDraw, ImageFont
 media = Path(__file__).resolve().parents[1] / "scripts/media/yandaxi"
 font = ImageFont.truetype(str(media / "PTSans-Bold.ttf"), 44)
 lines = {
-    "hello": "Здравствуйте!",
     "bye": "Спасибо, хорошего дня!",
     "curt": "Ну, спасибо... До свидания.",
-    "speed": "Можно помедленнее? Я не спешу.",
+    "speed": "Можно помедленнее?",
     "turn": "Полегче на поворотах, меня укачивает!",
     "damage": "Эй! Осторожнее!",
-    "coffee": "У меня кофе без крышки. Держу двумя руками!",
-    "music": "Если я начну подпевать, просто сделайте погромче.",
 }
 for key, line in lines.items():
     image = Image.new("RGBA", (1440, 88))

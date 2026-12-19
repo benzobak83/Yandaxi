@@ -43,7 +43,7 @@ for _,lang in {"ru","en"} do
         end
         if page=="home" then assert(ids[1]==72) end
     end
-    ride.caption="hello"
+    ride.caption="damage"
     screen.hud(UI,ride,"none",lang,"caption")
     screen.hud(UI,ride,"none",lang,"marker",{x=.2,y=.3})
     screen.release()
@@ -109,7 +109,7 @@ for _,lang in {"ru","en"} do
     end
     assert(#paths==3)
     print("PASS",lang,"folded card anchor, tariff, pickup, endpoints, device buttons and countdown")
-    for _,key in {"coffee","music"} do
+    for _,key in {"speed","turn"} do
         table.clear(sprites)
         screen.hud(UI,{caption=key},"none",lang,"caption")
         assert(#sprites==1 and sprites[1].name=="caption_"..key..".png")

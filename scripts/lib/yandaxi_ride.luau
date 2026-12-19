@@ -5,7 +5,6 @@ local BOARD_LIMIT = 30
 local EPSILON = 1e-6
 local TIP = 2
 local MAX_TIP, MAX_RUSH_TIP = 10, 100
-local chatter = {"coffee", "music"}
 local quality = {
     {loss=0.20, stars=1, chance=0},
     {loss=0.10, stars=2, chance=5},
@@ -59,10 +58,7 @@ end
 -- Losing the driver's seat while moving is a cancellation, never a drop-off.
 -- Wait for a stop before requesting exit, and never settle this order.
 local function cancel(r, reason)
-    r.confirm, r.chat = nil, nil
-    if table.find(chatter,r.caption) then
-        r.caption, r.captionTime = nil, nil
-    end
+    r.confirm = nil
     r.world.clearRoutes()
     clearRush(r)
     if r.passenger and r.world.alive() then
@@ -145,6 +141,8 @@ local function sampleDamage(r)
 end
 
 local function assess(r)
+    -- The first on-time stop decides the rating, even if health is unavailable.
+    if r.rushWon then return 5, r.city.tip(5,r.regular,true), nil end
     if sampleDamage(r)==nil then return nil, 0, nil end
     local loss = r.damageLoss
     local stars = 5
@@ -156,11 +154,14 @@ local function assess(r)
             end
         end
     end
-    stars = math.max(1,stars-r.motion.strikes)
-    local why = r.motion.reason
+    local why
+    if not r.urgent then
+        stars = math.max(1,stars-r.motion.strikes)
+        why = r.motion.reason
+    end
     if loss>0 then why = if why then "damage_"..why else "damage" end
     if r.city then
-        return stars, r.city.tip(stars,r.regular,r.rushWon==true), why
+        return stars, r.city.tip(stars,r.regular,false), why
     end
     local chance = if stars==5 then 50 else quality[stars].chance
     return stars, if r.random(1,100) <= chance then TIP else 0, why
@@ -210,7 +211,7 @@ local function quote(r)
 end
 
 local function speak(r,caption,line)
-    r.caption, r.captionTime, r.chat = caption, 2.8, nil
+    r.caption, r.captionTime = caption, 2.8
     local ok,said = pcall(r.world.say,line)
     return ok and said==true
 end
@@ -225,7 +226,7 @@ local function settle(r,player)
         receipt.economy, receipt.locked = r.economy, r.locked
         receipt.client, receipt.regular = r.client, r.regular
         receipt.urgent, receipt.seconds, receipt.rushWon = r.urgent, r.seconds, r.rushWon==true
-        if stars then receipt.review = r.city.review(stars,why,r.regular) end
+        if stars then receipt.review = r.city.review(stars,why,r.regular,receipt.rushWon) end
     end
     -- Commit terminal state before calling the external API. Even an exception
     -- after a real write cannot trigger another attempt on a future frame.
@@ -254,7 +255,7 @@ end
 local function replacePassenger(r)
     r.world.releasePassenger()
     r.phase,r.reason,r.passenger,r.seat = "pickup",nil,false,nil
-    r.entering,r.greeted,r.signalled = false,false,false
+    r.entering,r.signalled = false,false
     r.scan,r.stageTime = 0,0
     r.replacements+=1
     if r.replacements<=3 then r.world.preparePassenger(r.replacements) end
@@ -280,9 +281,8 @@ local function board(r, dt, player)
         if not w.route(true) then return cancel(r,"road") end
         r.health = w.health()
         r.motion = {time=0,fast=0,turn=0,cooldown=0,strikes=0}
-        if not r.greeted then r.greeted = speak(r,"hello","hello") end
-        -- The third outcome leaves the ride quiet.
-        r.chat = chatter[r.random(1,3)]
+        r.caption, r.captionTime = nil, nil
+        pcall(w.say,"hello")
         r.damageLoss, r.takingDamage = 0,false
         r.missedSamples, r.engineWear = 0,false
         r.damageTimer, r.complaintTimer = 0,0
@@ -458,7 +458,7 @@ local function update(r, player, dt, command)
         elseif command == "accept" then
             if not w.route(false) then return cancel(r,"road") end
             r.id += 1
-            r.phase, r.scan, r.signalled, r.greeted = "pickup", 0, false, false
+            r.phase, r.scan, r.signalled = "pickup", 0, false
             r.waiting = nil
             r.stageTime, r.replacements, r.boardTime = 0, 0, nil
             w.preparePassenger(0)
@@ -491,10 +491,7 @@ local function update(r, player, dt, command)
         elseif r.passenger and (r.scan<=EPSILON or (not r.signalled and range<=42)) then
             w.waitForCab(player,range)
             r.scan=0.2
-            if not r.signalled and range<=42 then
-                r.signalled = true
-                r.greeted = speak(r,"hello","hello")
-            end
+            if range<=42 then r.signalled = true end
         end
     elseif phase == "board" then
         board(r,dt,player)
@@ -532,14 +529,12 @@ local function update(r, player, dt, command)
         end
         if arrived and w.leave() then
             r.phase, r.elapsed, r.retry, r.duration, r.confirm = "exit", 0, 8, r.elapsed, nil
-            r.farewell = if r.damageLoss>0 or r.motion.strikes>0 then "curt" else "bye"
+            local unhappy = not r.rushWon and (r.damageLoss>0 or (not r.urgent and r.motion.strikes>0))
+            r.farewell = if unhappy then "curt" else "bye"
             r.saidBye = speak(r,r.farewell,r.farewell)
         elseif complaint and r.complaintTimer<=0 then
             speak(r,complaint,"grumble")
             r.complaintTimer = 6
-        elseif r.chat and r.elapsed+EPSILON>=9 then
-            r.caption = r.chat
-            r.captionTime, r.chat = 3.5, nil
         end
     elseif phase == "exit" then
         r.elapsed += dt

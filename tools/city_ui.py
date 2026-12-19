@@ -156,6 +156,9 @@ def build(ru):
     for points in [[(85, 24), (102, 24)], [(92, 17), (85, 24), (92, 31)]]:
         draw.line([((ox+px)*2, (oy+py)*2) for px, py in points], fill=INK, width=5, joint="curve")
     text(("Снять срочность", "Decline rush only"), 227, 23, 23, 216, "white")
+    tile("review_rush", 350, 44)
+    box(0, 0, 350, 44, GRAY, 14)
+    text(("Успели вовремя, спасибо!", "Right on time, thank you!"), 175, 21, 21, 336)
     return sheet, cells
 
 
