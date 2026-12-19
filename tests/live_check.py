@@ -56,13 +56,14 @@ class Staging(unittest.TestCase):
         self.assertIn(b'false,require("scenario"),130,100)', staged["scripts/yandaxi_live.luau"])
         self.assertEqual(staged["scripts/lib/scenario.luau"], (live.ROOT / "tests/scenario.luau").read_bytes())
 
-    def test_passenger_cli_and_staging(self):
+    @patch("live.run", return_value=0)
+    def test_passenger_cli_and_staging(self, run):
         before = files(self.source)
         for kind, extra, roll in (("tipsy", [], "nil"), ("regular", ["--tip-roll", "1"], "1")):
-            args = live._parse_args(["--source", str(self.source), "--seed", "130", "--passenger", kind, *extra])
+            argv = ["--source", str(self.source), "--seed", "130", "--passenger", kind, *extra]
+            self.assertEqual(live.main(argv), 0)
             runtime = self.runtime / kind
-            live.stage(args.source, runtime, args.allow_mission, seed=args.seed, tip_roll=args.tip_roll,
-                       passenger=args.passenger)
+            run.call_args.kwargs["prepare"](self.source, runtime, False)
             staged = files(runtime)
             entry = (runtime / "scripts/yandaxi_live.luau").read_text("ascii")
             self.assertTrue(entry.endswith(f'false,require("scenario"),130,{roll},"{kind}")\n'))
@@ -70,19 +71,28 @@ class Staging(unittest.TestCase):
             self.assertIn("scripts/lib/scenario.luau", staged)
         self.assertEqual(files(self.source), before)
 
-    def test_passenger_rejected_before_copy(self):
+    @patch("live.run")
+    def test_passenger_rejected_before_copy(self, run):
         injection = 'tipsy"); error("injected") --'
         with patch("sys.stderr"):
             for argv in (["--passenger", "tipsy"], ["--seed", "0", "--passenger", "regular"],
                          ["--seed", "1", "--passenger", "Tipsy"], ["--seed", "1", "--passenger", injection]):
-                with self.subTest(argv=argv), self.assertRaises(SystemExit) as error:
-                    live._parse_args(argv)
-                self.assertEqual(error.exception.code, 2)
+                with self.subTest(argv=argv):
+                    self.assertEqual(live.main(argv), 2)
+        run.assert_not_called()
         for seed, kind in ((None, "regular"), (1, ""), (1, "tipsy "), (1, True), (1, 1),
                            (1, ["tipsy"]), (1, "unknown"), (1, injection)):
             with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, "passenger"):
                 live.stage(self.source, self.runtime, seed=seed, passenger=kind)
         self.assertEqual(files(self.runtime), {})
+
+    @patch("live.run")
+    def test_main_reports_errors_without_a_verdict(self, run):
+        for error in (OSError("missing file"), ValueError("invalid runtime")):
+            run.side_effect = error
+            with patch("sys.stderr") as stderr:
+                self.assertEqual(live.main([]), 2)
+                stderr.write.assert_any_call(f"No verdict: {error}")
 
     def test_isolated_copy(self):
         before = files(self.source)
@@ -167,7 +177,7 @@ class Staging(unittest.TestCase):
         before = files(self.source)
         with patch("live.tempfile.gettempdir", return_value=str(self.root)), patch.dict(
                 os.environ, LARP_DATA_DIR=str(self.source / "data"), LARP_OTHER="do not inherit"):
-            self.assertEqual(live.run(self.source, 5, True), 0)
+            self.assertEqual(live.main(["--source", str(self.source), "--timeout", "5", "--allow-mission"]), 0)
         launch.assert_called_once()
         runtime = launch.call_args.kwargs["cwd"]
         env = launch.call_args.kwargs["env"]
@@ -239,19 +249,37 @@ class Monitor(unittest.TestCase):
         self.write(status="PASS")
         self.assertEqual(live._monitor(self.process, self.report, 1, True), 2)
 
-    def test_passenger_verdict_requires_matching_preset_roll_and_observation(self):
-        self.write(**RECEIPT)
-        self.assertIsNone(live._read_report(self.report, False, passenger="tipsy"))
-        for kind, roll in (("regular", 1), ("regular", 27), ("tipsy", 28), ("tipsy", 30)):
-            result = RECEIPT | dict(preset={"passenger": kind}, passenger=kind, passengerRoll=roll)
+    @patch("live.time.sleep", side_effect=AssertionError("unexpected retry"))
+    @patch("live.run")
+    def test_main_checks_the_exact_preset_without_waiting(self, run, _sleep):
+        def monitor(source, timeout, allow, *, prepare, read_report):
+            return live._monitor(self.process, self.report, timeout, allow, read_report)
+
+        def check(argv, result, code):
             self.write(**result)
-            self.assertEqual(live._read_report(self.report, False, passenger=kind), result)
-            other = "regular" if kind == "tipsy" else "tipsy"
-            for change in (dict(preset={"passenger": other}), dict(passenger=other),
-                           dict(passengerRoll=28 if kind == "regular" else 27), dict(passengerRoll=True),
-                           dict(passengerRoll=0), dict(passengerRoll=31)):
-                self.write(**(result | change))
-                self.assertIsNone(live._read_report(self.report, False, passenger=kind))
+            with self.subTest(argv=argv, result=result), patch("builtins.print") as output:
+                self.assertEqual(live.main(argv), code)
+                if code == 1:
+                    verdict = output.call_args.args[0]
+                    self.assertEqual(verdict["status"], "FAIL")
+                    self.assertIn("mismatch", verdict["message"])
+
+        run.side_effect = monitor
+        base = dict(seed=130, pickup=1, destination=2)
+        check([], RECEIPT, 0)
+        check(["--seed", "130"], RECEIPT | dict(preset=base), 0)
+        check(["--seed", "130"], RECEIPT | dict(preset=base | dict(tipRoll=1)), 1)
+        for kind, roll, wrong in (("regular", 3, 6), ("tipsy", 28, 29)):
+            argv = ["--seed", "130", "--tip-roll", "1", "--passenger", kind]
+            preset = base | dict(tipRoll=1, passenger=kind)
+            result = RECEIPT | dict(preset=preset, passenger=kind, passengerRoll=roll)
+            check(argv, result, 0)
+            check(argv, RECEIPT, 1)
+            for change in (dict(seed=131), dict(tipRoll=2), dict(tipRoll=True), dict(pickup=2),
+                           dict(destination=3), dict(passenger="other")):
+                check(argv, result | dict(preset=preset | change), 1)
+            for change in (dict(passenger="other"), dict(passengerRoll=wrong), dict(passengerRoll=float(roll))):
+                check(argv, result | change, 1)
 
     def test_timeout_does_not_stop_process_or_accept_late_pass(self):
         self.write(status="RUNNING", phase="waiting for free roam")
@@ -277,6 +305,7 @@ class Package(unittest.TestCase):
             with patch.object(release, "ROOT", root), patch.object(release, "build_locale_plugin", return_value=b"stub"):
                 release.build(None, None)
             with zipfile.ZipFile(root / "dist" / release.NAME) as archive:
+                self.assertIn("scripts/media/yandaxi/caption_tipsy.png", archive.namelist())
                 paths = "\n".join(archive.namelist()) + "\n" + archive.read("Install.ps1").decode("utf-8-sig")
                 self.assertNotRegex(paths.lower(), r"tests[/\\]|contributing\.md|live[_\.]|yandaxi_live|[/\\]\.data[/\\]")
 

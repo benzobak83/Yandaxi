@@ -81,7 +81,18 @@ local function simulate(mode, mutate, seed, tipRoll, passenger)
             return event,err
         end
     end
-    start(host,adapter,controller,mode=="allowed" or mode=="unknown",seed and scenario,seed,tipRoll,passenger)
+    local preset = seed and scenario
+    if mode=="wrong-roll" then
+        preset = function(...)
+            local dispatch,draw = scenario(...)
+            return dispatch,function(low,high)
+                local roll = draw(low,high)
+                if low==1 and high==30 then return if passenger=="tipsy" then 29 else 6 end
+                return roll
+            end
+        end
+    end
+    start(host,adapter,controller,mode=="allowed" or mode=="unknown",preset,seed,tipRoll,passenger)
     for _=1,1500 do
         tick(0.1)
         if s.leaves>0 and mode~="no-exit" then
@@ -130,13 +141,16 @@ for _,kind in {"tipsy","regular"} do
     local result = simulate("normal",nil,130,100,kind)
     assert(result.status=="PASS" and result.amount==32,tostring(result.message))
     assert(result.preset.passenger==kind and result.passenger==kind)
-    assert((result.passengerRoll>=28)==(kind=="tipsy"))
+    assert(result.passengerRoll==(if kind=="tipsy" then 28 else 3))
     local seeded = simulate("normal",nil,130,nil,kind)
     assert(seeded.status=="PASS" and seeded.amount==a.amount)
+    for _,mode in {"wrong-chat","wrong-roll"} do
+        local mismatch = simulate(mode,nil,130,1,kind)
+        assert(mismatch.status=="FAIL" and mismatch.payments==0)
+        assert(string.find(mismatch.message,"passenger mismatch",1,true),mismatch.message)
+        if mode=="wrong-chat" then assert(mismatch.passenger=="regular") end
+    end
 end
-local mismatch = simulate("wrong-chat",nil,130,1,"tipsy")
-assert(mismatch.status=="FAIL" and mismatch.payments==0 and mismatch.passenger=="regular")
-assert(mismatch.passengerRoll==28 and string.find(mismatch.message,"passenger mismatch",1,true))
 local unknown = simulate("normal",nil,130,1,"unknown")
 assert(unknown.status=="FAIL" and unknown.payments==0)
 print("PASS requested and observed passenger, chat mismatch and invalid preset never pay")

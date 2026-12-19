@@ -251,8 +251,9 @@ local function start(host, Game, Ride, allowMission, scenario, seed, tipRoll, pa
                 result.passenger = if ride.chat=="tipsy" then "tipsy" else "regular"
                 if passenger~=nil then
                     assert(result.preset and result.passengerRoll,"missing passenger roll")
-                    assert(result.passenger==passenger and (result.passengerRoll>=28)==(passenger=="tipsy"),
-                        "passenger mismatch")
+                    local roll = if passenger=="tipsy" then 28 else 3
+                    local chat = if passenger=="tipsy" then "tipsy" else nil
+                    assert(result.passengerRoll==roll and ride.chat==chat,"passenger mismatch")
                 end
             end
             if ride.phase=="checking" and ride.receipt then

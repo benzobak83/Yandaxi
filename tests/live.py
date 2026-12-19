@@ -8,13 +8,14 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = Path.home() / "Downloads/GTA.6.Recomp-InsaneRamZes/Vodka-v0.5.5"
-PASSENGERS = ("tipsy", "regular")
+PASSENGER_ROLLS = {"tipsy": 28, "regular": 3}
 
 
 def _check_path(path):
@@ -42,7 +43,7 @@ def _validate_preset(seed, tip_roll, passenger):
         raise ValueError("seed must be an integer from 1 to 2147483646")
     if tip_roll is not None and (seed is None or type(tip_roll) is not int or not 1 <= tip_roll <= 100):
         raise ValueError("tip roll requires a seed and an integer from 1 to 100")
-    if passenger is not None and (seed is None or type(passenger) is not str or passenger not in PASSENGERS):
+    if passenger is not None and (seed is None or type(passenger) is not str or passenger not in PASSENGER_ROLLS):
         raise ValueError("--passenger requires --seed and either tipsy or regular")
 
 
@@ -109,16 +110,19 @@ def _read_state(report):
     return state
 
 
-def _read_report(report, allow_mission, *, passenger=None):
+def _read_report(report, allow_mission, *, preset=None):
     state = _read_state(report)
     if not state or state["status"] != "PASS":
         return state
-    if passenger is not None:
-        preset, roll = state.get("preset"), state.get("passengerRoll")
-        if (not isinstance(preset, dict) or preset.get("passenger") != passenger
-                or state.get("passenger") != passenger or type(roll) is not int
-                or not 1 <= roll <= 30 or (roll >= 28) != (passenger == "tipsy")):
-            return None
+    actual = state.get("preset")
+    # Dict equality alone treats True and 1.0 as the integer 1.
+    if actual != preset or (preset and any(type(actual[k]) is not type(v) for k, v in preset.items())):
+        return state | dict(status="FAIL", message=f"Preset mismatch, expected {preset!r}")
+    if preset and "passenger" in preset:
+        kind, roll = preset["passenger"], state.get("passengerRoll")
+        expected = PASSENGER_ROLLS[kind]
+        if state.get("passenger") != kind or type(roll) is not int or roll != expected:
+            return state | dict(status="FAIL", message=f"Passenger mismatch, expected {kind} with roll {expected}")
     trace = state.get("trace")
     if not isinstance(trace, list) or trace[-4:] != ["board", "drive", "exit", "receipt"]:
         return None
@@ -188,28 +192,37 @@ def run(source, timeout, allow_mission, *, prepare=None, read_report=_read_repor
     return _monitor(process, report, timeout, allow_mission, read_report)
 
 
-def _parse_args(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise ValueError(message)
+
+
+def main(argv=None):
+    parser = _Parser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--source", type=Path, default=DEFAULT)
     parser.add_argument("--timeout", type=int, default=1200)
     parser.add_argument("--seed", type=int, help="Local RNG for the first QA offer")
     parser.add_argument("--tip-roll", type=int, help="Fix the 1..100 tip roll for --seed")
-    parser.add_argument("--passenger", choices=PASSENGERS, help="Fix the first passenger for --seed")
+    parser.add_argument("--passenger", choices=PASSENGER_ROLLS, help="Fix the first passenger for --seed")
     parser.add_argument("--allow-mission", action="store_true",
                         help="Exercise ride modules even if the copied save opens in a mission")
-    args = parser.parse_args(argv)
     try:
+        args = parser.parse_args(argv)
         _validate_preset(args.seed, args.tip_roll, args.passenger)
-    except ValueError as error:
-        parser.error(str(error))
-    return args
+        preset = None
+        if args.seed is not None:
+            preset = dict(seed=args.seed, pickup=1, destination=2)
+            if args.tip_roll is not None:
+                preset["tipRoll"] = args.tip_roll
+            if args.passenger is not None:
+                preset["passenger"] = args.passenger
+        prepare = partial(stage, seed=args.seed, tip_roll=args.tip_roll, passenger=args.passenger)
+        read_report = partial(_read_report, preset=preset)
+        return run(args.source, args.timeout, args.allow_mission, prepare=prepare, read_report=read_report)
+    except (OSError, ValueError) as error:
+        print(f"No verdict: {error}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
-    args = _parse_args()
-    try:
-        prepare = partial(stage, seed=args.seed, tip_roll=args.tip_roll, passenger=args.passenger)
-        read_report = partial(_read_report, passenger=args.passenger)
-        raise SystemExit(run(args.source, args.timeout, args.allow_mission, prepare=prepare, read_report=read_report))
-    except (OSError, ValueError) as error:
-        parser.exit(2, f"No verdict: {error}\n")
+    raise SystemExit(main())

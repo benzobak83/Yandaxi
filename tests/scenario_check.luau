@@ -5,7 +5,7 @@ local create = require("./fake_world")
 local scenario = require("./scenario")
 
 -- Use real catalog coordinates, including the stop labels shown to the driver.
-local function replay(seed, roll, skip, passenger)
+local function replay(seed, roll, skip, passenger, replan)
     local s = create()
     local settings = {seed=seed, pickup=1, destination=3, tipRoll=roll, passenger=passenger}
     local dispatch, random = scenario(settings, places, s.dispatch, s.random)
@@ -26,8 +26,23 @@ local function replay(seed, roll, skip, passenger)
         step()
         assert(r.phase=="drive" and r.caption=="hello")
     end
+    local function checkDefault()
+        assert(r.phase=="offer" and r.from==45 and r.to==164 and s.chatDraws==0)
+        s.chat = if passenger=="regular" then 30 else 19
+        board()
+        assert(s.chatDraws==1 and r.chat==(if passenger=="regular" then "tipsy" else "coffee"))
+        assert(random(1,100)==80 and s.draws==1)
+    end
+    if replan then s.off = 1 end -- first pickup probe misses the kerb
     step("accept")
     local delay = r.delay
+    if replan then
+        step(nil, 3)
+        assert(r.phase=="checking" and r.replanned and #s.entered==0)
+        step(nil, delay)
+        checkDefault()
+        return
+    end
     step(nil, delay)
     assert(r.phase=="offer" and r.from==places[1].label and r.to==places[3].label)
     s.delay = 9
@@ -49,12 +64,7 @@ local function replay(seed, roll, skip, passenger)
     end
     assert(r.phase=="checking" and r.delay==9)
     step(nil, 9)
-    assert(r.phase=="offer" and r.from==45 and r.to==164)
-    assert(s.chatDraws==0)
-    s.chat = if passenger=="regular" then 30 else 19
-    board()
-    assert(s.chatDraws==1 and r.chat==(if passenger=="regular" then "tipsy" else "coffee"))
-    assert(random(1,100)==80 and s.draws==1)
+    checkDefault()
     return delay, chat, tip
 end
 
@@ -76,11 +86,12 @@ print("PASS deterministic offer, tip boundary, automatic next order and skip")
 
 for _,kind in {"tipsy","regular"} do
     replay(130,1,true,kind)
+    replay(130,1,false,kind,true)
     -- For seed 131 the second draw would miss the tip, but the third earns it.
     local delay,chat,tip = replay(131,nil,false,kind)
     assert(delay==alt and tip==2 and chat==(if kind=="tipsy" then "tipsy" else nil))
 end
-print("PASS real boarding chat and seeded tip, default passenger after completion or skip")
+print("PASS real boarding chat and seeded tip, default passenger after completion, skip or road replan")
 
 local s = create()
 for _,kind in {"tipsy","regular"} do
@@ -94,14 +105,14 @@ for _,kind in {"tipsy","regular"} do
     plain()
     assert((control(1,30)>=28)~=(kind=="tipsy"))
     local roll = draw(1,30)
-    assert(roll>=1 and roll<=30 and (roll>=28)==(kind=="tipsy"))
+    assert(roll==(if kind=="tipsy" then 28 else 3))
     assert(draw(1,100)==control(1,100) and draw(1,30)==control(1,30))
 end
 local start,draw = scenario({seed=130,pickup=1,destination=3,passenger="tipsy",tipRoll=51},
     places,s.dispatch,s.random)
 start()
 assert(draw(1,100)==51 and draw(1,3)==2 and draw(2,30)==19)
-assert(draw(1,30)>=28 and draw(1,100)==51 and draw(1,30)==16)
+assert(draw(1,30)==28 and draw(1,100)==51 and draw(1,30)==16)
 print("PASS one boarding override only, unchanged seeded and explicit tips")
 
 for _,bad in {
