@@ -269,7 +269,7 @@ return function(world, api, vehicle, routes, models)
         local q = safePoint(p,true) or safePoint(p,false)
         if not q or distance(q,p)>3.5 or math.abs(q.z-p.z)>1.25 then return false end
         local c = position(vehicle.handle())
-        if (q.x-c.x)*(p.x-c.x)+(q.y-c.y)*(p.y-c.y)>0 then return c end
+        if sideOf(q)==sideOf(p) then return c end
         return false
     end
 
@@ -455,7 +455,7 @@ return function(world, api, vehicle, routes, models)
             -- VISE also requests the model itself. Do not lose the entire
             -- pickup waiting for a streaming acknowledgement near the kerb.
             if range>150 or now-stage.requested<1 then
-                if now-stage.requested>=5 then nextModel(now) end
+                if now-stage.requested>=(if cast==preferred then 1 else 5) then nextModel(now) end
                 return status("model streaming")
             end
         end
@@ -469,7 +469,7 @@ return function(world, api, vehicle, routes, models)
         end
         local heading = math.atan2(q.x-pickup.x,pickup.y-q.y)
         if call("VISE::_CREATE_PED","u64,v3,f32->i32",stage.model,q.x,q.y,q.z,heading)==1 then
-            pendingSpawn,q.queued,q.model = q,now,stage.model
+            pendingSpawn,q.queued,q.model,q.player = q,now,stage.model,player
             host.log(string.format("[Yandaxi] pickup %d queued %s at %.1f %.1f %.1f range=%.1f replacement=%s",
                 world.from,stage.model,q.x,q.y,q.z,range,tostring(stage.replacing)))
         else
@@ -556,6 +556,10 @@ return function(world, api, vehicle, routes, models)
         local ped = arrival(player)
         if not ped then return false end
         pendingSpawn.owned=ped
+        if stage.early and range>150 and not meshReady(pickup,24) then
+            status("navmesh streaming")
+            return false
+        end
         if not dress(ped) then return false end
         -- Track the handle through setup so an exception cannot orphan it.
         fare=ped
@@ -581,10 +585,6 @@ return function(world, api, vehicle, routes, models)
         if pendingSpawn and (now-pendingSpawn.queued>limit or range>maxRange) then
             host.log("[Yandaxi] unconfirmed passenger at pickup "..world.from)
             return false,true
-        end
-        if pendingSpawn and stage.early and range>150 and not meshReady(pickup,24) then
-            status("navmesh streaming")
-            return false,false
         end
         local ok,result = pcall(pollPassenger,player,range,now)
         if ok and result then
@@ -682,10 +682,13 @@ return function(world, api, vehicle, routes, models)
     -- The sitting animation can briefly disappear near scripted transitions.
     -- Keep only the original fare and seat. Never reseat a pedestrian or
     -- trigger a drop-off while the animation is unconfirmed.
-    function world.stillSeated(seat)
-        return seat~=nil and occupantAt(seat)==fare
-            and call("PED::IS_PED_IN_VEHICLE","h,h,b->b",fare,vehicle.handle(),false)==true
+    function world.riding()
+        return call("PED::IS_PED_IN_VEHICLE","h,h,b->b",fare,vehicle.handle(),false)==true
             and call("PED::IS_PED_ON_FOOT","h->b",fare)==false
+    end
+
+    function world.stillSeated(seat)
+        return seat~=nil and occupantAt(seat)==fare and world.riding()
     end
 
     function world.entering()
@@ -754,8 +757,11 @@ return function(world, api, vehicle, routes, models)
 
     local function pendingPassenger()
         local q=pendingSpawn
-        if not q or q.ambiguous or not q.owned or (q.unknown and next(q.unknown)) then return nil end
-        local ped=q.owned
+        if not q or q.ambiguous then return nil end
+        -- A request can finish between two polls, just before cancellation.
+        -- Keep the original snapshot until the final ownership check.
+        local ped=q.owned or arrival(q.player)
+        if not ped or (q.unknown and next(q.unknown)) then return nil end
         if not exists(ped) then return nil end
         local model=call("ENTITY::GET_ENTITY_MODEL","h->u64",ped)
         if type(model)=="string" and string.upper(model)==string.upper(q.model)
@@ -791,18 +797,18 @@ return function(world, api, vehicle, routes, models)
     end
 
     function world.releasePassenger()
-        clearPath()
-        releaseLook()
-        unload()
-        local waiting = stage and stage.activity=="idle"
-        local departing = stage and stage.departing
-        stage=nil
         local ped = fare
         local pendingOnly = not ped
         if pendingOnly then
             local ok,candidate=pcall(pendingPassenger)
             if ok then ped=candidate end
         end
+        clearPath()
+        releaseLook()
+        unload()
+        local waiting = stage and stage.activity=="idle"
+        local departing = stage and stage.departing
+        stage=nil
         fare, pendingSpawn = nil,nil
         if ped and exists(ped) then
             if not pendingOnly and not departing then
@@ -823,8 +829,6 @@ return function(world, api, vehicle, routes, models)
     end
 
     return function(stale)
-        table.clear(seenWalkers)
-        pickup = nil
         if stale then
             unload()
             table.clear(recentCast)
@@ -833,5 +837,7 @@ return function(world, api, vehicle, routes, models)
         else
             world.releasePassenger()
         end
+        table.clear(seenWalkers)
+        pickup = nil
     end
 end

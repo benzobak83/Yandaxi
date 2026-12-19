@@ -64,7 +64,11 @@ local function render(ride,lang,page,pad)
                 local k=width/384
                 local u,v=(clip[1]-x)/k,(clip[2]-y)/k-(if lang=="ru" then 0 else 256)
                 assert(u>=0 and v>=0 and u+clip[3]/k<=384 and v+clip[4]/k<=256)
-                table.insert(trip,{u=u,v=v,rect=clip,alpha=a})
+                if math.abs(v-218)<0.001 then
+                    table.insert(places,{id="early",rect=clip})
+                else
+                    table.insert(trip,{u=u,v=v,rect=clip,alpha=a})
+                end
             elseif isCity(path) then
                 assert(path=="media/yandaxi/atlas_city_"..lang..".png")
                 local u,v=math.round((clip[1]-x)*1024/width),math.round((clip[2]-y)*1024/height)
@@ -118,7 +122,9 @@ local function render(ride,lang,page,pad)
     end
     if (page~="profile" and not hud) or folded then
         local count=if page=="income" then math.min(3,#ride.history) else 1
-        assert(#places==2*count and places[1].id==147 and places[2].id==268,page)
+        local row=if page=="record" or page=="income" then ride.history[ride.cursor]
+            elseif page=="receipt" then ride.receipt else ride
+        assert(#places==2*count and places[1].id==147 and places[2].id==(if row.earlyStop then "early" else 268),page)
     end
     if page=="receipt" or page=="record" or page=="mini" then
         local row=if page=="record" then ride.history[ride.cursor] else ride.receipt
@@ -129,7 +135,7 @@ end
 
 local function tripPrompts(lang)
     local ride=fixture()
-    ride.phase,ride.earlyStop,ride.distance,ride.reason="drive",true,0,"move"
+    ride.phase,ride.distance="drive",0
     for _,left in {30,29.1,1,0.1,0} do
         ride.driverWait=left
         local expected=string.format("0%02d",math.ceil(left))
@@ -145,18 +151,19 @@ local function tripPrompts(lang)
     ride.urgent,ride.seconds,ride.rushWon=true,0,false
     local _,late=render(ride,lang,"timer","none")
     assert(late=="0000010")
-    ride.distance,ride.seconds,ride.rushWon=0,83.2,nil
-    ride.driverWait=nil
-    for _,urgent in {true,false} do
-        ride.urgent=urgent
-        local _,digits,_,_,task=render(ride,lang,"timer","none")
-        assert(digits==(if urgent then "0124" else "") and #task==1 and task[1].v==66)
-        local _,_,_,_,phone=render(ride,lang,"drive","dualsense")
-        assert(phone[1].v==66)
-    end
+    ride.distance,ride.seconds,ride.urgent,ride.earlyStop=0,nil,false,true
+    assert(UI.hint(ride)=="driverWait")
+    ride.driverWait,ride.tripMeters=nil,nil
+    local _,digits,_,_,task=render(ride,lang,"timer","none")
+    assert(digits=="" and #task==1 and task[1].v==66)
+    local _,_,_,_,phone=render(ride,lang,"drive","dualsense")
+    assert(phone[1].v==66)
+    ride.reason="move"
+    assert(UI.hint(ride)=="move")
     ride.earlyStop,ride.reason=nil,nil
     assert(UI.hint(ride)=="stop")
     local bill=ride.receipt
+    bill.urgent,bill.tripMeters=false,nil
     bill.earlyStop,bill.why,bill.review,bill.rushWon=true,"damage","damage",false
     for _,page in {"receipt","record","mini"} do
         local _,_,_,tiles,tag=render(ride,lang,page,"none")
@@ -166,6 +173,7 @@ local function tripPrompts(lang)
             assert(other[2]+other[4]<=t[2] or t[2]+t[4]<=other[2],"partial fare overlaps review or rush")
         end
     end
+    render(ride,lang,"income","none")
     ride.receipt=table.clone(bill)
     ride.receipt.earlyStop=nil
     local _,_,_,_,ordinary=render(ride,lang,"receipt","none")

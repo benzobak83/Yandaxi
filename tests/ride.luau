@@ -1819,7 +1819,7 @@ for _,mode in {"return","expiry","boundary","long frame","cab","wanted","death",
 end
 print("PASS driver wait 29/30, missed frame, passenger loss, mission reset, stolen car and hard cancellations")
 
-for _,mode in {"paid","bank","unsafe","moving","manual","lost","timeout","mission","finish","wear","gap","continuous","nearby"} do
+for _,mode in {"paid","bank","unsafe","opposite","retry","moving","manual","lost","timeout","mission","finish","wear","gap","continuous","nearby"} do
     local s,r=rig()
     s.drive()
     s.speed=12
@@ -1842,7 +1842,8 @@ for _,mode in {"paid","bank","unsafe","moving","manual","lost","timeout","missio
     end
     assert(r.earlyStop and r.phase=="drive" and s.leaves==0 and s.writes==0)
     local partial=r.partial
-    assert(partial==15)
+    assert(partial==15 and r.amount==partial and not r.urgent and not r.tripMeters)
+    assert(s.lines[#s.lines]==0x26EE6CFC)
     s.y+=120
     s.tick(1)
     assert(s.leaves==0 and r.partial==partial)
@@ -1851,14 +1852,22 @@ for _,mode in {"paid","bank","unsafe","moving","manual","lost","timeout","missio
     elseif mode=="mission" then Ride.reset(r,false)
     else
         s.speed=0
-        if mode=="unsafe" then
-            s.noPavement=true
+        if mode=="unsafe" or mode=="opposite" then
+            s.noPavement,s.wrongSide=mode=="unsafe",mode=="opposite"
             s.tick(1)
-            assert(s.leaves==0 and r.phase=="drive")
-            s.noPavement=false
+            assert(s.leaves==0 and r.phase=="drive" and r.reason=="move")
+            s.noPavement,s.wrongSide=false,false
         end
         s.tick(1)
         assert(r.phase=="exit" and s.leaves==1 and s.writes==0,mode)
+        if mode=="retry" then
+            s.noPavement=true
+            s.tick(8)
+            assert(s.leaves==1 and s.writes==0)
+            s.noPavement=false
+            s.tick(0.5)
+            assert(s.leaves==2)
+        end
         if mode=="timeout" then s.tick(31)
         else
             if mode=="moving" then s.y+=6 end
@@ -1866,7 +1875,7 @@ for _,mode in {"paid","bank","unsafe","moving","manual","lost","timeout","missio
             s.inside,s.walking,s.sitting=false,true,nil
             s.tick()
             if mode~="moving" then
-                assert(s.writes==1 and r.receipt.earlyStop and r.receipt.amount==partial)
+                assert(s.balance==100+partial and s.writes==1 and r.receipt.earlyStop and r.receipt.amount==partial)
                 assert(r.receipt.stars==1 and r.receipt.tip==0 and r.rating==1)
                 assert(r.income==(if mode=="bank" then 0 else partial))
                 s.tick(0)
@@ -1901,3 +1910,41 @@ for _,mode in {"normal","muted","busy"} do
     if mode=="normal" then assert(#s.lines==2 and s.lines[2]==0x9AE2B3FC) end
 end
 print("PASS confirmed occupant during a sitting flag gap, approach thanks, mute and busy voice")
+
+for _,mode in {"confirmed","other","absent","muted","busy"} do
+    local s,r=rig()
+    s.drive()
+    if mode=="confirmed" or mode=="other" then
+        s.bump=true
+        if mode=="other" then s.sitting,s.occupant=nil,2 end
+        s.tick(30)
+        if mode=="other" then
+            assert(r.phase=="cancel" and s.writes==0)
+        else
+            s.at(2)
+            s.tick()
+            assert(r.phase=="exit" and s.leaves==1)
+        end
+    else
+        s.mute=mode=="muted"
+        if mode=="busy" then s.playing=42 end
+        s.body=0.90
+        s.tick(0.5)
+        assert(r.crashes==1)
+        if mode=="absent" then
+            s.tick(1)
+            local loss=r.samples.damageLoss
+            r.samples.motion.strikes=2
+            s.driver,s.vehicle=nil,nil
+            s.tick(5)
+            s.body=0.60
+            s.driver,s.vehicle=s.player,s.cab
+            s.tick(0.5)
+            assert(r.crashes==1 and not r.earlyStop and r.samples.motion.strikes==2)
+            assert(r.samples.damageLoss>=loss and not r.driverWait)
+        else
+            assert(not r.caption)
+        end
+    end
+end
+print("PASS stale seat flag at arrival, other occupant, retained penalties, muted and busy impact")

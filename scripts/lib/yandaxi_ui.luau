@@ -247,7 +247,7 @@ end
 -- One shared sheet from tools/trip_ui.py, with English in the lower half.
 local tripCells: {[string]:{number}} = {
     driverWait={2,2,354,60}, earlyStop={2,66,354,60}, partial={2,130,350,36},
-    orderSearch={2,170,176,44}, dot={194,170,6,6},
+    orderSearch={2,170,176,44}, dot={194,170,6,6}, earlyAddress={2,218,216,30},
 }
 local function tripSprite(ui:any,name:string,x:number,y:number,k:number,language:string?,alpha:number?)
     local cell=tripCells[name]
@@ -263,7 +263,7 @@ function UI.hint(ride:Hint):string?
     if phase=="checking" then return if ride.receipt then nil else "orderSearch" end
     if phase=="drive" then
         if ride.driverWait~=nil then return "driverWait" end
-        if ride.earlyStop then return "earlyStop" end
+        if ride.earlyStop then return if ride.reason=="move" then "move" else "earlyStop" end
     end
     if ride.reason=="move" then return "move" end
     if phase=="pickup" and ride.waiting~=nil then return "searching" end
@@ -421,6 +421,14 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
         if not ok then error("missing address atlas") end
     end
 
+    local function dropoff(order:any,left:number,top:number,width:number)
+        if order.earlyStop then
+            tripSprite(ui,"earlyAddress",x+left*k,y+top*k,k*width/260,language)
+        else
+            place(order.to,left,top,width)
+        end
+    end
+
     local function clock(seconds:number)
         local total = math.clamp(math.floor(seconds+1e-6),0,5999)
         label(string.format("%02d",math.floor(total/60)),128,394,37)
@@ -497,13 +505,13 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
                     panel.fit("$"..row.amount,322,top+19,24,96)
                     if not image("r_ab",45,top+39,24,52) then return false end
                     place(row.from,78,top+37,230)
-                    place(row.to,78,top+63,230)
+                    dropoff(row,78,top+63,230)
                 else
                     local top=388+(i-first)*97
                     if i==ride.cursor then ui.draw_rect(x+25*k,y+(top-4)*k,360*k,94*k,1,0.83,0.04,1,23*k) end
                     if not image("r_row",29,top,352,86) then return false end
                     place(row.from,76,top+16,220)
-                    place(row.to,76,top+45,220)
+                    dropoff(row,76,top+45,220)
                     label("$"..row.amount,333,top+43,26)
                 end
             end
@@ -557,7 +565,7 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
         end
         if not image("r_ab",39,654,26,56) then return false end
         place(receipt.from,73,652,259)
-        place(receipt.to,73,681,259)
+        dropoff(receipt,73,681,259)
         if page=="record" then
             prompt,base = "v2_back",215
         else
@@ -596,13 +604,13 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
         local sheet = if page=="pickup" then "pickup" elseif page=="board" then "board" else "drive"
         if not image("r_"..sheet,0,0,410,838) then return false end
         place(ride.from,31,493,320)
-        place(ride.to,31,565,320)
+        dropoff(ride,31,565,320)
         if cityOrder(ride) then
             local panel=cityPanel(ui,x,y,k,language)
             panel.tile("passenger",28,211)
             panel.passenger(ride,29,223,0.9)
             panel.rush(ride,217,221)
-            panel.trip(ride,34,279)
+            if not ride.earlyStop then panel.trip(ride,34,279) end
             panel.tile("demand",311,384)
             panel.fit(decimal(string.format("%.1f",ride.demand or 1),language),356,411,22,44)
         end

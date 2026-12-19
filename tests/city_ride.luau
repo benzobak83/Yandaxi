@@ -453,3 +453,18 @@ do
     assert(r.receipt==bill and not s.settled and s.writes==1)
 end
 print("PASS settlement signal is emitted once while the completed receipt stays visible")
+
+do
+    local s,r=rig()
+    r.dev.experimental=true
+    s.drive()
+    assert(r.urgent)
+    s.sitting=nil
+    s.body=0.90
+    s.tick(0.5)
+    s.tick(3)
+    s.body=0.78
+    s.tick(0.5)
+    assert(r.earlyStop and not r.urgent and not r.seconds and r.amount==r.partial and not r.tripMeters)
+end
+print("PASS rush seat index gap still detects two impacts and removes the bonus")

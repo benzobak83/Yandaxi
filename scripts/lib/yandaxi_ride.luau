@@ -156,8 +156,9 @@ local function quote(r)
 end
 
 local function speak(r,caption,line)
-    r.caption, r.captionTime = caption, 2.8
     local ok,said = pcall(r.world.say,line)
+    if line=="impact" and not (ok and said==true) then return false end
+    r.caption, r.captionTime = caption, 2.8
     return ok and said==true
 end
 
@@ -333,10 +334,11 @@ end
 local function requestStop(r)
     r.earlyStop = true
     r.kerbTimer = 0
-    r.rushWon, r.seconds = false, nil
+    r.urgent, r.rushWon, r.seconds = false, false, nil
     r.world.clearRoutes()
     local fraction = 1-r.distance/math.max(1,r.initialGap)
     r.partial = math.clamp(math.floor(r.amount*fraction),1,math.floor(r.amount*0.9))
+    r.amount, r.tripMeters, r.tripEstimate = r.partial, nil, nil
     Ride.trace(r,"early_stop","reason=impacts amount="..r.partial)
 end
 
@@ -354,6 +356,9 @@ local function driverAbsent(r,away,dt)
     end
     if not r.driverWait then
         Ride.trace(r,"waiting","reason=driver")
+        -- Keep previous penalties but never infer one impact across a gap.
+        r.samples.missedSamples += 1
+        r.samples.damageTimer = 0
         r.samples.motion.x,r.samples.motion.fast,r.samples.motion.turn,r.samples.motion.time = nil,0,0,0
     end
     r.driverWait = left
@@ -514,18 +519,23 @@ local function update(r, player, dt, command)
             if not r.seatMissing then Ride.trace(r,"seat_missing","mission=false") end
             r.seatMissing = true
             r.unseated += dt
-            if (r.unseated >= 2 and w.clearOfVehicles()) or
-                (r.unseated >= STALL and not (w.stillSeated and w.stillSeated(r.seat))) then
+            if r.unseated>=2 and w.clearOfVehicles() then return cancel(r,"lost") end
+            -- A stale sitting flag must not block a verified occupant forever.
+            if r.unseated>=2 and w.stillSeated(r.seat) then
+                actual = r.seat
+            elseif r.unseated>=STALL then
                 return cancel(r,"lost")
             end
-            -- Keep the last seat for retries. A confirmed passenger can still
-            -- reach the first stop on the very frame the deadline expires.
         else
             if r.seatMissing then Ride.trace(r,"seat_found","mission=false") end
             r.seat, r.unseated, r.seatMissing = actual, 0, false
         end
         if driverAbsent(r,away,dt) then return end
-        if actual==nil and (not r.urgent or not w.inCab() or r.earlyStop) then return end
+        if actual==nil and (not r.urgent or not w.riding()) then
+            r.samples.missedSamples += 1
+            r.samples.damageTimer = 0
+            return
+        end
         local complaint = r.quality.motion(r.samples,dt)
         r.distance = w.range(true)
         local arrived = r.distance <= w.radius and w.stopped()
@@ -533,14 +543,14 @@ local function update(r, player, dt, command)
         local hit,major = r.quality.damage(r.samples,dt,arrived)
         if hit then
             complaint = "damage"
-            if major and not arrived and not r.earlyStop and actual~=nil then
+            if major and not arrived and not r.earlyStop then
                 line = "impact"
                 if not r.lastCrash or r.elapsed-r.lastCrash>=3 then
                     r.crashes+=1
                     r.lastCrash = r.elapsed
                     if r.crashes>=2 then
                         requestStop(r)
-                        if r.complaintTimer<=0 then pcall(w.say,"protest") end
+                        pcall(w.say,"protest")
                         r.complaintTimer = 6
                         return
                     end
@@ -548,17 +558,18 @@ local function update(r, player, dt, command)
             end
         end
         if r.earlyStop then
-            if not w.stopped() then return end
+            if not w.stopped() then r.reason=nil; return end
             if not arrived then
                 r.kerbTimer -= dt
                 if r.kerbTimer>0 then return end
                 r.kerbTimer = 0.5
                 local ok,kerb = pcall(w.earlyKerb,r.seat)
-                if not ok or not kerb then return end
+                if not ok or not kerb then r.reason="move"; return end
                 r.kerb = kerb
             else
                 r.kerb = nil
             end
+            r.reason = nil
             arrived = true
         end
         -- Count the interval up to the first stop, including the deadline.
@@ -594,6 +605,13 @@ local function update(r, player, dt, command)
             else cancel(r,"blocked") end
         elseif r.elapsed >= r.retry then
             r.reason = "move"
+            if ready and r.kerb then
+                local ok,kerb = pcall(w.earlyKerb,r.seat)
+                if not ok or not kerb then
+                    r.retry = r.elapsed + 0.5
+                    return
+                end
+            end
             if ready and w.leave() then
                 Ride.trace(r,"leave","reason=arrival_retry")
                 r.retry = r.elapsed + 8

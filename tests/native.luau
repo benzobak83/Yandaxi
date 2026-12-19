@@ -35,8 +35,10 @@ local function casting()
             s.inside,s.sitting=true,0
             local seat=w.passengerSeat(0)
             assert(seat==0)
-            w.boardEvent("seated",1,seat)
-            w.boardEvent("seated",1,seat) -- repeated confirmation is idempotent
+            local r=Ride.new(w,nil,nil,s.random)
+            r.phase,r.seat,r.passenger,r.boardTime="board",seat,true,0
+            local event,err=Ride.step(r,s.player,1,nil)
+            assert(event~="error" and r.phase=="drive" and r.seat==seat,tostring(err))
             s.inside,s.sitting=false,nil
         end
         w.release()
@@ -111,6 +113,15 @@ do
     assert(s.begin(45,164)==catalog[1] and #s.attempts==1)
     s.finish(true)
     print("PASS confirmed boardings only, oldest fallback on refusal, reset on save change")
+end
+
+do
+    local s,w=casting()
+    local first=s.begin(2,22)
+    s.delayModel=true
+    assert(not w.stagePassenger(s.player,230,0.9) and s.loading==first)
+    assert(not w.stagePassenger(s.player,230,1) and s.loading~=first and s.loading)
+    w.release()
 end
 
 do
@@ -366,6 +377,19 @@ local function pickup(index, meters, timer, bike)
     s.tick(0,"accept")
     assert(r.phase=="pickup")
     return s,r
+end
+
+for _,poll in {true,false} do
+    local s,r=pickup(30,245)
+    s.manualSpawn=true
+    for _=1,8 do if s.spawns==0 then s.tick() end end
+    assert(s.spawns==1 and not r.passenger)
+    s.mesh=false
+    s.spawnArrival(true)
+    if poll then s.tick() end
+    assert(not r.passenger and s.hidden)
+    s.cancel()
+    assert(s.pendingReleased and s.releases==0)
 end
 
 for _,index in {30,28} do

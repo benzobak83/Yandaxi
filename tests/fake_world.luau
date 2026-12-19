@@ -302,8 +302,8 @@ local function create()
         if name == "PATH::GET_SAFE_COORD_FOR_PED" then
             sim.pavement=true
             assert((d==true and f==13) or (d==false and f==12))
-            buffer.writef32(e,0,if a == 1715.6 then a+7 else a)
-            buffer.writef32(e,4,b)
+            buffer.writef32(e,0,if sim.wrongSide then sim.x-0.6 elseif a == 1715.6 then a+7 else a)
+            buffer.writef32(e,4,if sim.wrongSide then sim.y-2.9 else b)
             buffer.writef32(e,8,c)
             if sim.centerBlocked and math.abs(b-sim.y)<3 then return false end
             return not sim.noPavement and (f==12 or not sim.rural)

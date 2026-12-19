@@ -41,6 +41,8 @@ def build():
         box(2, 170, 176, 44, 22, "#1c1c1ef0")
         label("Ищем заказ", "Finding a trip", 71, 191, 19, 118, "white")
         box(194, 170, 6, 6, 3, YELLOW)
+        box(2, 218, 216, 30, 10, "#ffebdc")
+        label("Досрочная высадка", "Early drop-off", 110, 233, 18, 211, "#943113")
     return sheet
 
 

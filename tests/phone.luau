@@ -869,7 +869,7 @@ end
 for _,mode in {"measured","broken","late","unknown","damaged","paused"} do sampledRide(mode,nil) end
 print("PASS City sampled path and deadline through phone, fallback, pause, driving fault and uncertain credit")
 
-for _,mode in {"pulse","sustained","session","loading","unknown","lost","log failure","stopped","arrived","retry"} do
+for _,mode in {"long frame","pulse","sustained","session","loading","unknown","lost","log failure","stopped","arrived","retry"} do
     local p=rig("ru")
     local s=p.sim
     s.random=function(low) return low end
@@ -888,6 +888,13 @@ for _,mode in {"pulse","sustained","session","loading","unknown","lost","log fai
     local stopped=s.stopped
     assert(#s.routes==2)
     s.speed=15
+    if mode=="long frame" then
+        s.vehicle,s.driver=nil,nil
+        p.ms+=30100
+        p.tick(30.1)
+        assert(ride.phase=="cancel" and s.writes==0)
+        continue
+    end
     if mode=="lost" then
         s.inside,s.walking,s.sitting=false,true,nil
         p.step(0)
