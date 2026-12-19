@@ -98,7 +98,7 @@ def main():
         results[name] = dict(status=status, detail=detail)
         print(name, status, detail)
 
-    for name in ("ride", "phone"):
+    for name in ("ride", "phone", "scenario_check"):
         check(name, lambda: suite(name))
     live = [ROOT / "tests" / f for f in ("live.py", "live.luau", "live_check.luau")]
     if any(p.exists() for p in live):
