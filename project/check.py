@@ -98,7 +98,8 @@ def main():
         results[name] = dict(status=status, detail=detail)
         print(name, status, detail)
 
-    for name in ("ride", "phone", "native", "scenario_check", "geo_check", "live_check"):
+    for name in ("ride", "phone", "native", "scenario_check", "geo_check", "live_check",
+                 "reputation_check"):
         check(name, lambda: suite(name))
     for name in ("live_check", "geo_check", "geo"):
         check(name + ".py", lambda: command(sys.executable, "-B", f"tests/{name}.py").strip())
