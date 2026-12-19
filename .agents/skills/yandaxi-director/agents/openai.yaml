@@ -1,0 +1,4 @@
+interface:
+  display_name: "Yandaxi · Руководитель проекта"
+  short_description: "Ведёт ограниченный спринт и сохраняет контекст"
+  default_prompt: "$yandaxi-director Подготовь следующий спринт Yandaxi по текущему бэклогу."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Yandaxi · Проверки"
+  short_description: "Разделяет симуляцию, проверку ZIP и заезды в игре"
+  default_prompt: "$yandaxi-qa Проверь регрессию Yandaxi без запуска игры."

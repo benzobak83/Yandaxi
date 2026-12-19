@@ -1,0 +1,132 @@
+"""Offline Yandaxi checks. Run from any directory. Never launches or updates VODKA."""
+import argparse
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import sys
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+GAME = Path.home() / "Downloads/GTA.6.Recomp-InsaneRamZes/Vodka-v0.5.5"
+SOUND = "scripts/media/yandaxi/order.wav"
+
+
+def tool(name):
+    explicit = os.environ.get("LUAU_BIN")
+    if explicit:
+        return str(Path(explicit).resolve() / (name + (".exe" if os.name == "nt" else "")))
+    return shutil.which(name) or name
+
+
+def command(*args):
+    run = subprocess.run(args, cwd=ROOT, capture_output=True)
+    output = run.stdout.decode("utf-8", "replace").replace("\r\n", "\n")
+    if run.returncode:
+        print(output, run.stderr.decode("utf-8", "replace"))
+        raise ValueError(f"exit {run.returncode}")
+    return output
+
+
+def suite(name):
+    output = command(tool("luau"), f"tests/{name}.luau")
+    count = sum(line.startswith("PASS") for line in output.splitlines())
+    if not count:
+        raise ValueError("no PASS markers")
+    return f"{count} groups"
+
+
+def package(path, installed):
+    manifest = runpy.run_path(str(ROOT / "tools/release.py"))
+    expected = set(manifest["FILES"]) | {manifest["PLUGIN"], "Install.cmd", "Install.ps1"}
+    digest = sha256(path.read_bytes()).hexdigest()
+    if path.name != manifest["NAME"]:
+        raise ValueError("archive version differs from tools/release.py")
+    if Path(str(path) + ".sha256").read_text("ascii").split() != [digest, path.name]:
+        raise ValueError("checksum or filename mismatch")
+    with zipfile.ZipFile(path) as archive:
+        if sorted(archive.namelist()) != sorted(expected) or archive.testzip():
+            raise ValueError("unexpected ZIP contents or CRC error")
+        for name in manifest["FILES"]:
+            if archive.read(name) != manifest["normalized"](name):
+                raise ValueError(f"source mismatch: {name}")
+        print(f"ZIP {len(expected)} entries, SHA-256 {digest}")
+        if installed:
+            for name in ("vodka.exe", "vise_core.dll", "plugins/vise-luau.asi"):
+                if not (GAME / name).is_file():
+                    raise ValueError(f"missing runtime: {name}")
+            changed = []
+            for name in sorted(expected):
+                if not name.startswith(("plugins/", "scripts/")):
+                    continue
+                target = GAME / name
+                if not target.is_file():
+                    changed.append(name)
+                elif target.read_bytes() != archive.read(name):
+                    if name == SOUND:
+                        print("Custom order.wav preserved")
+                    else:
+                        changed.append(name)
+            if changed:
+                raise ValueError("installation differs: " + ", ".join(changed))
+    return digest
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--zip", type=Path, help="verify this local build and its .sha256")
+    parser.add_argument("--installed", action="store_true", help="compare ZIP with local VODKA")
+    parser.add_argument("--dispatch", action="store_true", help="measure offline offer distances")
+    parser.add_argument("--record", action="store_true", help="append summary to local-only/checks.jsonl")
+    args = parser.parse_args()
+    if args.installed and not args.zip:
+        parser.error("--installed requires --zip")
+    results = {}
+    failed = False
+
+    def check(name, run):
+        nonlocal failed
+        try:
+            detail = run()
+            status = "PASS"
+        except (OSError, ValueError, zipfile.BadZipFile) as error:
+            failed, status, detail = True, "FAIL", str(error)
+        results[name] = dict(status=status, detail=detail)
+        print(name, status, detail)
+
+    for name in ("ride", "phone"):
+        check(name, lambda: suite(name))
+    live = [ROOT / "tests" / f for f in ("live.py", "live.luau", "live_check.luau")]
+    if any(p.exists() for p in live):
+        def simulate():
+            if not all(p.is_file() for p in live):
+                raise ValueError("incomplete live runner")
+            return suite("live_check")
+        check("live_check", simulate)
+    else:
+        print("live_check SKIP (runner absent)")
+        results["live_check"] = dict(status="SKIP")
+    check("analyze", lambda: command(tool("luau-analyze"), "scripts", "tests",
+                                      "tools/frames.luau", "project/dispatch.luau").strip())
+    if args.dispatch:
+        check("dispatch", lambda: command(tool("luau"), "project/dispatch.luau").strip())
+    if args.zip:
+        check("package+install" if args.installed else "package",
+              lambda: package(args.zip.resolve(), args.installed))
+    if args.record:
+        log = ROOT / "local-only/checks.jsonl"
+        log.parent.mkdir(exist_ok=True)
+        record = dict(utc=datetime.now(timezone.utc).isoformat(),
+                      head=command("git", "rev-parse", "HEAD").strip(),
+                      changes=command("git", "status", "--short").splitlines(), checks=results)
+        with log.open("a", encoding="utf-8") as file:
+            file.write(json.dumps(record, ensure_ascii=False) + "\n")
+    return int(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

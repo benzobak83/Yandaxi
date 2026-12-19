@@ -1,0 +1,4 @@
+interface:
+  display_name: "Yandaxi · Продукт и баланс"
+  short_description: "Оценивает идеи, баланс и сценарии водителя"
+  default_prompt: "$yandaxi-product Оцени влияние длинных поездок на доход в минуту."

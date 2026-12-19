@@ -1,0 +1,4 @@
+interface:
+  display_name: "Yandaxi · Сборка и релизы"
+  short_description: "Сверяет сборку, установку и выпуск Yandaxi"
+  default_prompt: "$yandaxi-release Проверь готовность релиза Yandaxi без публикации."
