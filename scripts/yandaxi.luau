@@ -30,7 +30,20 @@ local function loadRatings(storage)
     return ""
 end
 
-local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, dispatch, Glass, Display, Atlas, Controls)
+local CLIENT_KEY = "regular_clients_v1"
+
+local function loadCity(City,storage,random)
+    if not City then return nil end
+    if not storage or type(storage.get)~="function" then return City.new(random) end
+    local ok,saved = pcall(storage.get,CLIENT_KEY)
+    if not ok or (saved~=nil and type(saved)~="string") then return City.new(random) end
+    local function save(value)
+        if storage.set then storage.set(CLIENT_KEY,value) end
+    end
+    return City.new(random,saved,save)
+end
+
+local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, dispatch, Glass, Display, Atlas, Controls, City)
     if Controls then UI = Controls.wrap(UI) end
     local g, ui, input, native = host.gameui, host.ui, host.input, host.native
     check(host, {"on_tick", "on_unload", "joaat", "stats", "log"})
@@ -77,7 +90,8 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         end
     end
     local ratings = loadRatings(host.storage)
-    local ride = Ride.new(Game.new(host,dispatch),ratings,if ratings ~= nil then saveRatings else nil,random)
+    local ride = Ride.new(Game.new(host,dispatch),ratings,if ratings ~= nil then saveRatings else nil,random,
+        loadCity(City,host.storage,random))
     local generation, pad = nil, "none"
     local tile, icon, character, sound
     local failed, launch, muted = false, false, false
@@ -470,7 +484,7 @@ if vise then
         local Game = require("yandaxi_game")
         install(vise, require("game_ui"), require("phone_app"), require("yandaxi_phone"), require("yandaxi_ui"),
             require("yandaxi_ride"), Game, nil, Game.dispatch(require("yandaxi_places")), nil,
-            require("yandaxi_display"),require("yandaxi_atlas"),require("yandaxi_controls"))
+            require("yandaxi_display"),require("yandaxi_atlas"),require("yandaxi_controls"),require("yandaxi_city"))
     end)
     if not ok then vise.log("[Yandaxi] " .. tostring(reason)) end
 end
