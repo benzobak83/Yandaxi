@@ -864,6 +864,44 @@ for _,mode in {"measured","broken","late","unknown","damaged","paused"} do
 end
 print("PASS City sampled path and deadline through phone, fallback, pause, driving fault and uncertain credit")
 
+for _,decline in {false,true} do
+    local p=rig()
+    local s,drawn = p.sim,{}
+    s.random=function(low) return low end
+    local screen={acquire=noop,detach=noop,hud=function(_,view,_,_,mode)
+        drawn[mode]=true
+        p.view=view
+    end}
+    p.init(nil,{new=function() return screen end},true)
+    p.begin()
+    p.finish()
+    press(p,"DPAD_RIGHT")
+    press(p,"DPAD_UP")
+    assert(p.view.tab=="dev")
+    press(p,"DPAD_RIGHT")
+    press(p,"A")
+    press(p,"B")
+    press(p,"B")
+    press(p,"A")
+    press(p,"B")
+    p.step(2200)
+    assert(drawn.offer and p.view.urgent)
+    local price=p.view.amount
+    if decline then
+        press(p,"DPAD_LEFT")
+        assert(p.view.phase=="offer" and not p.view.urgent and p.view.amount==price)
+    end
+    press(p,"A")
+    s.at(1)
+    p.step(4300)
+    s.inside,s.walking,s.sitting=true,false,2
+    p.step()
+    assert(p.view.phase=="drive" and p.view.distance>100)
+    assert((drawn.timer==true)==not decline)
+    assert(s.writes==0)
+end
+print("PASS gamepad access, folded urgency opt-out and timer far from destination")
+
 local function launch()
     local p=rig()
     p.init()

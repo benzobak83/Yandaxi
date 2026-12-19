@@ -46,7 +46,10 @@ for _,lang in {"ru","en"} do
             drawn+=1
             return true
         end,
-        pop_clip_rect=function() assert(clip) clip=nil end,
+        pop_clip_rect=function()
+            assert(clip)
+            clip=nil
+        end,
     }
     assert(UI.draw(ui,r,"kb",0,0,1,1,lang) and drawn==5 and not clip)
 end
