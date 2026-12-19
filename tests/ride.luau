@@ -920,13 +920,13 @@ for _,when in {8,9,10} do
 end
 print("PASS complaints and drop-off take priority before, during and after tipsy chatter")
 
-for _,shown in {false,true} do
+local function checkChatCleanup(roll,key,shown)
     for _,action in {"cancel","reset","lost"} do
         local s,r=rig()
-        s.chat=28
+        s.chat=roll
         s.drive()
         if shown then s.tick(9) end
-        assert((if shown then r.caption else r.chat)=="tipsy")
+        assert((if shown then r.caption else r.chat)==key)
         if action=="reset" then
             Ride.reset(r,true)
             assert(r.phase=="home" and not r.caption)
@@ -936,14 +936,16 @@ for _,shown in {false,true} do
             assert(r.reason=="lost")
         else
             s.tick(0,"skip")
+            assert(r.confirm and (if shown then r.caption else r.chat)==key)
             s.tick(0,"skip")
-            assert(r.phase=="cancel")
-            if not shown then assert(r.caption=="hello") end
+            assert(r.phase=="cancel" and not r.chat)
+            if shown then assert(not r.caption and not r.captionTime)
+            else assert(r.caption=="hello" and r.captionTime==2.8) end
             s.inside,s.walking,s.sitting=false,true,nil
             s.tick()
             assert(r.phase=="home" and r.reason=="cancelled")
         end
-        assert(not r.chat and r.caption~="tipsy" and s.writes==0)
+        assert(not r.chat and r.caption~=key and s.writes==0)
         if shown then assert(not r.captionTime) end
         if action=="cancel" then
             s.chat=27
@@ -956,11 +958,55 @@ for _,shown in {false,true} do
             s.inside,s.walking,s.sitting=true,false,s.entered[2]
             s.tick()
             s.tick(9)
-            assert(r.phase=="drive" and s.chatDraws==2 and r.caption~="tipsy")
+            assert(r.phase=="drive" and s.chatDraws==2 and r.caption~=key)
         end
     end
 end
-print("PASS pending and visible tipsy chatter cleared on cancellation, reset and passenger loss")
+local chatRolls = {[1]="coffee",[2]="music",[28]="tipsy"}
+for roll,key in chatRolls do
+    checkChatCleanup(roll,key,false)
+    checkChatCleanup(roll,key,true)
+end
+print("PASS pending and visible chatter cleared on cancellation, reset and passenger loss")
+
+for roll,key in chatRolls do
+    local s,r=rig()
+    s.chat=roll
+    s.drive()
+    for _=1,539 do s.tick(1/60) end
+    assert(r.chat==key and r.caption=="hello")
+    s.tick(1/60)
+    assert(r.caption==key and not r.chat and s.chatDraws==1)
+end
+do
+    local s,r=rig()
+    s.chat=28
+    s.drive()
+    s.tick(9-2e-6)
+    assert(r.chat=="tipsy")
+    s.tick(1.5e-6)
+    assert(r.caption=="tipsy" and not r.chat)
+end
+print("PASS chatter starts on frame 540 at 60 Hz and tolerates sub-microsecond drift")
+
+for _,key in {"damage","bye","curt"} do
+    local s,r=rig()
+    s.chat=1
+    s.drive()
+    if key~="bye" then
+        s.body=0.98
+        s.tick()
+    end
+    if key~="damage" then
+        s.at(2)
+        s.tick()
+    end
+    assert(r.caption==key)
+    s.gone=s.fare
+    s.tick()
+    assert(r.reason=="lost" and r.caption==key and r.captionTime==2.8)
+end
+print("PASS cancellation preserves complaints and both farewells")
 
 do
     local s,r=rig()
