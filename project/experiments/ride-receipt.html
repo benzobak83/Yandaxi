@@ -22,7 +22,7 @@ button[aria-pressed=true]{color:#171819;background:#ffdb00}
 #road{position:absolute;width:134%;bottom:0;left:0}
 #hud{position:absolute;right:4.5833%;font-size:1.041667cqw}
 #scene[data-mode="0"] #hud{top:8%}
-#scene[data-mode="1"] #hud{bottom:11.2963%}
+#scene[data-mode="1"] #hud{top:8%}
 #hud.play{animation:trip 4s both}
 @keyframes trip{
   0%,100%{opacity:0;transform:translateX(1.25em)}
@@ -80,7 +80,7 @@ h2{font-size:18px;letter-spacing:-.5px;margin:0 0 1em}
 <div id="scene"><img id="road" alt="" src="../../local-only/ride-scene.jpg" onerror="this.hidden=true"><div id="hud"></div></div>
 <div id="compare" hidden>
 <section class="sample"><h2>01　Уведомление</h2><div class="view"></div><p>Вверху справа. Сумма и оценка за поездку читаются в одной строке. Внешний вид штатного уведомления VISE ещё нужно проверить в игре.</p></section>
-<section class="sample"><h2>02　Мини-чек</h2><div class="view"></div><p>Внизу справа, на месте карточки заказа. Видны стоимость поездки, чаевые и обновлённый рейтинг водителя. Новый заказ сразу сменит чек.</p></section>
+<section class="sample"><h2>02　Мини-чек</h2><div class="view"></div><p>Справа сверху. Видны стоимость поездки, чаевые и обновлённый рейтинг водителя. Справа внизу остаётся место для нового заказа.</p></section>
 </div>
 <footer><button id="play">Проиграть · 4 с</button><div class="desc" id="info"></div></footer>
 </main>
@@ -100,7 +100,7 @@ function backdrop(){
 $('road').onload=backdrop;
 backdrop();
 const modes = [...document.querySelectorAll('nav button')];
-let mode = matchMedia('(max-width:820px)').matches ? 2 : 0, en = false;
+let mode = matchMedia('(max-width:820px)').matches ? 2 : 1, en = false;
 function cards(r) {
   const t = (ru,us) => en ? us : ru;
   const paid = r.result === 'bank' || r.result === 'wallet';
@@ -140,7 +140,7 @@ function render(){
   document.querySelectorAll('.view').forEach((v,i)=>v.innerHTML=views[i]);
   $('info').textContent=[
     'Эскиз в стиле игрового уведомления. Звёзды показывают оценку пассажира за эту поездку.',
-    'Мини-чек занимает место следующего заказа до его появления. Общий рейтинг показан отдельно.',
+    'Мини-чек остаётся справа сверху четыре секунды. Следующий заказ может появиться справа внизу одновременно с чеком.',
     'В обоих вариантах чаевые уже входят в итог. Выберите исход поездки, чтобы сравнить данные.'
   ][mode];
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.5-receipt.2 · Local test build
+
+- With the phone closed, a four-second mini receipt shows the fare, tip, trip rating and driver rating in the upper right. The next offer remains available in the lower right.
+
 ## 0.4.5-dispatch.1 · Local test build
 
 - Going online and searching after a trip now return an offer with an estimated pickup distance if route simulation fails. GPS still starts when you accept.
