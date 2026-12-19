@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.4.5-receipt.2 · Local test build
+## 0.4.5-receipt.3 · Local test build
 
 - With the phone closed, a four-second mini receipt shows the fare, tip, trip rating and driver rating in the upper right. The next offer remains available in the lower right.
+
+## 0.4.5-pax.3 · Local test build
+
+- After the first failed pickup, the taxi requests a new pedestrian near the stop. The game has six seconds to load the replacement before other pedestrians become eligible again.
 
 ## 0.4.5-dispatch.1 · Local test build
 
