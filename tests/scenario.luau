@@ -14,13 +14,13 @@ local function point(places, index)
     return table.clone(p)
 end
 
--- Pass the returned functions to Game.new and Ride.new respectively.
+-- Pass the returned functions to Game.new, Ride.new and optionally Urgency.new.
 -- Consume the override on the first dispatch, including rejected/skipped offers.
 return function(options, places, nextDispatch, nextRandom)
     assert(type(nextDispatch)=="function" and type(nextRandom)=="function", "missing defaults")
     for key in options do
         assert(key=="seed" or key=="pickup" or key=="destination" or key=="tipRoll"
-            or key=="passenger", "unknown option")
+            or key=="passenger" or key=="urgency", "unknown option")
     end
     local seed = integer(options.seed, 1, 2147483646, "seed")
     local a, b = point(places, options.pickup), point(places, options.destination)
@@ -29,6 +29,11 @@ return function(options, places, nextDispatch, nextRandom)
     if tip~=nil then integer(tip, 1, 100, "tipRoll") end
     local passenger = options.passenger
     assert(passenger==nil or passenger=="tipsy" or passenger=="regular", "invalid passenger")
+    local urgency = options.urgency
+    assert(urgency==nil or urgency=="urgent" or urgency=="ordinary", "invalid urgency")
+    -- One independent Park-Miller draw from the original seed, before Ride advances it.
+    local urgencyRoll = if urgency=="urgent" then 1 elseif urgency=="ordinary" then 11
+        else 1 + (seed * 16807 % 2147483647) % 100
 
     local state = "pending"
     local function dispatch(...)
@@ -52,5 +57,13 @@ return function(options, places, nextDispatch, nextRandom)
         end
         return low + seed % (high-low+1)
     end
-    return dispatch, random
+    local function drawUrgency(low, high)
+        if state~="active" or urgencyRoll==nil or low~=1 or high~=100 then
+            return nextRandom(low, high)
+        end
+        local roll = urgencyRoll
+        urgencyRoll = nil
+        return roll
+    end
+    return dispatch, random, drawUrgency
 end
