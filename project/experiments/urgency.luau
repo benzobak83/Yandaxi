@@ -14,7 +14,11 @@ end
 function Urgency.new(tripMeters, draw)
     -- SIM-01: 36 km/h (100 ms/m), plus a fixed allowance for the final stop.
     if not distance(tripMeters) or tripMeters == 0 then return nil, "distance" end
-    local remaining = 15000 + math.ceil(tripMeters * 100)
+    -- Test the fractional part in metres: 1.1 * 100 is just above 110,
+    -- but only the next representable distance above 1.1 needs 111 ms.
+    local travelMs = math.floor(tripMeters * 100)
+    if tripMeters > travelMs / 100 then travelMs += 1 end
+    local remaining = 15000 + travelMs
     if remaining > MAX_INTEGER then return nil, "distance" end
 
     local ok, roll = pcall(draw, 1, 100)
@@ -69,10 +73,14 @@ function Urgency.new(tripMeters, draw)
         return true
     end
 
-    -- Call once after confirmed exit. Both numbers are simulated tip totals,
-    -- never additions to an ordinary tip. Missing telemetry cannot earn a bonus.
-    function ride.compare(ordinary, multiplier, guaranteed)
-        if phase ~= "success" then return nil end
+    -- Waiting for exit must not consume the result. A confirmed exit without
+    -- telemetry resolves both alternatives to zero, regardless of any rolls.
+    function ride.compare(exit, ordinary, multiplier, guaranteed)
+        if phase ~= "success" or type(exit) ~= "table" or exit.confirmed ~= true then return nil end
+        if exit.hasTelemetry ~= true then
+            phase = "compared"
+            return {multiply = 0, guarantee = 0}
+        end
         if not integer(ordinary, 0, 10) or not integer(multiplier, 3, 10)
             or not integer(guaranteed, 1, 10) then
             phase = "invalid"
