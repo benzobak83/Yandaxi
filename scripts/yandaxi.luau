@@ -68,7 +68,11 @@ local function noticeEvent(ride, phase, timedOut, warned)
     return
 end
 
-local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, dispatch, Glass, Display, Atlas, Controls, City)
+local function install(host, deps)
+    local GameUI, PhoneApp, Phone, UI = deps.gameUI, deps.phoneApp, deps.phone, deps.ui
+    local Ride, Game, random, dispatch = deps.ride, deps.game, deps.random, deps.dispatch
+    local Glass, Display, Atlas = deps.glass, deps.display, deps.atlas
+    local Controls, City = deps.controls, deps.city
     if Controls then UI = Controls.wrap(UI) end
     local g, ui, input, native = host.gameui, host.ui, host.input, host.native
     check(host, {"on_tick", "on_unload", "joaat", "stats", "log"})
@@ -586,10 +590,22 @@ end
 
 if vise then
     local ok, reason = pcall(function()
-        local Game = require("yandaxi_game")
-        install(vise, require("game_ui"), require("phone_app"), require("yandaxi_phone"), require("yandaxi_ui"),
-            require("yandaxi_ride"), Game, nil, Game.dispatch(require("yandaxi_places")), nil,
-            require("yandaxi_display"),require("yandaxi_atlas"),require("yandaxi_controls"),require("yandaxi_city"))
+        local Game = require("yandaxi_game")({
+            dispatch=require("yandaxi_dispatch"),
+            vehicle=require("yandaxi_vehicle"),
+            payments=require("yandaxi_payments"),
+            routes=require("yandaxi_routes"),
+            passenger=require("yandaxi_passenger"),
+            models=require("yandaxi_models"),
+        })
+        install(vise, {
+            gameUI=require("game_ui"), phoneApp=require("phone_app"),
+            phone=require("yandaxi_phone"), ui=require("yandaxi_ui"),
+            game=Game, dispatch=Game.dispatch(require("yandaxi_places")),
+            ride=require("yandaxi_ride"), city=require("yandaxi_city"),
+            display=require("yandaxi_display"), atlas=require("yandaxi_atlas"),
+            controls=require("yandaxi_controls"),
+        })
     end)
     if not ok then vise.log("[Yandaxi] " .. tostring(reason)) end
 end

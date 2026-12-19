@@ -1,6 +1,6 @@
 -- Verify the live runner itself, without starting VODKA or touching a save.
 local create = require("./fake_world")
-local Game = require("../scripts/lib/yandaxi_game")
+local Game = require("./game")
 local Ride = require("../scripts/lib/yandaxi_ride")
 local start = require("./live")
 local scenario = require("./scenario")

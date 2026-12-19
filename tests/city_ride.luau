@@ -2,7 +2,7 @@
 -- while fake_world exercises actual seat, GPS, health and account handling.
 local City = require("../scripts/lib/yandaxi_city")
 local Ride = require("../scripts/lib/yandaxi_ride")
-local Game = require("../scripts/lib/yandaxi_game")
+local Game = require("./game")
 local create = require("./fake_world")
 
 local function rig()
@@ -16,8 +16,10 @@ local function rig()
         return prepare(player,amount)
     end
     function w.roads(elapsed)
-        local pickup, estimate = roads(elapsed)
-        return pickup, estimate, s.meters, s.estimate, s.source
+        local route = roads(elapsed)
+        if not route then return route end
+        route.trip, route.tripEstimate, route.source = s.meters, s.estimate, s.source
+        return route
     end
     function w.demand() return s.demand end
     function w.comfortAllowed()
@@ -227,7 +229,7 @@ do
     function r.world.fallbackPickup()
         r.world.clearRoutes()
         s.demand = 3
-        return 400,true,600,true,"curve"
+        return {pickup=400,pickupEstimate=true,trip=600,tripEstimate=true,source="curve"}
     end
     s.offer()
     assert(r.estimate and r.meters==400 and s.billed==600 and r.urgent and r.amount==126)

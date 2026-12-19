@@ -1,6 +1,6 @@
 -- Cross-check I-04..06 and I-08 against a real Ride running in fake_world.
 -- The forecast is a separate calculation. Only Ride can update the fake balance.
-local Game = require("../scripts/lib/yandaxi_game")
+local Game = require("./game")
 local Ride = require("../scripts/lib/yandaxi_ride")
 local Vehicle = require("../project/experiments/vehicle")
 local Reputation = require("../project/experiments/reputation")

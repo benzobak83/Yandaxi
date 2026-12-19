@@ -11,8 +11,8 @@ import live
 
 HERE = Path(__file__).resolve().parent
 PLACES = HERE.parent / "scripts/lib/yandaxi_places.luau"
-ENTRY = ('local geo = require("geo")\n'
-         'geo.start(vise,require("yandaxi_game"),require("yandaxi_places"),"VISE",%s)\n')
+ENTRY = (live.GAME_ENTRY + 'local geo = require("geo")\n'
+         'geo.start(vise,Game,require("yandaxi_places"),"VISE",%s)\n')
 
 
 def _number(value):

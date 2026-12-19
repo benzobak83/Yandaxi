@@ -1,7 +1,7 @@
 -- SIM-01. Run in a separate Luau CLI process. Only dispatch touches game code.
-local Game = require("../../scripts/lib/yandaxi_game")
+local Dispatch = require("../../scripts/lib/yandaxi_dispatch")
 local places = require("../../scripts/lib/yandaxi_places")
-local dispatch = Game.dispatch(places)
+local dispatch = Dispatch.new(places)
 local seed, rounds = 191226, 10
 
 local function metres(a, b)

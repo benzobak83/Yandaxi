@@ -1,5 +1,5 @@
 -- Run with the standalone Luau CLI from the repository root.
-local Game = require("../scripts/lib/yandaxi_game")
+local Game = require("./game")
 local Ride = require("../scripts/lib/yandaxi_ride")
 local create = require("./fake_world")
 local Phone = require("../scripts/lib/yandaxi_phone")
@@ -233,9 +233,12 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
             r.view = view
             return UI.draw(surface,view,...)
         end
-        install(testHost or host, game, app, Phone, render, Ride, Game, sim.random, sim.dispatch,tracking and Glass,
-            display,nil,if city then require("../scripts/lib/yandaxi_controls") else nil,
-            if city then require("../scripts/lib/yandaxi_city") else nil)
+        install(testHost or host, {
+            gameUI=game, phoneApp=app, phone=Phone, ui=render, ride=Ride, game=Game,
+            random=sim.random, dispatch=sim.dispatch, glass=tracking and Glass, display=display,
+            controls=if city then require("../scripts/lib/yandaxi_controls") else nil,
+            city=if city then require("../scripts/lib/yandaxi_city") else nil,
+        })
         r.render()
         r.step()
     end

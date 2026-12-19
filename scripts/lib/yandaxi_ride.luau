@@ -460,14 +460,18 @@ local function update(r, player, dt, command)
             if command=="skip" or r.elapsed>=2 then r.receipt=nil end
         elseif command=="skip" then return finish(r,nil) end
         if not r.meters then
-            r.meters, r.estimate, r.tripMeters, r.tripEstimate, r.tripSource = w.roads(r.elapsed-r.probeStart)
-            if r.meters == false or (not r.meters and r.elapsed>=10) then
+            local route = w.roads(r.elapsed-r.probeStart)
+            if route == false or (route==nil and r.elapsed>=10) then
                 if not r.replanned and r.elapsed<5 and w.plan(nil) then
-                    r.replanned, r.probeStart, r.meters = true, r.elapsed, nil
+                    r.replanned, r.probeStart = true, r.elapsed
                     return
                 end
-                r.meters, r.estimate, r.tripMeters, r.tripEstimate, r.tripSource = w.fallbackPickup()
-                if r.meters==false then return finish(r,"road") end
+                route = w.fallbackPickup()
+                if not route then return finish(r,"road") end
+            end
+            if route then
+                r.meters, r.estimate = route.pickup, route.pickupEstimate
+                r.tripMeters, r.tripEstimate, r.tripSource = route.trip, route.tripEstimate, route.source
             end
         end
         if r.meters and r.elapsed+EPSILON >= r.delay then

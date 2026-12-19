@@ -1,6 +1,6 @@
 -- Luau CLI only. No game, profile, RNG, fake_world or native measurements.
 local Geo = require("./geo")
-local Game = require("../scripts/lib/yandaxi_game")
+local Game = require("./game")
 local places = require("../scripts/lib/yandaxi_places")
 
 local function close(a,b)

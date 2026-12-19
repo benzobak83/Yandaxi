@@ -204,7 +204,8 @@ function Geo.start(host,Game,places,source,allowMission)
             return
         end
         elapsed += dt
-        local pickup,estimate = world.roads(elapsed)
+        local route = world.roads(elapsed)
+        local pickup,estimate = route and route.pickup,route and route.pickupEstimate
         if pickup==nil then
             assert(elapsed<5,"planner timeout")
             return

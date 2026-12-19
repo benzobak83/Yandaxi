@@ -1,5 +1,5 @@
 -- Offline only. Exercise the shipping adapter against a simulated host.
-local Game = require("../scripts/lib/yandaxi_game")
+local Game = require("./game")
 local create = require("./fake_world")
 
 local function kerb(dx,label,area)
@@ -100,11 +100,13 @@ local function roads(mode)
     end
     local w = Game.new(s.host,pair)
     assert(w.prepare(s.player,0)==nil)
-    local meters,estimated,trip,tripEstimate,source = w.roads(3)
-    if meters==false then
+    local route = w.roads(3)
+    if route==false then
         assert(not w.plan(nil))
-        meters,estimated,trip,tripEstimate,source = w.fallbackPickup()
+        route = w.fallbackPickup()
     end
+    local meters,estimated = route.pickup,route.pickupEstimate
+    local trip,tripEstimate,source = route.trip,route.tripEstimate,route.source
     assert(eta==0 and not next(s.active) and s.writes==0)
     assert(math.abs(meters-100)<0.01 and estimated,mode)
     if mode=="reverse" or mode=="no-eta" or mode=="pickup" then
@@ -143,12 +145,14 @@ for _,reverse in {false,true} do
         assert(w.prepare(s.player,0)==nil)
         local path = s.paths[case[1]]
         path[1][2],path[2][2] = case[2],case[3]
-        local pickup,estimate,trip,approx,source = w.roads(3)
+        local route = w.roads(3)
         if case[4]==nil then
+            local pickup,estimate = route.pickup,route.pickupEstimate
+            local trip,approx,source = route.trip,route.tripEstimate,route.source
             assert(estimate and math.abs(pickup-140)<0.01)
             assert(approx and source=="curve" and math.abs(trip-(70+math.sqrt(1800^2+10^2)))<0.01)
         else
-            assert(pickup==false and not w.plan(nil))
+            assert(route==false and not w.plan(nil))
             assert((avoided[start]==true)==(case[4]==start))
             assert((avoided[near]==true)==(case[4]==near or case[5]==near))
             assert(w.fallbackPickup()) -- ordinary offers retain the catalog fallback
@@ -168,13 +172,14 @@ for _,replace in {false,true} do
     w.experimental = true
     assert(w.prepare(s.player,0)==nil and w.roads(3)==false)
     if not replace then assert(not w.plan(nil)) end
-    local meters,estimated,trip,approx,source = w.fallbackPickup()
+    local route = w.fallbackPickup()
     if replace then
-        assert(meters==100 and estimated and w.to==near.label)
+        assert(route.pickup==100 and route.pickupEstimate and w.to==near.label)
+        assert(not route.trip and not route.tripEstimate and not route.source)
     else
-        assert(meters==false)
+        assert(route==false)
     end
-    assert(not trip and not approx and not source and not next(s.active) and s.writes==0)
+    assert(not next(s.active) and s.writes==0)
 end
 print("PASS rejected long trip gets an ordinary replacement or no offer")
 
@@ -240,9 +245,9 @@ do
     end)
     assert(w.prepare(s.player,0)==nil and w.demand()==1.5)
     assert(w.roads(3)==false)
-    local pickup,estimate,trip,tripEstimate,source = w.fallbackPickup()
-    assert(w.from==5 and w.to==6 and pickup==200 and estimate and w.demand()==1)
-    assert(not trip and not tripEstimate and not source and not next(s.active))
+    local route = w.fallbackPickup()
+    assert(w.from==5 and w.to==6 and route.pickup==200 and route.pickupEstimate and w.demand()==1)
+    assert(not route.trip and not route.tripEstimate and not route.source and not next(s.active))
     print("PASS fallback pair discards previous trip and pickup demand")
 end
 

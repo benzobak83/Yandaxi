@@ -1,5 +1,5 @@
 local Vehicle = require("../project/experiments/vehicle")
-local Game = require("../scripts/lib/yandaxi_game")
+local Game = require("./game")
 local Ride = require("../scripts/lib/yandaxi_ride")
 local create = require("./fake_world")
 
