@@ -1,4 +1,37 @@
 -- Only staged by live.py, in a disposable copy of the game profile.
+-- Review each new adapter native before exposing it to the test process.
+-- Never forward a cash operation, even through resolve or a numeric hash.
+local allowed = {}
+for _,name in {
+    "AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE", "ENTITY::_GET_ENTITIES_NEAR_POINT",
+    "ENTITY::DOES_ENTITY_EXIST", "ENTITY::GET_ENTITY_COORDS", "ENTITY::GET_ENTITY_FORWARD_VECTOR",
+    "ENTITY::GET_ENTITY_MODEL", "ENTITY::GET_ENTITY_SPEED", "ENTITY::GET_ENTITY_VELOCITY",
+    "ENTITY::IS_ENTITY_A_MISSION_ENTITY", "ENTITY::IS_ENTITY_A_PED", "ENTITY::IS_ENTITY_DEAD",
+    "ENTITY::IS_ENTITY_VISIBLE", "ENTITY::SET_ENTITY_AS_MISSION_ENTITY",
+    "ENTITY::SET_ENTITY_VISIBLE", "ENTITY::SET_PED_AS_NO_LONGER_NEEDED",
+    "GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD", "ITEMSETS::CREATE_ITEMSET",
+    "ITEMSETS::DESTROY_ITEMSET", "ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET",
+    "ITEMSETS::GET_ITEMSET_SIZE", "MISC::_GET_PED_FROM_INDEXED_ITEM",
+    "PATH::_SIMULATED_ROUTE_CREATE", "PATH::_SIMULATED_ROUTE_DELETE",
+    "PATH::_SIMULATED_ROUTE_GET_COORD_AND_DIRECTION", "PATH::_STOP_ROUTE_IN_GPS_SLOT",
+    "PATH::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING", "PATH::GET_SAFE_COORD_FOR_PED",
+    "PATH::IS_POINT_ON_ROAD", "PATH::SIMULATED_ROUTE_GET_ETA", "PATH::SIMULATED_ROUTE_IS_LOADED",
+    "PED::GET_CLOSEST_PED", "PED::GET_VEHICLE_PED_IS_USING", "PED::IS_PED_A_PLAYER",
+    "PED::IS_PED_DEAD_OR_DYING", "PED::IS_PED_GETTING_INTO_A_VEHICLE", "PED::IS_PED_HUMAN",
+    "PED::IS_PED_IN_ANY_VEHICLE", "PED::IS_PED_IN_VEHICLE", "PED::IS_PED_ON_FOOT",
+    "PED::IS_PED_RAGDOLL", "PED::IS_PED_SITTING_IN_VEHICLE", "PED::IS_PED_SWIMMING",
+    "PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", "PLAYER::GET_PLAYER_WANTED_LEVEL",
+    "TASK::CLEAR_PED_TASKS", "TASK::TASK_ENTER_VEHICLE", "TASK::TASK_FOLLOW_NAV_MESH_TO_COORD",
+    "TASK::TASK_LEAVE_VEHICLE", "TASK::TASK_STAND_STILL", "TASK::TASK_TURN_PED_TO_FACE_ENTITY",
+    "VEHICLE::GET_NUMBER_OF_VEHICLE_DOORS", "VEHICLE::GET_PED_IN_VEHICLE_SEAT",
+    "VEHICLE::GET_VEHICLE_BODY_HEALTH", "VEHICLE::GET_VEHICLE_ENGINE_HEALTH",
+    "VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS", "VEHICLE::IS_SEAT_WARP_ONLY",
+    "VEHICLE::IS_THIS_MODEL_A_CAR", "VEHICLE::IS_VEHICLE_DRIVEABLE",
+    "VEHICLE::IS_VEHICLE_SEAT_FREE", "VISE::_CREATE_PED", "VISE::_START_GPS_ROUTE",
+} do
+    allowed[name] = true
+end
+
 local function start(host, Game, Ride, allowMission)
     local model = "0xBF0A70C52349C98F" -- vise-validate: model-hash (sedan)
     local native = host.native
@@ -7,6 +40,7 @@ local function start(host, Game, Ride, allowMission)
     local elapsed, stable, driving, total = 0, 0, 0, 0
     local player, cab, point, previous, ride
     local requested, done = false, false
+    local violation
 
     local function stage(name)
         if result.phase == name then return end
@@ -28,6 +62,7 @@ local function start(host, Game, Ride, allowMission)
         done = true
         pcall(release)
         if ride then pcall(Ride.reset,ride,false) end
+        if violation then status, why = "FAIL", violation end
         result.status, result.message = status, why
         host.log("[Yandaxi test] "..status.." "..why)
         host.storage.set("result",result)
@@ -58,25 +93,49 @@ local function start(host, Game, Ride, allowMission)
         -- Keep real world queries, NPC tasks, GPS, seat checks and settlement.
         -- Only simulate cash and a short route with overlapping stop radii.
         local balance = 100
+        local function block(reason)
+            -- The adapter may catch errors from optional calls or settlement.
+            violation = reason
+            error(reason)
+        end
+        local function checkNative(name)
+            if not allowed[name] then block("unexpected native: "..tostring(name)) end
+        end
+        local function isolatedResolve(name)
+            if name=="VISE::_ADD_CASH" then return true end
+            checkNative(name)
+            return native.resolve(name)
+        end
         local function isolatedCall(name,signature,...)
             if name=="VISE::_ADD_CASH" then
-                local _, amount = ...
+                local key, amount = ...
+                if signature~="u32,i64->i64" or select("#",...)~=2
+                    or (key~=0x545AA73A and key~=0x96F2DE61) or type(amount)~="number"
+                    or amount<0 or amount%1~=0 then
+                    block("unexpected cash arguments")
+                end
                 if amount~=0 then
+                    if not ride or ride.phase~="receipt" or result.phase~="exit"
+                        or result.payments~=0 or not ride.world.outside() then
+                        block("early or duplicate payment")
+                    end
                     result.payments += 1
                     result.amount = amount
-                    result.paidOutside = ride.world.outside()
+                    result.paidOutside = true
                 end
                 balance += amount
                 return balance
             end
+            checkNative(name)
             return call(name,signature,...)
         end
-        local world = Game.new({native={call=isolatedCall,resolve=native.resolve,
+        local world = Game.new({native={call=isolatedCall,resolve=isolatedResolve,
             handle_valid=native.handle_valid},log=host.log}, function(here)
             local x,y,z = here.x,here.y,here.z
             return {x=x,y=y,z=z,label=1},{x=x+8,y=y,z=z,label=2}
         end)
         ride = Ride.new(world,nil,nil,function(low) return low end)
+        assert(ride.saveRatings==nil,"rating persistence enabled")
     end
 
     local function step(dt)
@@ -93,7 +152,7 @@ local function start(host, Game, Ride, allowMission)
             return
         end
         local mission = host.gameui.mission_flag()
-        if mission~=false and not (mission==true and allowMission) then
+        if mission~=false and not (mission==true and allowMission==true) then
             stable = 0
             assert(not player,"mission started")
             stage("waiting for free roam")
@@ -188,7 +247,7 @@ local function start(host, Game, Ride, allowMission)
     host.on_tick(function(dt)
         if done then return end
         local ok, err = pcall(step,dt)
-        if not ok then finish("FAIL",tostring(err)) end
+        if not done and (not ok or violation) then finish("FAIL",tostring(err)) end
     end)
 end
 

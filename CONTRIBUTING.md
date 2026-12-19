@@ -19,14 +19,17 @@ Run game calls on the tick handler. The HUD handler reads the resulting state. P
 
 ## Tests and release builds
 
-Run these commands from the repository root with the [Luau CLI](https://github.com/luau-lang/luau/releases).
+Run these offline checks from the repository root with Python 3.10+ and the [Luau CLI](https://github.com/luau-lang/luau/releases).
 
 ```sh
 luau tests/ride.luau
 luau tests/phone.luau
 luau tests/live_check.luau
+python tests/live_check.py
 luau-analyze scripts tests tools/frames.luau
 ```
+
+The Luau simulation covers boarding, exit, payment, failed spawns, timeouts and mission restrictions. The separate Python suite uses temporary fixtures and a mock process to test staging, report handling and ZIP contents. It substitutes a placeholder for the compiled plug-in. Neither suite launches the game. Run the Python suite separately even when using `python project/check.py`.
 
 To build the Windows ZIP, use Python 3.10 or later, Zig 0.15.2, and the [VISE 0.5.0 source](https://github.com/letilav0/VISE/tree/v0.5.0). Point `--vise-sdk` at the directory containing `vise.h`. Use `--zig` to specify the executable if it is outside your PATH.
 
@@ -45,9 +48,11 @@ Use a separate save to check sedans and two-seaters, stopping in a zone, cancell
 
 Run `python tests/live.py --source "<VODKA folder>"` with VISE installed, a local story save and the sibling `Game` folder. The runner opens a temporary VODKA copy with its own saves, script storage and Luau plug-in. It reuses a test-only shader cache under `%TEMP%\Yandaxi\test-cache`. Select **Player** on the title screen. If the copied save resumes in a mission, the default test waits for free roam. Use `--allow-mission` to test the ride modules in that copy even during a mission. The normal phone app blocks orders during missions.
 
-The test spawns a sedan near the player, puts the driver inside and accepts an order. Both stops are within the stopping radius. The passenger must occupy a real seat for two seconds and leave before a single simulated payment and matching receipt. This does not test driving, phone input, HUD rendering or real bank deposits. The simulator in `live_check.luau` checks the runner separately.
+The test spawns a sedan near the player, puts the driver inside and accepts an order. Both stops are within the stopping radius. The passenger must occupy a real seat for two seconds and leave before a single simulated payment and matching receipt. Ratings stay in memory. Driving, phone input, HUD rendering and real bank deposits need separate checks.
 
-The runner prints the temporary folder and records the result in `scripts/.data/yandaxi_live.json` there. Exit codes are 0 for pass, 1 for a failed scenario and 2 for no verdict. Check `vise.log` and `runtime.log` if needed. The monitor timeout defaults to 1200 seconds. A timeout leaves the game and test script running. Close the test window normally before removing its temporary folder, which contains private save data. Keep these files local.
+Use a fresh, empty staging directory outside the source. Linked files and junctions in the copied data are rejected. Only the game and ride modules are staged with the scenario. Keep both modules independent of global VISE access and review new native names against the allowlist in `tests/live.luau`. Only the injected adapter may handle cash, including balance queries. Rerun both offline suites after adapter changes.
+
+The runner prints the temporary folder and records the result in `scripts/.data/yandaxi_live.json` there. Exit codes are 0 for a verified pass, 1 for a failed scenario and 2 for no verdict or a setup error. Check `vise.log` and `runtime.log` if needed. The scenario fails after 120 seconds of ticks once the player is ready. The separate monitor retries unreadable or incomplete reports until exit or its deadline (`--timeout`, default 1200 seconds). It never kills the process. Close the test window normally before removing its temporary folder, which contains private save data. Keep these files local.
 
 ## Assets and demo
 

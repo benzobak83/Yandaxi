@@ -4,25 +4,50 @@ local Game = require("../scripts/lib/yandaxi_game")
 local Ride = require("../scripts/lib/yandaxi_ride")
 local start = require("./live")
 
-local function simulate(mode)
+local function simulate(mode, mutate)
     local s = create()
     s.x,s.y,s.nodes = 1715.5,174.1,true
-    local tick, report, spawned
+    local tick, report, spawned, current
+    local published, requested, released, bankCalls = 0, 0, 0, 0
     local host = s.host
     host.on_tick = function(fn) tick = fn end
     host.storage = {set=function(key,value)
         assert(key=="result")
-        report = value
+        published += 1
+        report = table.clone(value)
+        report.trace = table.clone(value.trace)
     end}
-    host.gameui = {mission_flag=function() return mode=="mission" or mode=="allowed" end}
+    host.gameui = {mission_flag=function()
+        if mode=="unknown" then return nil end
+        if mode=="interrupted" then return report.phase=="drive" end
+        return mode=="mission" or mode=="allowed"
+    end}
+    local function observe(name)
+        if name=="VISE::_ADD_CASH" or name=="VISE::_CREDIT" or name=="BANK::TRANSFER"
+            or type(name)~="string" then
+            bankCalls += 1
+        end
+    end
+    host.native.resolve = function(name)
+        observe(name)
+        return s.resolve(name)
+    end
     host.native.available = function() return true end
     host.native.call = function(name, sig, a, b, ...)
+        observe(name)
         if name=="PLAYER::PLAYER_PED_ID" then return s.player end
         if name=="DLC::GET_IS_LOADING_SCREEN_ACTIVE" or name=="STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS"
             or name=="MISC::_GET_PAUSE_STATE_FLAGS" then return false end
-        if name=="CAMERA::IS_SCREEN_FADED_IN" or name=="CAMERA::IS_GAMEPLAY_CAM_RENDERING"
-            or name=="STREAMING::HAS_MODEL_LOADED" then return true end
-        if name=="STREAMING::REQUEST_MODEL" or name=="STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED" then return end
+        if name=="CAMERA::IS_SCREEN_FADED_IN" or name=="CAMERA::IS_GAMEPLAY_CAM_RENDERING" then return true end
+        if name=="STREAMING::HAS_MODEL_LOADED" then return mode~="timeout" end
+        if name=="STREAMING::REQUEST_MODEL" then
+            requested += 1
+            return
+        end
+        if name=="STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED" then
+            released += 1
+            return
+        end
         if name=="VISE::_CREATE_VEHICLE" then
             spawned = a
             return if mode=="refused" then -1 else 1
@@ -36,29 +61,96 @@ local function simulate(mode)
         end
         return s.call(name,sig,a,b,...)
     end
-    start(host,Game,Ride,mode=="allowed")
+    local adapter = {new=function(api, dispatch)
+        assert(api.storage==nil)
+        local world = Game.new(api,dispatch)
+        if mutate then mutate(api.native,world) end
+        return world
+    end}
+    local controller = table.clone(Ride)
+    controller.new = function(world,ratings,saveRatings,random)
+        assert(ratings==nil and saveRatings==nil,"unexpected rating storage")
+        current = Ride.new(world,ratings,saveRatings,random)
+        return current
+    end
+    start(host,adapter,controller,mode=="allowed" or mode=="unknown")
     for _=1,1500 do
         tick(0.1)
-        if s.leaves>0 then
+        if s.leaves>0 and mode~="no-exit" then
             s.walking,s.inside,s.sitting = true,false,nil
         elseif #s.entered>0 and mode~="stuck" then
             s.walking,s.inside,s.sitting = false,true,s.entered[1]
+            if mode=="lost" and report.phase=="drive" then s.sitting = nil end
         end
         if report.status~="RUNNING" then break end
     end
-    assert(s.writes==0 and s.reads==0 and not s.claimed)
-    if mode=="mission" then assert(not spawned) end
+    if report.status~="RUNNING" then
+        local count = published
+        tick(1)
+        assert(count==published,"verdict changed after completion")
+    end
+    assert(bankCalls==0 and s.writes==0 and s.reads==0 and s.balance==100,"bank reached")
+    assert(not s.claimed and not s.set and next(s.active)==nil and requested==released,"leaked resources")
+    if mode=="mission" or mode=="unknown" then assert(not spawned and requested==0) end
+    if mode=="stuck" then assert(#s.entered>0 and s.releases>0) end
+    if mode=="no-exit" then assert(s.leaves>0 and report.phase=="exit") end
+    if report.status=="PASS" then
+        assert(current and #current.ratings==1 and current.saveRatings==nil)
+        assert(report.phase=="receipt" and report.paidOutside and report.payments==1 and report.amount==34)
+        assert(s.leaves==1 and s.releases==1)
+    end
     return report
 end
 
 local ok = simulate("normal")
-assert(ok.status=="PASS" and ok.payments==1 and ok.seat==2,tostring(ok.message))
-local refused = simulate("refused")
-assert(refused.status=="FAIL" and refused.payments==0)
-local stuck = simulate("stuck")
-assert(stuck.status=="FAIL" and stuck.payments==0,tostring(stuck.message))
-local blocked = simulate("mission")
-assert(blocked.status=="RUNNING" and blocked.phase=="waiting for free roam")
+assert(ok.status=="PASS" and ok.seat==2 and ok.mission==false,tostring(ok.message))
+assert(table.concat(ok.trace,",")=="loading,model,spawn,driver,order,checking,offer,pickup,board,drive,exit,receipt")
+print("PASS live receipt, one simulated payment after exit, in-memory rating")
+
+local function failed(mode,reason,mutate)
+    local result = simulate(mode,mutate)
+    assert(result.status=="FAIL" and result.payments==0,tostring(result.message))
+    assert(string.find(result.message,reason,1,true),result.message)
+end
+failed("refused","vehicle request refused")
+failed("stuck","timeout:")
+failed("lost","seat lost")
+failed("no-exit","blocked")
+failed("timeout","timeout: model")
+failed("interrupted","mission started")
+print("PASS refused vehicle, boarding failure, seat loss, blocked exit, timeout and mission interruption")
+
+for _,mode in {"mission","unknown"} do
+    local blocked = simulate(mode)
+    assert(blocked.status=="RUNNING" and blocked.phase=="waiting for free roam")
+end
 local allowed = simulate("allowed")
 assert(allowed.status=="PASS" and allowed.mission)
-print("PASS live runner simulation: receipt, rejected vehicle, missing boarding, mission gate, no real balance access")
+print("PASS mission opt-in and unknown mission state")
+
+-- Simulate an adapter revision that catches its own errors. No new method or
+-- numeric identifier may pass through to the underlying native host.
+for _,name in {"VISE::_CREDIT","BANK::TRANSFER",1234} do
+    failed("unexpected","unexpected native",function(native)
+        pcall(native.call,name,"u32,i64->i64",0x545AA73A,34)
+    end)
+    failed("unexpected","unexpected native",function(native)
+        pcall(native.resolve,name)
+    end)
+end
+failed("signature","unexpected cash arguments",function(native)
+    pcall(native.call,"VISE::_ADD_CASH","i64->i64",34)
+end)
+failed("early","early or duplicate payment",function(native)
+    pcall(native.call,"VISE::_ADD_CASH","u32,i64->i64",0x96F2DE61,34)
+end)
+local duplicate = simulate("duplicate",function(_,world)
+    local credit = world.credit
+    world.credit = function(amount)
+        local result = credit(amount)
+        pcall(credit,amount)
+        return result
+    end
+end)
+assert(duplicate.status=="FAIL" and duplicate.payments==1 and duplicate.message=="early or duplicate payment")
+print("PASS unknown calls, lookups, bad cash signature, early and repeated credits blocked")

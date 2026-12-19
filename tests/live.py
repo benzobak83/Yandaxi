@@ -3,7 +3,9 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
+import stat
 import subprocess
 import tempfile
 import time
@@ -13,23 +15,63 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = Path.home() / "Downloads/GTA.6.Recomp-InsaneRamZes/Vodka-v0.5.5"
 
 
+def _check_path(path):
+    # is_symlink alone misses Windows junctions on Python 3.10.
+    info = path.lstat()
+    if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise ValueError(f"Refusing linked path: {path}")
+
+
+def _copy_tree(source, dest, *patterns):
+    _check_path(source)
+    ignore = shutil.ignore_patterns(*patterns)
+
+    def checked(directory, names):
+        skipped = ignore(directory, names)
+        for name in set(names) - skipped:
+            _check_path(Path(directory) / name)
+        return skipped
+
+    shutil.copytree(source, dest, ignore=checked)
+
+
 def stage(source, runtime, allow_mission=False):
+    source = source.resolve(strict=True)
+    if runtime.resolve().is_relative_to(source):
+        raise ValueError("Use an empty runtime outside the source directory")
+    if type(allow_mission) is not bool:
+        raise ValueError("allow_mission must be a boolean")
+    runtime.mkdir(exist_ok=True)
+    _check_path(runtime)
+    if any(runtime.iterdir()):
+        raise ValueError("Use an empty runtime outside the source directory")
+
+    # Validate exactly the bytes to be staged before copying any private data.
+    # A direct reference to the global host would bypass the injected adapter.
+    modules = {}
+    for name in ("yandaxi_game.luau", "yandaxi_ride.luau"):
+        module = (ROOT / "scripts/lib" / name).read_bytes()
+        if re.search(rb"\b(vise|_G|getfenv|setfenv|require)\b", module.replace(b"-- vise-validate:", b"")):
+            raise ValueError(f"{name} must use only the injected host")
+        modules[name] = module
+
+    _check_path(source / "plugins")
     for path in ("vodka.exe", "SDL3.dll", "xinput1_4.dll", "vise_core.dll",
                  "bindings.ini", "plugins/vise-luau.asi"):
+        _check_path(source / path)
         dest = runtime / path
         dest.parent.mkdir(exist_ok=True)
         shutil.copy2(source / path, dest)
     for directory in ("D3D12", "profiles", "shader-replace"):
-        shutil.copytree(source / directory, runtime / directory)
+        _copy_tree(source / directory, runtime / directory)
     # Never point the test process at the real saves, script storage or other mods.
-    shutil.copytree(source / "data", runtime / "data",
-                    ignore=shutil.ignore_patterns("*.log", "*.owner", "temp", "*.bak"))
+    _copy_tree(source / "data", runtime / "data", "*.log", "*.owner", "temp", "*.bak")
     (runtime / "vise.ini").write_text(
         "[vise]\nenable_luau_watch = true\nenable_overlay = false\n", encoding="ascii")
     lib = runtime / "scripts/lib"
     lib.mkdir(parents=True)
-    for name in ("yandaxi_game.luau", "yandaxi_ride.luau"):
-        shutil.copy2(ROOT / "scripts/lib" / name, lib)
+    for name, module in modules.items():
+        (lib / name).write_bytes(module)
     shutil.copy2(ROOT / "tests/live.luau", lib / "live_scenario.luau")
     (runtime / "scripts/yandaxi_live.luau").write_text(
         'local start = require("live_scenario")\n'
@@ -37,16 +79,69 @@ def stage(source, runtime, allow_mission=False):
         encoding="ascii")
 
 
+def _read_report(report, allow_mission):
+    try:
+        data = json.loads(report.read_bytes())
+    except (OSError, ValueError, RecursionError):
+        # The writer may still be replacing the report. Try again on the next poll.
+        return None
+    state = data.get("result") if isinstance(data, dict) else None
+    if not isinstance(state, dict) or state.get("status") not in ("RUNNING", "FAIL", "PASS"):
+        return None
+    if state["status"] != "PASS":
+        return state
+    trace = state.get("trace")
+    if not isinstance(trace, list) or trace[-4:] != ["board", "drive", "exit", "receipt"]:
+        return None
+    if not (state.get("phase") == "receipt" and state.get("paidOutside") is True
+            and type(state.get("payments")) is int and state["payments"] == 1
+            and type(state.get("seat")) is int and state["seat"] >= 0
+            and type(state.get("amount")) is int and state["amount"] > 0
+            and (state.get("mission") is False or (allow_mission and state.get("mission") is True))):
+        return None
+    return state
+
+
+def _monitor(process, report, timeout, allow_mission):
+    deadline = time.monotonic() + timeout
+    last = None
+    while time.monotonic() < deadline:
+        # Read once after observing exit too, in case the last tick wrote a verdict.
+        exited = process.poll() is not None
+        state = _read_report(report, allow_mission)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        if state and state != last:
+            print(state, flush=True)
+            last = state
+            if state["status"] in ("PASS", "FAIL"):
+                return 0 if state["status"] == "PASS" else 1
+        if exited:
+            print(f"Game exited ({process.returncode}) before verdict. See runtime.log and vise.log.")
+            return 2
+        time.sleep(min(1, remaining))
+    print("No valid verdict before timeout. The test game may still be running.")
+    return 2
+
+
 def run(source, timeout, allow_mission):
+    if timeout <= 0:
+        print("Timeout must be positive.")
+        return 2
+    source = source.resolve()
     game = source.parent / "Game/game_scarlett_master.exe"
     if not game.is_file():
         raise FileNotFoundError(game)
-    runtime = Path(tempfile.mkdtemp(prefix="Yandaxi-live-"))
+    temp = Path(tempfile.gettempdir()).resolve()
+    cache = temp / "Yandaxi" / "test-cache"
+    if temp.is_relative_to(source) or cache.resolve().is_relative_to(source):
+        raise ValueError("Temporary files must be outside the source directory")
+    runtime = Path(tempfile.mkdtemp(prefix="Yandaxi-live-", dir=temp))
     print(f"Test runtime: {runtime}", flush=True)
     stage(source, runtime, allow_mission)
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("LARP_")}
     # Compiling a cold shader cache can take several minutes. Only test runs share it.
-    cache = Path(tempfile.gettempdir()) / "Yandaxi" / "test-cache"
     cache.mkdir(parents=True, exist_ok=True)
     for key, path in dict(DATA_DIR=runtime / "data", CACHE_DIR=cache,
                           GAME_DIR=game.parent, DLSS_PATH=source / "dlss",
@@ -61,22 +156,7 @@ def run(source, timeout, allow_mission):
                                    stdout=log, stderr=subprocess.STDOUT)
     print(f"PID {process.pid}. Select Player at the title screen. Close the test game normally when finished.", flush=True)
     report = runtime / "scripts/.data/yandaxi_live.json"
-    deadline = time.monotonic() + timeout
-    last = None
-    while time.monotonic() < deadline:
-        if report.is_file():
-            state = json.loads(report.read_bytes()).get("result")
-            if state != last:
-                print(state, flush=True)
-                last = state
-                if state["status"] in ("PASS", "FAIL"):
-                    return 0 if state["status"] == "PASS" else 1
-        if process.poll() is not None:
-            print(f"Game exited ({process.returncode}) before verdict. See runtime.log and vise.log.")
-            return 2
-        time.sleep(1)
-    print("No verdict before timeout. Game left running.")
-    return 2
+    return _monitor(process, report, timeout, allow_mission)
 
 
 if __name__ == "__main__":
@@ -86,4 +166,7 @@ if __name__ == "__main__":
     parser.add_argument("--allow-mission", action="store_true",
                         help="Exercise ride modules even if the copied save opens in a mission")
     args = parser.parse_args()
-    raise SystemExit(run(args.source.resolve(), args.timeout, args.allow_mission))
+    try:
+        raise SystemExit(run(args.source, args.timeout, args.allow_mission))
+    except (OSError, ValueError) as error:
+        parser.exit(2, f"No verdict: {error}\n")
