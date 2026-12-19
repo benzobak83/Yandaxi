@@ -265,6 +265,7 @@ local function settle(r,player)
         r.rating = average(r.ratings)
         if r.saveRatings then pcall(r.saveRatings,r.ratings) end
     end
+    if r.world.departPassenger then pcall(r.world.departPassenger) end
     r.world.release()
     if receipt.result~="unknown" then search(r,player) end
 end

@@ -303,3 +303,245 @@ for _,lang in {"ru","en"} do
     end
     print("PASS",lang,"notice sprites, reasons, fade and position")
 end
+
+-- The old adapter tests also run without any optional streaming native.
+-- Here we can control mesh load, on-screen status and the approach speed.
+local Game = require("../scripts/lib/yandaxi_game")
+local create = require("./fake_world")
+local places = require("../scripts/lib/yandaxi_places")
+local function pickup(index, meters, timer, bike)
+    local s=create()
+    s.pickup,s.destination=places[index],places[if index==35 then 18 else 34]
+    s.x,s.y,s.z=s.pickup.x-meters,s.pickup.y,s.pickup.z
+    s.realPosition,s.mesh,s.timer=true,true,timer or 0
+    s.walks,s.weather,s.collisions,s.screen={},0,0,0
+    if bike then s.bike,s.notCar,s.seats=true,true,1 end
+    function s.host.native.call(name,sig,a,b,...)
+        if name=="MISC::GET_GAME_TIMER" then return s.timer end
+        if name=="MISC::GET_RAIN_LEVEL" then
+            s.weather+=1
+            return s.rain
+        end
+        if name=="STREAMING::REQUEST_COLLISION_AT_COORD" then
+            assert(sig=="v3->" and a==s.pickup.x and b==s.pickup.y)
+            s.collisions+=1
+            return
+        end
+        if name=="PATH::IS_NAVMESH_LOADED_IN_AREA" then
+            assert(sig=="v3,v3->b")
+            if s.meshError then error("optional mesh query unavailable") end
+            return s.mesh
+        end
+        if name=="ENTITY::IS_ENTITY_ON_SCREEN" then
+            s.screen+=1
+            return s.shown==true
+        end
+        if name=="TASK::TASK_STAND_STILL" then s.still=true end
+        if name=="TASK::TASK_FOLLOW_NAV_MESH_TO_COORD" then
+            table.insert(s.walks,{speed=buffer.readf32(b,0x18),timeout=buffer.readi32(b,0x20)})
+        end
+        if name=="TASK::TASK_ENTER_VEHICLE" then s.entrySpeed=select(3,...) end
+        if name=="PED::SET_PED_KEEP_TASK" then
+            assert(sig=="h,b->" and a==s.fare and b and s.claimed)
+            s.kept=true
+            return
+        end
+        return s.call(name,sig,a,b,...)
+    end
+    local r=Ride.new(Game.new(s.host,s.dispatch),nil,nil,s.random)
+    function s.tick(dt,command)
+        local event,err=Ride.step(r,s.player,dt or 0.25,command)
+        assert(event~="error",tostring(err))
+    end
+    function s.range(m)
+        s.at(1)
+        s.x-=m
+    end
+    function s.cancel()
+        s.tick(0,"skip")
+        s.tick(0,"skip")
+        assert(r.phase=="home" and s.writes==0 and not s.nav and not s.outfit and not s.loading)
+    end
+    s.tick(0,"accept")
+    s.tick(2)
+    assert(r.phase=="offer")
+    s.tick(0,"accept")
+    assert(r.phase=="pickup")
+    return s,r
+end
+
+for _,index in {30,28} do
+    local s,r=pickup(index,330)
+    s.tick()
+    assert(not s.pavement and s.collisions==0 and s.spawns==0)
+    s.range(270)
+    s.mesh=false
+    s.tick()
+    assert(s.collisions==1 and s.spawns==0)
+    s.mesh,s.inView=true,true
+    s.tick(0.5)
+    assert(s.collisions==1 and s.spawns==0)
+    s.inView,s.navPending=false,true
+    s.range(250)
+    s.tick(0.5)
+    assert(s.nav and s.spawns==0)
+    s.navPending,s.renderPending=false,true
+    s.tick()
+    assert(s.spawns==1 and s.hidden and not r.passenger and not s.nav)
+    s.renderPending,s.mesh=false,false
+    s.tick()
+    assert(s.hidden and not r.passenger and r.replacements==0)
+    s.mesh,s.inView=true,true
+    s.tick()
+    assert(s.hidden and not r.passenger and r.replacements==0)
+    s.inView=false
+    s.tick()
+    assert(r.passenger and not s.hidden and not s.loading and not s.outfit and not r.boardTime)
+    local fare=s.fare
+    s.shown=true
+    s.range(190)
+    s.tick()
+    assert(s.log:find("on screen range=190") and s.screen==2)
+    s.range(40)
+    s.tick()
+    assert(s.facing and s.screen==2)
+    s.range(0)
+    s.tick()
+    assert(r.phase=="board" and s.target and r.boardTime==0)
+    s.fx,s.fy=s.target,s.targetY
+    s.tick()
+    assert(s.entered[1]==0 and s.entrySpeed==1)
+    s.inside,s.sitting,s.walking=true,0,false
+    s.tick()
+    assert(r.phase=="drive" and s.fare==fare and s.claims==1 and s.spawns==1)
+end
+print("PASS distant pickup at 24/7 and Watkins, delayed reveal, first screen sample and same front passenger")
+
+for _,mode in {"navPending","renderPending","lookPending","delayModel","saturated","twin","fence","rural"} do
+    local s,r=pickup(30,250)
+    if mode=="twin" then
+        s.manualSpawn=true
+        s.tick()
+        s.spawnArrival()
+    end
+    s[mode]=true
+    s.tick()
+    assert(not r.passenger and s.claims==0 and s.spawns==(if mode=="renderPending" or mode=="twin" then 1 else 0),mode)
+    s.cancel()
+    assert(not s.claimed and not s.kept and not s.set and s.clears==0)
+    assert((s.pendingReleased==true)==(mode=="renderPending"),mode)
+end
+do
+    local s,r=pickup(30,250)
+    s.meshError=true
+    s.tick()
+    assert(s.spawns==0)
+    s.range(150)
+    s.tick()
+    assert(s.spawns==1 and r.passenger)
+    s.cancel()
+    assert(s.releases==1 and s.clears==1)
+end
+do
+    local s,r=pickup(30,120)
+    assert(r.passenger and s.spawns==1 and s.collisions==0)
+    s.cancel()
+end
+do
+    local s,r=pickup(30,250)
+    s.renderPending=true
+    s.tick()
+    s.range(325)
+    s.tick()
+    assert(s.pendingReleased and r.replacements==1 and not r.passenger)
+    s.range(245)
+    s.tick()
+    assert(s.spawns==1)
+    s.cancel()
+end
+print("PASS cancellation during early streaming, ambiguous arrivals, strict pavement and original close pickup")
+
+for i,expected in {0xC6315488,0xA98783F1,false,false} do
+    local s=pickup(30,245,i-1)
+    if i==4 then s.missing="TASK::TASK_START_SCENARIO_IN_PLACE_HASH" end
+    s.tick()
+    assert((s.scenario or false)==expected and (s.still==true)==(not expected))
+    s.tick()
+    assert(s.clears==0)
+    s.range(42)
+    s.tick()
+    assert(s.clears==1 and s.facing)
+    s.cancel()
+    assert(s.releases==1 and not s.kept)
+end
+print("PASS independent waiting choices, missing scenario fallback and approach interruption")
+
+for _,vehicle in {"van","bikeLeft","bikeRight"} do
+    for _,weather in {"dry","rain","unknown","invalid"} do
+        local s,r=pickup(35,250,12,vehicle~="van")
+        s.rain=if weather=="dry" then 0 elseif weather=="rain" then 0.7 elseif weather=="invalid" then 2 else nil
+        s.tick()
+        local fare=s.fare
+        s.range(0)
+        s.fx,s.fy=s.x+(if vehicle=="bikeRight" then 6 else -6),s.y
+        s.tick()
+        local speed=if weather=="rain" then 1.45 elseif weather=="dry" then 1.15 else 1
+        assert(r.seat==0 and (s.target<s.x)==(vehicle=="bikeLeft"))
+        assert(math.abs(s.walks[1].speed-speed)<0.001 and s.walks[1].timeout==15000)
+        s.rain=1
+        if vehicle=="van" then
+            s.occupant=0
+            s.tick()
+            assert(r.seat==1 and s.target<s.x and s.walks[2].speed==s.walks[1].speed)
+        end
+        s.fx,s.fy=s.target,s.targetY
+        s.tick()
+        assert(s.entrySpeed==1 and s.weather==1 and #s.entered==1 and s.fare==fare and s.claims==1)
+    end
+end
+print("PASS rain and unknown weather, fixed pace around an occupied van, both pillion sides and unchanged entry")
+
+for _,mode in {"left","right","road","missing","rural","unloaded","cancel","seatedReset"} do
+    local s,r=pickup(30,250)
+    s.tick()
+    s.range(0)
+    s.tick()
+    s.fx,s.fy=s.target,s.targetY
+    s.tick()
+    s.inside,s.sitting,s.walking=true,0,false
+    s.tick()
+    assert(r.phase=="drive")
+    if mode=="seatedReset" then
+        local before=s.clears
+        Ride.reset(r,false)
+        assert(s.clears==before and s.releases==1 and not s.kept)
+        continue
+    end
+    s.at(2)
+    s.tick()
+    assert(r.phase=="exit" and s.leaves==1)
+    local walks,clears=#s.walks,s.clears
+    r.world.departPassenger()
+    assert(#s.walks==walks and s.writes==0)
+    s.inside,s.sitting,s.walking=false,nil,true
+    s.fx,s.fy,s.fz=s.x+(if mode=="left" then -2 else 2),s.y,s.z
+    if mode=="cancel" then
+        Ride.reset(r,false)
+        assert(s.writes==0 and #s.walks==walks and not s.kept and s.releases==1)
+        continue
+    end
+    s.onRoad,s.rural,s.mesh=mode=="road",mode=="rural",mode~="unloaded"
+    if mode=="missing" then s.missing="PED::SET_PED_KEEP_TASK" end
+    -- Exercise Game's drop-off hook directly, including a possible repeat
+    -- when integrated Ride settles in the same frame.
+    r.world.departPassenger()
+    s.tick()
+    assert(s.writes==1 and s.releases==1 and s.clears==clears and r.phase=="checking")
+    if mode=="left" or mode=="right" then
+        assert(s.kept and #s.walks==walks+1 and s.walks[#s.walks].timeout==6000)
+        assert((s.target<s.fx)==(mode=="left") and math.abs(s.target-s.fx)>2)
+    else
+        assert(not s.kept and #s.walks==walks)
+    end
+end
+print("PASS departure on the exit side, native fallback, cancellation, single payment and immediate search")

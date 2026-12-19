@@ -674,17 +674,33 @@ function Game.new(host, dispatch)
         return false
     end
 
-    local function walk(p)
+    -- Keep cosmetic choices out of the dispatch, cast and payment RNG.
+    local manner, approachSpeed = 0, nil
+    local function nextManner()
+        manner=optional("MISC::GET_GAME_TIMER","->i32") or (manner+1)
+        return manner
+    end
+    local function pace()
+        local rain = optional("MISC::GET_RAIN_LEVEL","->f32")
+        if not rain or not (rain>=0 and rain<=1) then return 1 end
+        local roll = math.floor(nextManner()/3)%10
+        if roll < (if rain>=0.2 then 7 else 2) then return 1.45 end
+        return if roll<8 then 1.15 else 1
+    end
+
+    local function walk(p, purpose)
+        -- Only the walk to the door varies. Keep its speed through a reroute.
+        if not purpose and not approachSpeed then approachSpeed=pace() end
         local b = buffer.create(0x80)
         buffer.writef32(b,0x08,p.x)
         buffer.writef32(b,0x0C,p.y)
         buffer.writef32(b,0x10,p.z)
-        buffer.writef32(b,0x18,1)
-        buffer.writei32(b,0x20,15000)
+        buffer.writef32(b,0x18,if purpose then 1 else approachSpeed)
+        buffer.writei32(b,0x20,if purpose=="depart" then 6000 else 15000)
         buffer.writef32(b,0x24,0.6)
         buffer.writef32(b,0x2C,40000)
         buffer.writef32(b,0x58,40000)
-        call("TASK::CLEAR_PED_TASKS", "h,b->", fare,false)
+        if purpose~="depart" then call("TASK::CLEAR_PED_TASKS", "h,b->", fare,false) end
         call("TASK::TASK_FOLLOW_NAV_MESH_TO_COORD", "h,sbuf->", fare,b)
     end
 
@@ -823,11 +839,11 @@ function Game.new(host, dispatch)
     -- First try the entrance side, then both directions along the kerb.
     -- If the entire frontage is in shot, check the opposite pavement too.
     local offsets = {0,6,-6,11,-11,16,-16,21,-21}
-    local function location(car)
+    local function location(car,early)
         local hint = stage.hint
         local dx,dy = (hint.x-pickup.x)/3.5,(hint.y-pickup.y)/3.5
         local reason = "no outdoor ground"
-        for pass=1,2 do
+        for pass=1,if early then 1 else 2 do
             for i=1,#offsets do
                 local index = (stage.offset+i-2)%#offsets+1
                 local t = offsets[index]
@@ -908,24 +924,51 @@ function Game.new(host, dispatch)
         return world.stopped() and distance(position(cab),point)<=2
     end
 
+    -- A request for collision doesn't move the streaming focus or pin a region.
+    -- Outside the original radius wait for a loaded mesh and a verified path.
+    local EARLY_RADIUS = 280
+    local function meshReady(p,radius)
+        local ok,ready = pcall(call,"PATH::IS_NAVMESH_LOADED_IN_AREA","v3,v3->b",
+            p.x-radius,p.y-radius,p.z-3,p.x+radius,p.y+radius,p.z+3)
+        return ok and ready==true
+    end
+
     local function plan(player,range,now)
-        if range>200 then
+        local early = range>150
+        if range>(if stage.distant then EARLY_RADIUS else 200) then
             clearPath()
             return status("approaching")
         end
+        -- Don't carry a distant probe's backoff or failed pavement hint into
+        -- the original pickup window when the driver closes the gap quickly.
+        if stage.early~=nil and stage.early~=early then
+            clearPath()
+            stage.hint,stage.retry,stage.opposite=nil,0,false
+            if stage.distant then stage.offset=1 end
+        end
+        stage.early=early
         if now<stage.retry then return nil end
-        if not stage.hint then
+        if early and stage.distant and now>=stage.collision then
+            stage.collision=now+1
+            pcall(call,"STREAMING::REQUEST_COLLISION_AT_COORD","v3->",pickup.x,pickup.y,pickup.z)
+        end
+        local loaded = not early or (stage.distant and meshReady(pickup,24))
+        -- Keep the original 200 m kerb probe. Farther out even sampling
+        -- ground must wait for the streaming acknowledgement.
+        if not stage.hint and (loaded or range<=200) then
             local hint = {x=pickup.wx or pickup.x+3.5,y=pickup.wy or pickup.y,z=pickup.z}
             stage.hint = hint
-            stage.wait = pavement(hint,true) or pavement(hint,false)
+            stage.wait = pavement(hint,true)
+            if not stage.wait and not early then stage.wait=pavement(hint,false) end
         end
-        if range>150 then
+        if not loaded then
             clearPath()
-            return status("approaching")
+            stage.retry=now+0.4
+            return status("navmesh streaming")
         end
         local car = position(cab)
         if not stage.path then
-            local q = location(car)
+            local q = location(car,early)
             if not q then
                 stage.retry=now+0.4
                 return nil
@@ -1027,12 +1070,14 @@ function Game.new(host, dispatch)
     end
 
     function world.preparePassenger(replacements)
+        local range = world.range(false)
+        approachSpeed=nil
         stage = {offset=if replacements>0 then replacements+2 else 1, replacing=replacements>0,
-            retry=0,reported={}}
+            distant=replacements==0 and range>150,collision=0,retry=0,reported={}}
         if replacements==0 or not castOrder then startCast() end
         nextModel(0)
         host.log(string.format("[Yandaxi] pickup %d preparing %s outfit=%s range=%.1f",world.from,
-            stage.model,tostring(stage.outfit~=nil),world.range(false)))
+            stage.model,tostring(stage.outfit~=nil),range))
     end
 
     local function outfitReady()
@@ -1178,11 +1223,19 @@ function Game.new(host, dispatch)
         if fare then return true,false end
         -- A late unrelated pedestrian must not satisfy a stale request.
         local limit = if stage.reason=="outfit refused" then 2 else 10
-        if pendingSpawn and (now-pendingSpawn.queued>limit or range>200) then
+        local maxRange = if stage.early then EARLY_RADIUS+40 else 200
+        if pendingSpawn and (now-pendingSpawn.queued>limit or range>maxRange) then
             host.log("[Yandaxi] unconfirmed passenger at pickup "..world.from)
             return false,true
         end
+        if pendingSpawn and stage.early and range>150 and not meshReady(pickup,24) then
+            status("navmesh streaming")
+            return false,false
+        end
         local ok,result = pcall(pollPassenger,player,range,now)
+        if ok and result then
+            host.log(string.format("[Yandaxi] pickup %d ready range=%.1f",world.from,range))
+        end
         if not ok then
             if fare then
                 host.log("[Yandaxi] passenger setup failed: "..tostring(result))
@@ -1199,25 +1252,38 @@ function Game.new(host, dispatch)
     end
 
     function world.waitForCab(player,range)
+        if not stage.screenChecked then
+            local ok,shown=pcall(call,"ENTITY::IS_ENTITY_ON_SCREEN","h->b",fare)
+            stage.screenChecked=not ok or shown~=false
+            if ok and shown==true then
+                host.log(string.format("[Yandaxi] pickup %d on screen range=%.1f",world.from,range))
+            end
+        end
+        if stage.activity=="face" or (stage.activity=="idle" and range>42) then return end
+        if world.entering() or not world.clearOfVehicles() then return end
         if range<=42 then
-            if stage.activity=="face" then return end
             if stage.activity then call("TASK::CLEAR_PED_TASKS","h,b->",fare,false) end
             stage.activity="face"
             local turned = pcall(call,"TASK::TASK_TURN_PED_TO_FACE_ENTITY","h,h,i32,f32,f32,f32->",
                 fare,player,-1,-1.0,-1.0,-1.0)
             if not turned then call("TASK::TASK_STAND_STILL","h,i32->",fare,-1) end
-        elseif stage.activity~="idle" and stage.activity~="face" then
+        else
             if distance(position(fare),stage.wait)>2 then
                 if not stage.activity then
                     stage.activity="walk"
-                    walk(stage.wait)
+                    walk(stage.wait,"wait")
                 end
                 return
             end
             stage.activity="idle"
-            local scenario = if cast%2==0 then 0xC6315488 else 0xA98783F1
-            if not pcall(call,"TASK::TASK_START_SCENARIO_IN_PLACE_HASH","h,u32,i32,b,u32,f32,b->",
-                fare,scenario,-1,true,0,0.0,false) then
+            local choice = nextManner()%3
+            local scenario = if choice==0 then 0xC6315488 elseif choice==1 then 0xA98783F1 else nil
+            local name = "TASK::TASK_START_SCENARIO_IN_PLACE_HASH"
+            local ok,started=pcall(function()
+                if not scenario or not native.resolve(name) then return false end
+                return call(name,"h,u32,i32,b,u32,f32,b->",fare,scenario,-1,true,0,0.0,false)~=false
+            end)
+            if not ok or not started then
                 call("TASK::TASK_STAND_STILL","h,i32->",fare,-1)
             end
         end
@@ -1337,11 +1403,36 @@ function Game.new(host, dispatch)
         return nil
     end
 
+    -- Only Ride's confirmed drop-off invokes this hook. Cancellation, loss and
+    -- replacement also release a ped, but must never dispatch a new walk.
+    function world.departPassenger()
+        if not stage or stage.departing or not world.alive() or not exists(cab)
+            or not world.stopped() or not world.outside() then return end
+        stage.departing=true
+        if not eligible(fare,nil) or call("PED::IS_PED_GETTING_INTO_A_VEHICLE","h->b",fare)~=false then return end
+        local car,p=position(cab),position(fare)
+        if math.abs(p.z-car.z)>1.5 or distance(p,car)>4.5
+            or not meshReady(p,6) or not native.resolve("PED::SET_PED_KEEP_TASK") then return end
+        -- Stay on the exit side. Reject a sidewalk snapped across the road,
+        -- around the cab or onto another level. Never force a straight line.
+        local fx,fy = call("ENTITY::GET_ENTITY_FORWARD_VECTOR","h->v3",cab)
+        local side = (p.x-car.x)*fy-(p.y-car.y)*fx
+        if math.abs(side)<0.75 then return end
+        local k = if side<0 then -3.5 else 3.5
+        local target={x=p.x+fy*k,y=p.y-fx*k,z=p.z}
+        local q=safePoint(target,true)
+        if not q or not (distance(q,target)<=1.5 and math.abs(q.z-p.z)<=0.75)
+            or call("PATH::IS_POINT_ON_ROAD","v3->b",(p.x+q.x)/2,(p.y+q.y)/2,(p.z+q.z)/2)~=false then return end
+        walk(q,"depart")
+        call("PED::SET_PED_KEEP_TASK","h,b->",fare,true)
+    end
+
     function world.releasePassenger()
         clearPath()
         releaseLook()
         unload()
         local waiting = stage and stage.activity=="idle"
+        local departing = stage and stage.departing
         stage=nil
         local ped = fare
         local pendingOnly = not ped
@@ -1351,9 +1442,14 @@ function Game.new(host, dispatch)
         end
         fare, pendingSpawn = nil,nil
         if ped and exists(ped) then
-            local ok, walking = pcall(call, "PED::IS_PED_ON_FOOT", "h->b", ped)
-            if not pendingOnly and (waiting or (ok and walking == true)) then
-                pcall(call, "TASK::CLEAR_PED_TASKS", "h,b->", ped,false)
+            if not pendingOnly and not departing then
+                -- A direct stop may have skipped the turn-to-face task, so
+                -- the last waiting activity can still say idle after entry.
+                local ok, walking = pcall(call, "PED::IS_PED_ON_FOOT", "h->b", ped)
+                local checked,inside=pcall(call,"PED::IS_PED_IN_ANY_VEHICLE","h,b,b,b->b",ped,false,false,false)
+                if checked and inside==false and (waiting or (ok and walking==true)) then
+                    pcall(call, "TASK::CLEAR_PED_TASKS", "h,b->", ped,false)
+                end
             end
             if not pendingOnly then pcall(call, "PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", "h,b->", ped,false) end
             local h = buffer.create(16)
