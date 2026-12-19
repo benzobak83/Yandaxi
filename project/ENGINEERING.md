@@ -4,15 +4,30 @@
 
 ## Карта кода
 
+Начни с [подключения модулей](../scripts/yandaxi.luau#L587). Состав поставки определяет [release.py](../tools/release.py). [Ревью расширяемости City.11](ARCHITECTURE-REVIEW.md) разбирает риски и порядок изменений. Ниже описан действующий код.
+
 | Компонент | Зона ответственности и граница изменения |
 |---|---|
 | [Точка входа](../scripts/yandaxi.luau) | Иконка, доступность HUD и телефона, объединение ввода, звуки, хранение driver_ratings_v1. Игровую логику двигает tick, HUD читает состояние |
 | [Phone](../scripts/lib/yandaxi_phone.luau) и [UI](../scripts/lib/yandaxi_ui.luau) | Переходы телефона и отрисовка отдельно. При изменении цены проверить карточку, поездку, чек и историю в двух языках, подсказки для всех устройств |
+| [Display](../scripts/lib/yandaxi_display.luau) и [Atlas](../scripts/lib/yandaxi_atlas.luau) | Поверхность телефона и режимы HUD. Общий атлас собирает [atlas.cjs](../tools/atlas.cjs), включая [карточки HUD](../tools/offer-card.cjs). Glass доступен в стенде, в поставку City.11 не входит |
+| [Controls](../scripts/lib/yandaxi_controls.luau) | Меню разработчика, ввод и сброс настроек на сессию. Сочетания клавиш обрабатывает точка входа. Графику создаёт [dev_controls.py](../tools/dev_controls.py) |
+| [City](../scripts/lib/yandaxi_city.luau) | Формула цены, срочность, клиенты, чаевые и отзывы. Спрос и класс машины определяет Game. [city_ui.py](../tools/city_ui.py) генерирует спрайты и таблицу cityCells внутри UI |
 | [Ride](../scripts/lib/yandaxi_ride.luau) | Состояния home → checking → offer → pickup → board → drive → exit → receipt, отмена и повторный поиск. Здесь фиксируются цена, оценка и единственный расчёт |
 | [Game](../scripts/lib/yandaxi_game.luau) | Нативные вызовы, диспетчер, проверка маршрутов, места, NPC, телеметрия и деньги. GPS 3 принадлежит Yandaxi, 0 оставить игроку |
 | [Places](../scripts/lib/yandaxi_places.luau) | Каталог генерируется tools/catalog.cjs. При изменении синхронизировать атлас названий через export-screens.cjs --routes |
 | [Плагин](../plugin/locale.c) | C, Windows x64, язык через события VISE. Для изменения бинарника учитывать перезапуск |
 | [Упаковка](../tools/release.py) | Явный состав ZIP и генерируемого установщика. Новый модуль Luau включать явно. Материалы QA, настройки и внутренние документы в архив не входят |
+
+### От задачи к проверке
+
+| Если меняется | Проследить по функциям | Где проверить в первую очередь |
+|---|---|---|
+| Причина остановки или отмены | Game `world.check` → Ride `update`, `cancel`, `finish` → точка входа `noticeEvent`. Миссия и смена сессии идут через `tick` → `Ride.reset` | [ride](../tests/ride.luau), [phone](../tests/phone.luau), [имитация мира](../tests/fake_world.luau) |
+| Внешность, ожидание или посадка | Game `models`, `preparePassenger`, `stagePassenger`, `waitForCab` → Ride `board`. Отдельно проверить `releasePassenger` и `forget` | [ride](../tests/ride.luau), [phone](../tests/phone.luau), затем T2–T2d по [TESTING](TESTING.md) при разрешённом запуске |
+| Маршрут, цена, бонус | Game `dispatch`, `roads`, `fallbackPickup` → Ride `quote` → City `quote`, `rush`. При выходе Ride `settle` → `world.credit` | [city_roads](../tests/city_roads.luau), [city_clients](../tests/city_clients.luau), [city_ride](../tests/city_ride.luau), [phone](../tests/phone.luau). В [shift_check](../tests/shift_check.luau) расчёты прототипов идут отдельно от Ride |
+| Таймер, уведомление или чек | Точка входа `tick` → Display `drawHud` → UI. Проверить открытый и убранный телефон, следующий заказ, RU/EN | [city_ui](../tests/city_ui.luau), [native](../tests/native.luau), [phone](../tests/phone.luau), [captions_check](../tests/captions_check.py) |
+| Новый модуль или тест | Сверить игровой `install`, список `FILES`, [стенд NPC](../tests/live.py), [стенд дорог](../tests/geo.py) и перечень в [check.py](check.py). У стендов разные зависимости | [live_check](../tests/live_check.py), общий офлайн-прогон, сверка ZIP по [TESTING](TESTING.md) |
 
 ## Критические контракты
 
