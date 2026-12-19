@@ -104,6 +104,8 @@ def main():
         check(name, lambda: suite(name))
     for name in ("live_check", "geo_check", "geo", "preview_check"):
         check(name + ".py", lambda: command(sys.executable, "-B", f"tests/{name}.py").strip())
+    for sheet in ("city_ui", "dev_controls"):
+        check(sheet, lambda: command(sys.executable, "-B", f"tools/{sheet}.py", "--check").strip())
     check("analyze", lambda: command(tool("luau-analyze"), "scripts", "tests",
                                       "tools/frames.luau", "project/dispatch.luau", "project/experiments").strip())
     if args.dispatch:

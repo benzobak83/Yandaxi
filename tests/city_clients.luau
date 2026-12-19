@@ -16,14 +16,14 @@ for _, demand in {1, 1.5, 2, 3} do
             assert(amount == fixed and factor == 1 and city.rush(meters, true) == nil)
         end
         missing(nil)
-        for _, meters in {0, -1, 0/0, math.huge, 100001} do missing(meters) end
+        for _, meters in {0, -1, 0/0, math.huge, 30001} do missing(meters) end
     end
 end
 for _, value in {0, -1, 6, 0/0, math.huge} do
     local amount, factor = city.quote(false, value, 1000, value, true)
     assert(amount == 29 and factor == 1)
 end
-assert(city.quote(false, 5, 100000, 3, true) == 3231)
+assert(city.quote(false, 5, 30000, 3, true) == 1014)
 print("PASS city fixed fares, demand and invalid measurement fallback")
 
 local function compare(rating)
@@ -87,7 +87,7 @@ for _, stars in {0, 4.5, 6, math.huge, 0/0} do unassessed(stars) end
 assert(broken.rush(120, false) == nil and broken.rush(120, true) == 27 and calls == 0)
 assert(broken.tip(5, true, true) == 0 and broken.rush(1000) == nil and calls == 2)
 assert(broken.customer() == 1)
-for _, meters in {0.001, 1.1, 1.1000000000000003, 123.456, 4000, 100000} do
+for _, meters in {0.001, 1.1, 1.1000000000000003, 123.456, 4000, 30000} do
     local _, ms = Urgency.new(meters, first).status()
     assert(city.rush(meters, true) == ms / 1000)
 end

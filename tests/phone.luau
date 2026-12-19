@@ -731,9 +731,11 @@ local function press(p, button)
 end
 -- Run the packaged adapter with City enabled. Hook the simulated graphics
 -- surface only to capture the view model the player actually sees.
-for _,failed in {false,true} do
+for _,mode in {"saved","failed","first"} do
+    local failed=mode=="failed"
     local p=rig(if failed then "en" else "ru")
     local s, saved = p.sim, {driver_ratings_v1="4",regular_clients_v1="AB"}
+    if mode=="first" then saved.regular_clients_v1=nil end
     local reads, writes = {}, {}
     p.host.storage = {
         get=function(key)
@@ -752,8 +754,12 @@ for _,failed in {false,true} do
     p.begin()
     assert(p.finish())
     press(p,"DPAD_RIGHT")
-    p.keys.Q,p.keys.E=true,true
+    p.keys.Q=true
     p.step()
+    assert(p.view.economy)
+    p.keys.E=true
+    p.step()
+    assert(not p.view.economy)
     assert(shows(p,if failed then "dev_en" else "dev_ru"))
     p.keys.Q,p.keys.E=nil,nil
     p.step()
@@ -767,7 +773,7 @@ for _,failed in {false,true} do
     press(p,"A")
     p.step(2100)
     assert(p.view.phase=="offer" and p.view.amount==48 and p.view.demand==1.5)
-    assert(p.view.regular==not failed)
+    assert(p.view.regular==(mode=="saved"))
     press(p,"A")
     s.at(1)
     p.step(4300)
@@ -778,10 +784,10 @@ for _,failed in {false,true} do
     s.inside,s.walking,s.sitting=false,true,nil
     p.step()
     assert(s.writes==1 and s.balance==149 and p.view.receipt.amount==49)
-    assert(p.view.receipt.review==(if failed then "great" else "regular"))
+    assert(p.view.receipt.review==(if mode=="saved" then "regular" else "great"))
     assert(p.view.history[1]==p.view.receipt and p.view.count==1)
     assert(reads.regular_clients_v1 and writes.driver_ratings_v1 and saved.driver_ratings_v1=="45")
-    assert(saved.regular_clients_v1==(if failed then "AB" else "BA"))
+    assert(saved.regular_clients_v1==(if failed then "AB" elseif mode=="first" then "A" else "BA"))
     assert((writes.regular_clients_v1==true)==not failed)
     press(p,"A")
     press(p,"DPAD_LEFT")

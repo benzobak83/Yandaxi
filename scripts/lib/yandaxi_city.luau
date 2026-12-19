@@ -12,7 +12,7 @@ end
 
 -- Ignore corrupt route measurements for both the fare and the deadline.
 local function usable(meters: number?): boolean
-    return type(meters) == "number" and meters > 0 and meters <= 100000
+    return type(meters) == "number" and meters > 0 and meters <= 30000
 end
 
 local function quote(economy: boolean, rating: number?, tripMeters: number?, demand: number, experimental: boolean)

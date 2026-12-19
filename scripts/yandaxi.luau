@@ -79,6 +79,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
     local state = Phone.new()
     local screen = Display and Display.new(host,Atlas)
     local foldedArmed, foldedOffer, stow = false, false, false
+    local previousFare, devHeld
     local miniReceipt
     local pose, handCamera, lastPose
     local menuControls = {}
@@ -135,6 +136,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
     end
 
     local function reset()
+        previousFare, devHeld = nil, false
         foldedArmed, foldedOffer, stow = false, false, false
         if screen then screen.detach() end
         pose = nil
@@ -297,7 +299,19 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
             end
         end
         if Controls and Phone.visible(state) then
-            command = Controls.input(ride,command,left and right and not back and not skip and not ok)
+            local chord = (left and right) or (ride.tab=="profile" and down("DPAD_UP",0x0800))
+            local open = chord and not devHeld and not back and not skip and not ok
+            -- Keyboard chords often span two frames. Restore the preference
+            -- changed by the first key only while it is still being held.
+            if ride.tab~="profile" or not (left or right) then
+                previousFare = nil
+            elseif open and previousFare~=nil then
+                ride.economy, previousFare = previousFare, nil
+            elseif command=="left" or command=="right" then
+                previousFare = ride.economy
+            end
+            devHeld = chord
+            command = Controls.input(ride,command,open)
         end
         return command
     end
@@ -379,8 +393,11 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
             local kind=input.pad_type()
             local yes=input.is_down("ENTER") or down("A",1)
             local no=input.is_down("DELETE") or down("X",4)
-            if foldedArmed and pad==kind and (yes or no) then command=if no then "skip" else "accept" end
-            foldedArmed=not (yes or no)
+            local ordinary=ride.urgent and (input.is_down("Q") or down("DPAD_LEFT",0x2000))
+            if foldedArmed and pad==kind and (yes or no or ordinary) then
+                command=if no then "skip" elseif ordinary then "left" else "accept"
+            end
+            foldedArmed=not (yes or no or ordinary)
             pad=kind
         else
             foldedArmed=false
