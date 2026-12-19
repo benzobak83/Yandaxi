@@ -3,6 +3,7 @@ local Ride = {}
 local OFFER, STALL = 15, 30
 local EPSILON = 1e-6
 local TIP = 2
+local MAX_TIP, MAX_RUSH_TIP = 10, 100
 local chatter = {"coffee", "music"}
 local quality = {
     {loss=0.20, stars=1, chance=0},
@@ -19,9 +20,11 @@ local function average(ratings)
     return sum/#ratings
 end
 
-function Ride.new(world, ratings, saveRatings, random)
+function Ride.new(world, ratings, saveRatings, random, city)
     ratings = ratings or ""
     return {world=world, phase="home", id=0, income=0, amount=32, remaining=0,
+        city=city, dev={experimental=false}, demand=1, multiplier=1, locked=false,
+        regular=false, urgent=false,
         ratings=ratings, rating=average(ratings), saveRatings=saveRatings, random=random or math.random,
         history={}, count=0, cursor=1, sound=true, economy=false}
 end
@@ -30,7 +33,17 @@ function Ride.active(r)
     return r.phase ~= "home" and r.phase ~= "receipt"
 end
 
+-- The profile owns the driver's choice. A car restriction lasts one order.
+local function clearOrder(r)
+    if r.locked then r.economy = r.preferredEconomy end
+    r.locked, r.preferredEconomy = false, nil
+    r.tripMeters, r.tripEstimate, r.client, r.options = nil, nil, nil, nil
+    r.demand, r.multiplier, r.regular = 1, 1, false
+    r.urgent, r.seconds, r.limit, r.rushWon = false, nil, nil, nil
+end
+
 local function finish(r, reason)
+    clearOrder(r)
     r.confirm, r.tab = nil, nil
     r.phase, r.reason, r.passenger = "home", reason, false
     r.seat, r.entering, r.remaining = nil, false, 0
@@ -46,6 +59,7 @@ local function cancel(r, reason)
         r.caption, r.captionTime = nil, nil
     end
     r.world.clearRoutes()
+    r.urgent, r.seconds, r.limit, r.rushWon = false, nil, nil, nil
     if r.passenger then
         r.phase, r.cancelReason, r.retry, r.reason = "cancel", reason, 0, nil
         if r.world.inCab() then return end
@@ -60,7 +74,8 @@ function Ride.reset(r, stale)
         if r.passenger then pcall(r.world.leave) end
         r.world.release()
     end
-    local fresh = Ride.new(r.world,r.ratings,r.saveRatings,r.random)
+    local fresh = Ride.new(r.world,r.ratings,r.saveRatings,r.random,r.city)
+    fresh.dev = r.dev
     table.clear(r)
     for k,v in fresh do r[k] = v end
 end
@@ -106,20 +121,56 @@ local function assess(r)
         end
     end
     stars = math.max(1,stars-r.motion.strikes)
-    local chance = if stars==5 then 50 else quality[stars].chance
     local why = r.motion.reason
     if loss>0 then why = if why then "damage_"..why else "damage" end
+    if r.city then
+        return stars, r.city.tip(stars,r.regular,r.rushWon==true), why
+    end
+    local chance = if stars==5 then 50 else quality[stars].chance
     return stars, if r.random(1,100) <= chance then TIP else 0, why
 end
 
 local function search(r,player)
-    r.reason, r.meters = nil, nil
+    clearOrder(r)
+    r.reason, r.meters, r.estimate = nil, nil, nil
+    local w = r.world
+    if r.city then
+        r.options = table.clone(r.dev)
+        w.experimental = r.options.experimental
+    end
     r.amount = if r.economy then 24 else 32
-    local why = r.world.prepare(player,r.amount+TIP)
+    -- Prepare selects the cab and account. The actual fare is known only
+    -- after routing, including any replacement pickup.
+    local why = w.prepare(player,if r.city then 0 else r.amount+TIP)
     if why then return finish(r,why) end
+    if r.city and r.options.experimental then
+        local ok, allowed = pcall(w.comfortAllowed)
+        if ok and allowed==false then
+            r.locked, r.preferredEconomy, r.economy = true, r.economy, true
+        end
+    end
     r.phase, r.elapsed, r.replanned = "checking", 0, false
     r.delay, r.probeStart = r.random(2,10), 0
     return nil
+end
+
+local function quote(r)
+    local w, city, options = r.world, r.city, r.options
+    local meters = r.tripMeters
+    if type(meters)~="number" or not (meters>0 and meters<math.huge) then
+        meters, r.tripMeters = nil, nil
+    end
+    -- Keep the estimate for display only. Pickup geometry never sets a fare.
+    if r.tripEstimate then meters = nil end
+    r.demand = options.demand or w.demand()
+    r.amount, r.multiplier = city.quote(r.economy,r.rating,meters,r.demand,options.experimental)
+    if options.experimental and meters then
+        r.limit = city.rush(meters,options.urgent)
+        r.seconds, r.urgent = r.limit, r.limit~=nil
+    end
+    if not w.capacity(r.amount + (if r.urgent then MAX_RUSH_TIP else MAX_TIP)) then return false end
+    r.client, r.regular = city.customer(options.regular)
+    return true
 end
 
 local function speak(r,caption,line)
@@ -132,6 +183,14 @@ local function settle(r,player)
     local stars, tip, why = assess(r)
     local receipt = {id=r.id, from=r.from, to=r.to, why=why, result="unknown", income=r.income,
         base=r.amount, tip=tip, stars=stars, amount=r.amount+tip}
+    if r.city then
+        receipt.tripMeters, receipt.tripEstimate = r.tripMeters, r.tripEstimate
+        receipt.demand, receipt.multiplier = r.demand, r.multiplier
+        receipt.economy, receipt.locked = r.economy, r.locked
+        receipt.client, receipt.regular = r.client, r.regular
+        receipt.urgent, receipt.seconds, receipt.rushWon = r.urgent, r.seconds, r.rushWon==true
+        if stars then receipt.review = r.city.review(stars,why,r.regular) end
+    end
     -- Commit terminal state before calling the external API. Even an exception
     -- after a real write cannot trigger another attempt on a future frame.
     r.phase, r.receipt, r.passenger = "receipt", receipt, false
@@ -144,6 +203,7 @@ local function settle(r,player)
         r.count += 1
         table.insert(r.history,1,receipt)
         if #r.history > 30 then table.remove(r.history) end
+        if r.city then r.city.complete(r.client,stars) end
     end
     if stars then
         r.ratings = string.sub(r.ratings..stars,-100)
@@ -289,7 +349,10 @@ local function update(r, player, dt, command)
         r.receipt = nil
         search(r,player)
     elseif phase == "receipt" then
-        if command == "accept" then r.phase = "home" end
+        if command == "accept" then
+            clearOrder(r)
+            r.phase = "home"
+        end
         return
     elseif phase == "cancel" then
         if not w.inCab() then return finish(r,r.cancelReason) end
@@ -326,16 +389,17 @@ local function update(r, player, dt, command)
             if command=="skip" or r.elapsed>=2 then r.receipt=nil end
         elseif command=="skip" then return finish(r,nil) end
         if not r.meters then
-            r.meters, r.estimate = w.roads(r.elapsed-r.probeStart)
+            r.meters, r.estimate, r.tripMeters, r.tripEstimate = w.roads(r.elapsed-r.probeStart)
             if r.meters == false or (not r.meters and r.elapsed>=10) then
                 if not r.replanned and r.elapsed<5 and w.plan(nil) then
                     r.replanned, r.probeStart, r.meters = true, r.elapsed, nil
                     return
                 end
-                r.meters, r.estimate = w.fallbackPickup()
+                r.meters, r.estimate, r.tripMeters, r.tripEstimate = w.fallbackPickup()
             end
         end
         if r.meters and r.elapsed+EPSILON >= r.delay then
+            if r.city and not quote(r) then return finish(r,"money") end
             r.phase, r.remaining, r.receipt = "offer", OFFER, nil
             r.from,r.to = w.from,w.to
             w.remember(false)
@@ -402,6 +466,9 @@ local function update(r, player, dt, command)
         board(r,dt)
     elseif phase == "drive" then
         r.elapsed += dt
+        if r.urgent and r.rushWon==nil then
+            r.seconds = math.max(0,r.limit-r.elapsed)
+        end
         -- A seat lookup can lag behind the in-vehicle flag after boarding.
         local actual = w.passengerSeat(r.seat)
         if actual==nil then
@@ -427,7 +494,13 @@ local function update(r, player, dt, command)
             end
         end
         r.distance = w.range(true)
-        if r.distance <= w.radius and w.stopped() and w.leave() then
+        local arrived = r.distance <= w.radius and w.stopped()
+        -- Count the interval up to the first stop, including the deadline.
+        -- A delayed exit task must not cost the driver the bonus.
+        if r.urgent and r.rushWon==nil and (arrived or r.seconds==0) then
+            r.rushWon = arrived and r.elapsed<=r.limit+EPSILON
+        end
+        if arrived and w.leave() then
             r.phase, r.elapsed, r.retry, r.duration, r.confirm = "exit", 0, 8, r.elapsed, nil
             r.farewell = if r.bumped or r.motion.strikes>0 then "curt" else "bye"
             r.saidBye = speak(r,r.farewell,r.farewell)
@@ -456,7 +529,7 @@ local function update(r, player, dt, command)
     return nil
 end
 
-function Ride.step(r, player, dt, command)
+function Ride.step(r: {phase: string}, player, dt: number, command: string?)
     local ok, event = pcall(update,r,player,dt,command)
     if ok then return event end
     if r.phase ~= "receipt" and r.phase ~= "cancel" then pcall(cancel,r,"offline") end
