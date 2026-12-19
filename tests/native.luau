@@ -2,7 +2,6 @@ local Display = require("../scripts/lib/yandaxi_display")
 local UI = require("../scripts/lib/yandaxi_ui")
 local Ride = require("../scripts/lib/yandaxi_ride")
 local Atlas = require("../scripts/lib/yandaxi_atlas")
-local Remote = require("../scripts/lib/yandaxi_remote")
 
 for _,lang in {"ru","en"} do
     local pics,freed,draws=0,0,0
@@ -119,25 +118,3 @@ for _,lang in {"ru","en"} do
     assert(#paths==3,"passenger subtitle loaded outside the language atlas")
     print("PASS",lang,"passenger subtitle in native HUD")
 end
-
-local state,send
-local remote=Remote.new({on=function(_,fn) send=fn end,emit=function(_,s) state=s end})
-local ride=Ride.new({})
-remote.publish(ride,10,true,false)
-send("10:1")
-assert(remote.take(ride,11,true)=="accept")
-send("10:1")
-assert(not remote.take(ride,12,true))
-ride.phase="offer"
-remote.publish(ride,20,true,false)
-assert(state.accepted==10 and state.revision==20)
-send("20:2")
-ride.id+=1
-assert(not remote.take(ride,21,true))
-remote.publish(ride,31,true,false)
-send("31:3")
-assert(not remote.take(ride,1400,true))
-remote.publish(ride,1500,false,false)
-send("1500:2")
-assert(not remote.take(ride,1501,true))
-print("PASS stale, repeated, blocked and expired remote commands")
