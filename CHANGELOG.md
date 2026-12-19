@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.6-city.8 · Local test build
+
+- Carry a passenger on a motorcycle with a free pillion seat. The passenger can approach from either side.
+- Recheck conflicting seat availability in two-seaters. A passenger who has walked up to a stopped vehicle can now use a free seat that requires direct placement.
+
 ## 0.4.6-city.7 · Local test build
 
 - Keep the passenger and GPS during brief mission signals while driving. A continuous signal for two seconds still ends the ride without payment.
