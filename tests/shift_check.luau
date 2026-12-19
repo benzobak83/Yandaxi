@@ -20,10 +20,10 @@ local expected = {
     ["45"]={[600]={23,27}, [4000]={53,63}},
 }
 
-local function replay(model, history, passenger, meters, telemetry, accept)
+local function replay(model, history, passenger, meters, telemetry, urgency, accept)
     local s = create()
-    local dispatch,random = scenario({seed=130,pickup=1,destination=2,tipRoll=50,passenger=passenger},
-        {s.dispatch({y=s.y})},s.dispatch,s.random)
+    local options = {seed=130,pickup=1,destination=2,tipRoll=50,passenger=passenger,urgency=urgency}
+    local dispatch,random,drawUrgency = scenario(options,{s.dispatch({y=s.y})},s.dispatch,s.random)
     local r = Ride.new(Game.new(s.host,dispatch),history,nil,random)
     local function step(command, dt)
         local event,err = Ride.step(r,s.player,dt or 0.1,command)
@@ -39,16 +39,19 @@ local function replay(model, history, passenger, meters, telemetry, accept)
     local frozen = expected[history][meters][if model==basic then 1 else 2]
     assert(quote.base==frozen)
     step("accept")
-    -- Urgency has its own draw. Never draw it from the seeded tip stream.
-    local request = assert(Urgency.new(meters,function() return 10 end))
-    assert(request.answer(accept))
+    local request = assert(Urgency.new(meters,drawUrgency))
+    local offered = urgency=="urgent"
+    local timed = offered and accept
+    assert(request.status()==(if offered then "offered" else "ordinary"))
+    assert(request.answer(accept)==offered)
     s.at(1)
     step()
     assert(r.phase=="board" and s.entered[1])
     s.inside,s.walking,s.sitting = true,false,s.entered[1]
     if not telemetry then s.body=nil end
     step()
-    assert(r.phase=="drive" and request.board()==accept)
+    assert(r.phase=="drive" and request.board()==timed)
+    assert(request.status()==(if timed then "running" elseif offered then "declined" else "ordinary"))
     -- Both clocks advance together. Distances are synthetic, never read from pickup.
     for ms=250,meters*100-250,250 do
         step(nil,0.25)
@@ -59,7 +62,7 @@ local function replay(model, history, passenger, meters, telemetry, accept)
     step(nil,0.25)
     assert(r.phase=="exit" and s.writes==0)
     local outcome = request.tick(250,false,r.distance,true)
-    assert(outcome==(if accept then "success" else nil))
+    assert(outcome==(if timed then "success" else nil))
     assert(request.compare({confirmed=false},2,10,10)==nil)
     s.inside,s.walking,s.sitting = false,true,nil
     step()
@@ -67,7 +70,7 @@ local function replay(model, history, passenger, meters, telemetry, accept)
     assert(r.phase=="checking" and bill and bill.result=="bank")
     local exit = {confirmed=not r.passenger,hasTelemetry=bill.stars~=nil}
     local tips = request.compare(exit,bill.tip,10,10)
-    if accept then
+    if timed then
         assert(tips.multiply==(if telemetry then 20 else 0))
         assert(tips.guarantee==(if telemetry then 100 else 0))
         assert(Reputation.total(quote,tips.guarantee)==frozen+tips.guarantee)
@@ -75,6 +78,7 @@ local function replay(model, history, passenger, meters, telemetry, accept)
         assert(tips==nil)
     end
     assert(request.compare(exit,bill.tip,10,10)==nil and quote.base==frozen)
+    assert(s.draws==0 and s.chatDraws==0 and bill.tip==(if telemetry then 2 else 0))
     assert(bill.amount==(if telemetry then 34 else 32))
     assert(s.writes==1 and s.balance==100+bill.amount and #r.history==1)
     assert(r.ratings==history..(if telemetry then "5" else ""))
@@ -86,14 +90,16 @@ for _,model in {basic,premium,unknown} do
         for _,passenger in {"regular","tipsy"} do
             for _,meters in {600,4000} do
                 for _,telemetry in {false,true} do
-                    for _,accept in {false,true} do
-                        replay(model,history,passenger,meters,telemetry,accept)
-                        runs+=1
+                    for _,urgency in {"urgent","ordinary"} do
+                        for _,accept in {false,true} do
+                            replay(model,history,passenger,meters,telemetry,urgency,accept)
+                            runs+=1
+                        end
                     end
                 end
             end
         end
     end
 end
-assert(runs==144)
+assert(runs==288)
 print("PASS",runs,"combined forecasts, isolated trip charges, tips and ratings")
