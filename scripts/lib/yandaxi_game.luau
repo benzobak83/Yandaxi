@@ -20,7 +20,7 @@ local required = {
     "VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS",
     "VEHICLE::IS_VEHICLE_SEAT_FREE", "VEHICLE::IS_SEAT_WARP_ONLY",
     "PATH::_SIMULATED_ROUTE_CREATE", "PATH::_SIMULATED_ROUTE_DELETE", "PATH::SIMULATED_ROUTE_IS_LOADED",
-    "PATH::_SIMULATED_ROUTE_GET_COORD_AND_DIRECTION", "PATH::SIMULATED_ROUTE_GET_ETA",
+    "PATH::_SIMULATED_ROUTE_GET_COORD_AND_DIRECTION",
     "VISE::_START_GPS_ROUTE", "PATH::_STOP_ROUTE_IN_GPS_SLOT",
     "ITEMSETS::CREATE_ITEMSET", "ITEMSETS::DESTROY_ITEMSET", "ITEMSETS::GET_ITEMSET_SIZE",
     "ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET", "ENTITY::_GET_ENTITIES_NEAR_POINT",
@@ -40,7 +40,7 @@ local function samePair(route, a, b)
 end
 
 function Game.dispatch(places)
-    return function(here, offers, completed, rejected)
+    return function(here, offers, completed, rejected, far)
         local recent = {}
         local function avoid(route, priority)
             recent[route.from] = math.max(recent[route.from] or 0,priority)
@@ -62,12 +62,13 @@ function Game.dispatch(places)
 
         -- Prefer fresh endpoints, then the least recent. Only the complete
         -- pair is forbidden, so a street with a single kerb still works.
-        local function ranked(origin, trip)
+        local function ranked(origin, trip, distant)
             local choices = {}
             for _,p in places do
                 if rejected and rejected.avoid and rejected.avoid[p] then continue end
                 local d = distance(origin,p)
-                if not trip or (d>=400 and d<=1800 and p.label~=origin.label
+                local inRange = if distant then d>1800 and d<=4000 else d>=400 and d<=1800
+                if not trip or (inRange and p.label~=origin.label
                     and (origin.area==3)==(p.area==3) and not blocked(origin.label,p.label)) then
                     local score = d + (if trip and origin.area~=p.area then 450 else 0)
                     table.insert(choices,{point=p,score=score,age=recent[p.label] or 0})
@@ -93,12 +94,20 @@ function Game.dispatch(places)
 
         -- Expand past the local radius only if every closer pickup has
         -- exhausted its eligible destinations. No native probes here.
-        local pickups = ranked(here,false)
+        local pickups = ranked(here,false,false)
         while #pickups>0 do
             local i = sample(pickups,6,850)
             local start = pickups[i].point
-            local ends = ranked(start,true)
-            if #ends>0 then return start,ends[sample(ends,10,nil)].point end
+            local ends = ranked(start,true,false)
+            if #ends>0 then
+                -- A long trip can only replace the destination of a viable
+                -- ordinary pair. Never chase a distant pickup to fill a quota.
+                if far and not rejected then
+                    local distant = ranked(start,true,true)
+                    if #distant>0 then ends = distant end
+                end
+                return start,ends[sample(ends,10,nil)].point
+            end
             table.remove(pickups,i)
         end
         return nil,nil
@@ -108,11 +117,13 @@ end
 function Game.new(host, dispatch)
     local native = host.native
     local call = native.call
-    local world = {radius=STOP_RADIUS, entryTimeout=15}
+    local world = {radius=STOP_RADIUS, entryTimeout=15, experimental=false}
     local probes: {{id:number?,name:string,origin:any,goal:any,target:any,start:any?,onRoad:boolean,
         goalNode:boolean,status:string?,length:number?,gap:number?,estimate:boolean?,retried:boolean?}} = {}
     local gps = false
     local cab, fare, bucket
+    local comfort, demand
+    local searches = 0
     local capacity, frontFirst = 0, false
     local pickup, destination, pendingSpawn
     local missed = {}
@@ -146,14 +157,72 @@ function Game.new(host, dispatch)
         return call("VISE::_ADD_CASH", "u32,i64->i64", key, 0)
     end
 
+    local function fits(funds, amount)
+        return type(funds)=="number" and funds>=0 and type(amount)=="number"
+            and amount>=0 and amount%1==0 and funds+amount<=LIMIT
+    end
+
+    -- Check the final quote (including room for the tip) against the
+    -- channel selected by prepare. A zero delta only reads the balance.
+    function world.capacity(amount)
+        if not bucket then return false end
+        local ok, funds = pcall(balance,bucket)
+        return ok and fits(funds,amount)
+    end
+
     function world.credit(amount)
         local before = balance(bucket)
-        if type(before) ~= "number" or not (before >= 0 and before + amount <= LIMIT) then return "unknown" end
+        if not fits(before,amount) then return "unknown" end
         local after = call("VISE::_ADD_CASH", "u32,i64->i64", bucket, amount)
         if after == before + amount and balance(bucket) == after then
             return if bucket == BANK then "bank" else "wallet"
         end
         return "unknown"
+    end
+
+    local function optional(name,signature,...)
+        if native.resolve then
+            local resolved, available = pcall(native.resolve,name)
+            if not resolved or not available then return nil end
+        end
+        local ok, value = pcall(call,name,signature,...)
+        if ok and type(value)=="number" then return value end
+        return nil
+    end
+
+    -- Experimental performance bands in m/s. Keep the driver's preference
+    -- for missing data and the middle band until models can be calibrated.
+    local function classify(model)
+        if type(model)~="string" or #model~=18 or not model:match("^0x[0-9A-F]+$")
+            or model=="0x0000000000000000" then return nil end
+        local speed = optional("VEHICLE::GET_VEHICLE_MODEL_ESTIMATED_MAX_SPEED","u64->f32",model)
+            or optional("VEHICLE::GET_VEHICLE_ESTIMATED_MAX_SPEED","h->f32",cab)
+        if speed and speed>=10 and speed<=35 then return false end
+        if speed and speed>=45 and speed<=120 then return true end
+        return nil
+    end
+
+    function world.comfortAllowed()
+        return comfort
+    end
+
+    -- Rotate the busy districts every two game hours. Without a clock,
+    -- advance once per three searches, never on a retry or a UI refresh.
+    function world.demand()
+        if demand then return demand end
+        if not pickup or type(pickup.area)~="number" then return 1 end
+        local hour = optional("CLOCK::GET_CLOCK_HOURS","->i32")
+        local rain = optional("MISC::GET_RAIN_LEVEL","->f32")
+        local period = math.floor((searches-1)/3)
+        local score = 0
+        if hour and hour>=0 and hour<24 and hour%1==0 then
+            period = math.floor(hour/2)
+            if (hour>=7 and hour<10) or (hour>=17 and hour<20) then score+=1 end
+        end
+        if (pickup.area+period)%4==0 then score+=1 end
+        if rain and rain>=0.2 and rain<=1 then score+=1 end
+        demand = ({1,1.5,2,3})[score+1]
+        return demand
     end
 
     -- Optional on this build. A missing or invalid channel invalidates the
@@ -218,6 +287,7 @@ function Game.new(host, dispatch)
             local ok,doors = pcall(call,"VEHICLE::GET_NUMBER_OF_VEHICLE_DOORS","h->i32",current)
             frontFirst = capacity==1 or (ok and type(doors)=="number" and doors<=4)
             cab = current
+            comfort = if world.experimental then classify(model) else nil
         end
         if requireSeat and not free(1) and not free(2) and not free(0) then return "full" end
         return nil
@@ -286,7 +356,7 @@ function Game.new(host, dispatch)
             bucket = WALLET
             funds = balance(bucket)
         end
-        if type(funds) ~= "number" or funds < 0 or funds + amount > LIMIT then return "money" end
+        if not fits(funds,amount) then return "money" end
         if not world.plan(position(cab)) then return "road" end
         return nil
     end
@@ -299,17 +369,20 @@ function Game.new(host, dispatch)
     end
 
     local function selectKerbs(here, rejected)
-        local fromPoint,toPoint = dispatch(here,offers,completed,rejected)
+        local far = world.experimental and not rejected and math.random(1,10)==1
+        local fromPoint,toPoint = dispatch(here,offers,completed,rejected,far)
         -- Only relax history when even the wider search found no pair.
         if not fromPoint and #completed>0 then
-            fromPoint,toPoint = dispatch(here,offers,{},rejected)
+            fromPoint,toPoint = dispatch(here,offers,{},rejected,far)
         end
         if not fromPoint and #offers>0 then
-            fromPoint,toPoint = dispatch(here,{},{},rejected)
+            fromPoint,toPoint = dispatch(here,{},{},rejected,far)
         end
         if not fromPoint or not toPoint or (rejected and samePair(rejected,fromPoint.label,toPoint.label)) then return false end
         world.clearRoutes()
         pickup,destination = fromPoint,toPoint
+        demand = nil
+        if not rejected then searches+=1 end
         world.scanLogged,world.scanError = false,false
         world.from,world.to = pickup.label,destination.label
         return true
@@ -327,61 +400,85 @@ function Game.new(host, dispatch)
         return true
     end
 
+    local function longTrip()
+        return world.experimental and distance(pickup,destination)>1800
+    end
+
     -- Simulation can be empty in a parked cab even when GPS works.
     -- Prefer a fresh pair over any path known to end at the wrong kerb.
     function world.fallbackPickup()
         local here = position(cab)
         local meters, estimate = probes[1].length, probes[1].estimate
+        local trip = probes[2].length
         local rejected = failedPair()
-        if (missed[pickup] or missed[destination]) and selectKerbs(here,rejected) then
-            meters = nil
+        if (missed[pickup] or missed[destination] or longTrip()) and selectKerbs(here,rejected) then
+            meters,trip = nil,nil
         end
         world.clearRoutes()
-        if meters then return meters, estimate end
-        host.log("[Yandaxi] catalog estimate "..world.from.."->"..world.to)
-        return distance(here,pickup), true
+        if not meters then
+            host.log("[Yandaxi] catalog estimate "..world.from.."->"..world.to)
+            meters,estimate = distance(here,pickup),true
+        end
+        return meters,estimate,trip,if trip then true else nil
     end
 
+    local pos,dir = buffer.create(16),buffer.create(16)
     local function point(id, t)
-        local b = buffer.create(16)
-        call("PATH::_SIMULATED_ROUTE_GET_COORD_AND_DIRECTION", "i32,f32,buf,buf->", id,t,b,buffer.create(16))
-        return {x=buffer.readf32(b,0), y=buffer.readf32(b,4), z=buffer.readf32(b,8)}
+        -- All-ones float bits are NaN. Reject even a partially written vector.
+        buffer.fill(pos,0,255)
+        local ok = pcall(call,"PATH::_SIMULATED_ROUTE_GET_COORD_AND_DIRECTION", "i32,f32,buf,buf->", id,t,pos,dir)
+        if not ok then return nil end
+        local x,y,z = buffer.readf32(pos,0),buffer.readf32(pos,4),buffer.readf32(pos,8)
+        if (x~=0 or y~=0) and math.abs(x)+math.abs(y)+math.abs(z)<math.huge then
+            return {x=x,y=y,z=z}
+        end
+        return nil
+    end
+
+    local function curve(id,a,b,steps)
+        local length = 0
+        for i=1,steps do
+            local q = if i==steps then b else point(id,i/steps)
+            if not q then return nil end
+            length += distance(a,q)
+            a = q
+        end
+        return length
     end
 
     local function measure(p)
         if not p.id or not call("PATH::SIMULATED_ROUTE_IS_LOADED","i32->b",p.id) then return end
         local a,b = point(p.id,0),point(p.id,1)
-        if (a.x==0 and a.y==0) or (b.x==0 and b.y==0) or distance(a,b)<0.1 then
+        if not a or not b or distance(a,b)<0.1 then
             p.status = "empty"
             return
         end
-        local gap = math.min(distance(a,p.goal),distance(b,p.goal))
-        if gap > 50 then
+        local forward = math.max(distance(a,p.start),distance(b,p.target))
+        local reverse = math.max(distance(b,p.start),distance(a,p.target))
+        local gap = math.min(forward,reverse)
+        if gap > 50 or forward==reverse then
             p.status = "off-target"
             p.gap = gap
             return
         end
-        -- A complete path may have no ETA. Sample the curve in that case.
-        local length = call("PATH::SIMULATED_ROUTE_GET_ETA","i32->f32",p.id)
-        if not (type(length)=="number" and length > 0 and length < math.huge) then
-            length = 0
-            for i=1,12 do
-                local q = if i==12 then b else point(p.id,i/12)
-                if q.x~=0 or q.y~=0 then
-                    length += distance(a,q)
-                    a = q
-                end
-            end
+        if p.name=="pickup" then
+            -- Preserve the legacy pickup estimate. ETA has no role in fares.
+            local eta = optional("PATH::SIMULATED_ROUTE_GET_ETA","i32->f32",p.id)
+            local length = if eta and eta>0 and eta<math.huge then eta
+                else curve(p.id,a,b,12)
+            local offset = distance(p.origin,p.start)
+            if length then p.length,p.estimate = length+offset,offset>10 end
+        else
+            -- GEO-01. World units are approximate, even for complete curves.
+            p.length = curve(p.id,a,b,48)
+            if p.length then p.estimate = true end
         end
-        if length > 0 and length < math.huge then
-            p.length = length + distance(p.origin,p.start)
-            p.estimate = distance(p.origin,p.start)>10
-            deleteProbe(p)
-        end
+        if not p.length then p.status = "incomplete" end
+        deleteProbe(p)
     end
 
     function world.roads(elapsed)
-        local pending = false
+        local pending, rejected = false,false
         for _, p in probes do
             if not p.length then
                 measure(p)
@@ -397,23 +494,29 @@ function Game.new(host, dispatch)
                 if not p.length and elapsed >= 3 then
                     -- A silent planner is not a GPS failure. Only use the
                     -- selected kerbs with independent road evidence.
-                    local fallback = p.status ~= "off-target" and not p.gap and p.onRoad and p.goalNode
+                    local fallback = not p.gap and p.onRoad and p.goalNode and not longTrip()
                     host.log(string.format("[Yandaxi] %s %s originNode=%s goalNode=%s gap=%.0f %s",
                         p.name,p.status,tostring(p.onRoad),tostring(p.goalNode),p.gap or -1,
-                        if fallback then "estimate" else "rejected"))
-                    if not fallback then return false end
-                    p.length = distance(p.origin,p.goal)
-                    p.estimate = true
+                        if not fallback then "rejected" elseif p.name=="pickup" then "estimate" else "unknown"))
+                    if not fallback then
+                        rejected = true
+                    elseif p.name=="pickup" then
+                        p.length = distance(p.origin,p.goal)
+                        p.estimate = true
+                    end
+                elseif not p.length then
+                    pending = true
                 end
-                if not p.length then pending = true end
             end
         end
+        if rejected then return false end
         if pending then return nil end
         local meters, estimate = assert(probes[1].length), probes[1].estimate
+        local trip,tripEstimate = probes[2].length,probes[2].estimate
         host.log("[Yandaxi] route "..world.from.."->"..world.to.." pickup="..
-            tostring(math.round(meters)).."m trip="..tostring(math.round(assert(probes[2].length))).."m")
+            tostring(math.round(meters)).."m trip="..(if trip then "~"..math.round(trip).."m" else "unknown"))
         world.clearRoutes()
-        return meters, estimate
+        return meters,estimate,trip,tripEstimate
     end
 
     function world.clearRoutes()
@@ -747,6 +850,7 @@ function Game.new(host, dispatch)
 
     function world.release()
         cab, bucket = nil, nil
+        pickup, destination, comfort, demand = nil,nil,nil,nil
         world.clearRoutes()
         world.releasePassenger()
     end
@@ -756,6 +860,8 @@ function Game.new(host, dispatch)
     function world.forget()
         table.clear(probes)
         cab, fare, bucket, pendingSpawn = nil, nil, nil, nil
+        pickup, destination, comfort, demand = nil,nil,nil,nil
+        searches = 0
         world.clearRoutes()
     end
     return world
