@@ -1,4 +1,4 @@
-YANDAXI TAXI 0.4.6-city.8   |   Windows x64   |   GTA VI 1.0.2.1
+YANDAXI TAXI 0.4.6-city.9   |   Windows x64   |   GTA VI 1.0.2.1
 
 РУССКИЙ
 
@@ -20,6 +20,9 @@ YANDAXI TAXI 0.4.6-city.8   |   Windows x64   |   GTA VI 1.0.2.1
 недоступен, откроется компактный экран. Backspace или B во время
 заказа убирает телефон. Маршрут и заказ сохранятся. Пока телефон
 убран, Enter / A принимает новый заказ, Delete / X пропускает.
+Справа вверху на четыре секунды появляется уведомление об отмене
+заказа, автоматическом снятии с линии, проблеме с посадкой или
+истечении времени срочного заказа. Чек имеет приоритет.
 
 Примите заказ (Enter / A / ×) и следуйте по GPS. Мод заранее готовит
 пассажира у места подачи. Если вся площадка в кадре, поверните камеру,
@@ -72,6 +75,9 @@ Make a separate save before your first trip. Fares pay in-game money.
 The app renders on the phone model with a compact fallback. During
 a trip press Backspace or B to stow the phone. GPS stays active.
 With the phone away press Enter / A to accept, Delete / X to skip.
+Four-second notices at the top right explain cancellations, automatic
+offline status, blocked pickups and missed rush deadlines.
+The receipt takes priority.
 
 Accept an order (Enter / A / ×) and follow the GPS. The passenger is prepared
 as you approach. If the entire pickup area is in view, turn the camera

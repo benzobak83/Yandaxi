@@ -56,7 +56,7 @@ end
 for _,lang in {"ru","en"} do
     local sprites,paths={},{}
     local screen=Display.new({
-        native={call=function(name,_,id,_,x,y,w,h,_,_,_,_,_,u,v)
+        native={call=function(name,_,id,_,x,y,w,h,_,_,_,_,alpha,u,v)
             assert(name:find("SPRITE"))
             local path=paths[id]
             local page=tonumber(path:match("atlas_"..lang.."(%d+)%.png"))
@@ -69,7 +69,7 @@ for _,lang in {"ru","en"} do
                 if page==cell[1] and u*2048>=cell[2] and u*2048<cell[2]+cell[4]
                     and v*2048>=cell[3] and v*2048<cell[3]+cell[5] then
                     local slot=math.round((u*2048-cell[2]-0.5)*17/(cell[4]-1))+1
-                    table.insert(sprites,{name=file,x=x*1920,y=y*1080,w=w*1920,h=h*1080,slot=slot})
+                    table.insert(sprites,{name=file,x=x*1920,y=y*1080,w=w*1920,h=h*1080,slot=slot,alpha=alpha})
                     return
                 end
             end
@@ -141,4 +141,19 @@ for _,lang in {"ru","en"} do
         else assert(seen["hud_bill_unrated.png"]==2 and not seen["hud_bill_star.png"]) end
     end
     print("PASS",lang,"mini receipt location, confirmed totals, tips, stars and rating")
+    for kind,reasons in {cancel={"blocked","lost","exit","road","full"},
+        offline={"driver","wanted","damage","unavailable","mission"},approach={"move"},late={"bonus"}} do
+        for _,reason in reasons do
+            for _,left in {3.9,2,0.1} do
+                table.clear(sprites)
+                screen.hud(UI,{},"none",lang,"notice",{kind=kind,reason=reason,left=left})
+                local card,line=sprites[1],sprites[2]
+                assert(#sprites==2 and #paths==3 and card.name=="hud_notice_"..kind..".png")
+                assert(line.name=="hud_notice_reason_"..reason..".png" and line.alpha==card.alpha)
+                assert(card.w==392 and card.h==84 and card.y==128 and line.x==card.x+30 and line.y==143)
+                assert(card.x==(if left==2 then 1636 else 1648) and card.alpha==(if left==2 then 255 else 128))
+            end
+        end
+    end
+    print("PASS",lang,"notice sprites, reasons, fade and position")
 end

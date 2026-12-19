@@ -154,6 +154,8 @@ function Display.new(host,atlas)
             UI.offer(surface,ride,pad,language)
         elseif mode=="receipt" then
             UI.miniReceipt(surface,pin,language)
+        elseif mode=="notice" then
+            UI.notice(surface,pin,language)
         elseif mode=="banner" then
             UI.banner(surface,ride,1920,1080,language)
         elseif mode=="timer" then

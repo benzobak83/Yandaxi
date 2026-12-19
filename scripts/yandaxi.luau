@@ -43,6 +43,31 @@ local function loadCity(City,storage,random)
     return City.new(random,saved,save)
 end
 
+-- Observe transitions once, including cancellations that still need to unload
+-- a passenger. Never advance the order or repeat the reason on return home.
+local function noticeEvent(ride, phase, timedOut, warned)
+    if phase=="cancel" or phase=="home" or phase=="receipt" then return end
+    if ride.phase=="home" or ride.phase=="cancel" then
+        local why = if ride.phase=="cancel" then ride.cancelReason else ride.reason
+        if not why or why=="expired" or why=="skipped" or why=="cancelled" then return end
+        if why=="driver" or why=="damage" or why=="wanted" then return "offline",why end
+        if why=="road" or why=="full" or why=="lost" or why=="blocked" then
+            if phase=="exit" and why=="blocked" then why="exit" end
+            if phase=="checking" or (phase=="offer" and why~="road") then return "offline",why end
+            return "cancel",why
+        end
+        return "offline","unavailable"
+    end
+    -- Let the ten-second seat recheck distinguish a blocked path from a full cab.
+    if ride.phase=="board" and not warned and not ride.entering and not ride.reason and ride.stalled>=10 then
+        return "approach","move"
+    end
+    if phase=="drive" and ride.urgent and not timedOut and ride.rushWon==false then
+        return "late","bonus"
+    end
+    return
+end
+
 local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, dispatch, Glass, Display, Atlas, Controls, City)
     if Controls then UI = Controls.wrap(UI) end
     local g, ui, input, native = host.gameui, host.ui, host.input, host.native
@@ -80,7 +105,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
     local screen = Display and Display.new(host,Atlas)
     local foldedArmed, foldedOffer, stow = false, false, false
     local previousFare, devHeld
-    local miniReceipt
+    local miniReceipt, notice, warnedOrder
     local pose, handCamera, lastPose
     local menuControls = {}
     for _, key in {"ACCEPT","CANCEL","UP","DOWN","LEFT","RIGHT"} do
@@ -337,14 +362,14 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
             return
         end
         if not native.available() or not g.available() then
-            miniReceipt = nil
+            miniReceipt, notice = nil,nil
             pendingCleanup = Ride.active(ride)
             reset()
             return
         end
         GameUI.update()
         if not launch and not exiting and not stow and state.page == "idle" and not Ride.active(ride)
-            and not ride.caption and not miniReceipt then return end
+            and not ride.caption and not miniReceipt and not notice then return end
         now = host.stats().uptime_ms
         local loading = call("DLC::GET_IS_LOADING_SCREEN_ACTIVE", "->b") ~= false
             or call("STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS", "->b") ~= false
@@ -377,7 +402,14 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         end
         missionSince = nil
         if unsafe or mission ~= false then
+            -- A mission can outlast the drive. Wait for a safe HUD in the
+            -- same session, without repeatedly resetting the idle driver.
+            if not unsafe and mission and notice and notice.reason=="mission" and not launch then return end
+            notice, warnedOrder = nil,nil
             if Ride.active(ride) then
+                if screen and not unsafe and mission and ride.phase~="cancel" then
+                    notice={kind="offline",reason="mission",left=4}
+                end
                 local reason = if changed or not valid then "session" elseif loading then "loading"
                     elseif pendingCleanup then "offline" else "mission"
                 Ride.trace(ride,"reset","reason="..reason.." mission="..tostring(mission),unsafe)
@@ -388,7 +420,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
                 ride.reason = if pendingCleanup then "offline" else "mission"
             end
             pendingCleanup = false
-            generation, character = nil, nil
+            if not notice then generation, character = nil, nil end
             reset()
             return
         end
@@ -431,6 +463,14 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
             miniReceipt.left -= math.clamp(dt,0,0.25)
             if miniReceipt.left <= 0 or Phone.visible(state) then miniReceipt = nil end
         end
+        if notice then
+            if Phone.visible(state) then
+                notice=nil
+            elseif folded and not miniReceipt then
+                notice.left -= math.clamp(dt,0,0.25)
+                if notice.left<=0 then notice=nil end
+            end
+        end
         showCaption = safe
         if safe and ride.caption then
             ride.captionTime -= math.clamp(dt,0,0.25)
@@ -441,14 +481,26 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         if key == nil and not ride.tab and (command == "accept" or command == "skip") then
             ride.reason = "offline"
         elseif Ride.active(ride) or (Phone.visible(state) and command) then
-            local previous = ride.receipt
+            local previous, phase, timedOut = ride.receipt, ride.phase, ride.rushWon==false
             -- Slow frames count in full towards the pickup deadline.
             local boarding = ride.phase=="pickup" or ride.phase=="board"
             local event, err = Ride.step(ride,ped,if boarding then math.max(dt,0) else math.clamp(dt,0,0.25),command)
             -- Search clears the phone receipt after 2 s. Keep the completed fare
             -- independent of the next offer, even if its tariff changes.
-            if folded and ride.receipt and ride.receipt ~= previous then
-                miniReceipt = {bill=ride.receipt, rating=ride.rating, left=4}
+            if ride.receipt and ride.receipt ~= previous then
+                notice=nil
+                if folded then miniReceipt = {bill=ride.receipt, rating=ride.rating, left=4} end
+                -- Settlement can also end the next search on this same tick.
+                phase="checking"
+            end
+            if screen and not Phone.visible(state) then
+                local kind, reason = noticeEvent(ride,phase,timedOut,warnedOrder==ride.id)
+                if kind then
+                    if kind=="approach" then warnedOrder=ride.id end
+                    notice={kind=kind,reason=reason,left=4}
+                elseif notice and notice.kind=="approach" and (ride.phase~="board" or ride.entering or ride.reason) then
+                    notice=nil
+                end
             end
             if safe and (event == "listen" or (event == "alert" and ride.sound)) then alert() end
             if command == "accept" and ride.tab == "profile" and not ride.sound then stopSound() end
@@ -464,6 +516,8 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
             end
             if folded and miniReceipt then
                 screen.hud(UI,ride,pad,language,"receipt",miniReceipt)
+            elseif folded and notice then
+                screen.hud(UI,ride,pad,language,"notice",notice)
             end
             foldedOffer=folded and ride.phase=="offer"
             if Phone.visible(state) then

@@ -265,6 +265,14 @@ function UI.banner(ui:any,ride:any,w:number,h:number,language:string?)
     end
 end
 
+function UI.notice(ui:any,notice:any,language:string?)
+    local prefix=assets(language).."hud_notice_"
+    local alpha=math.clamp(math.min(notice.left,4-notice.left)/0.2,0,1)
+    local x=1440+24*(1-alpha)
+    ui.draw_image(prefix..notice.kind..".png",x,86,392,84,1,1,1,alpha)
+    ui.draw_image(prefix.."reason_"..notice.reason..".png",x+76,129,300,28,1,1,1,alpha)
+end
+
 -- Same right edge as the offer, separate vertical space for simultaneous cards.
 function UI.miniReceipt(ui:any,notice:any,language:string?)
     local bill,dir=notice.bill,assets(language)

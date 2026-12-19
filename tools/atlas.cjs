@@ -14,19 +14,20 @@ async function pack(images) {
         const image=new Image();
         image.src=src;
         await image.decode();
-        const scale=name==='pixel.png'?1:.8;
+        // Four 490px cards fit on the last page at 1.25x HUD resolution.
+        const scale = name==='pixel.png' ? 1 : name.startsWith('hud_notice_') ? .625 : .8;
         items.push({name,image,w:Math.ceil(image.width*scale),h:Math.ceil(image.height*scale)});
     }
     const pages=[],rects={},rows=[];
     // Keep original cells stable. Pack the receipt in unused row ends,
     // spanning consecutive rows beside the subtitle strips when necessary.
-    const group=i=>Number(i.name.startsWith('hud_bill_'));
-    const order=(a,b)=>group(a)-group(b)||b.h-a.h||b.w-a.w;
+    const group=name=>name.startsWith('hud_notice_') ? 2 : Number(name.startsWith('hud_bill_'));
+    const order=(a,b)=>group(a.name)-group(b.name)||b.h-a.h||b.w-a.w;
     for(const {name,image,w,h} of items.sort(order)) {
         if(w+2*padding>size || h+2*padding>size) throw Error(name);
         // Fill spare row ends before allocating another VISE picture.
         let row=rows.find(r=>h<=r.h && r.x+w+padding<=size);
-        if(!row && name.startsWith('hud_bill_')) {
+        if(!row && group(name)) {
             for(const first of rows) {
                 const span=rows.filter(r=>r.page===first.page && r.y>=first.y && r.y<first.y+h+2*padding);
                 const last=span.at(-1), x=Math.max(...span.map(r=>r.x));

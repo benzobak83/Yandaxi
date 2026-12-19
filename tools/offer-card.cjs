@@ -98,5 +98,49 @@ module.exports = function offerCard(language) {
     receipt('unrated',150,32,(_,text)=>text(ru?'Без оценки':'Not rated',88,16,18,'#606167',120));
     for(const [id,color] of [['star','#ffb900'],['empty','#d7d7dc']])
         receipt(id,26,26,(_,text)=>text('★',13,13,24,color,24));
+    // Keep the reason separate so all causes of a cancellation share one card.
+    const notices = [
+        ['cancel','Заказ отменён','Order cancelled','M7 7l10 10M17 7 7 17'],
+        ['offline','Вы сняты с линии',"You're offline",'M12 2.8v8.4M6.6 5.8a9 9 0 1 0 10.8 0'],
+        ['approach','Пассажир не может подойти',"Passenger can't reach you",
+            'M12 21s7-6.8 7-11.4a7 7 0 0 0-14 0C5 14.2 12 21 12 21ZM12 7.1a2.5 2.5 0 1 0 .01 5 2.5 2.5 0 1 0-.01-5'],
+        ['late','Время вышло',"Time’s up",'M21.2 12a9.2 9.2 0 1 1-18.4 0 9.2 9.2 0 1 1 18.4 0M12 6.7v5.6l3.6 2.1'],
+    ];
+    for (const [id, title, english, path] of notices) {
+        layer('notice_'+id,392,84,(box,_,ctx)=>{
+            const red = id==='cancel' || id==='offline';
+            box(0,0,392,84,22,'white');
+            box(16,19,46,46,23,red?'#ffe9e8':'#ffda00');
+            ctx.font='700 22px "Segoe UI"';
+            ctx.fillStyle=ink;
+            ctx.fillText(ru?title:english,76,37,300);
+            ctx.translate(25,28);
+            ctx.scale(28/24,28/24);
+            ctx.lineCap=ctx.lineJoin='round';
+            ctx.strokeStyle=red?'#cf302c':ink;
+            ctx.lineWidth=id==='cancel'?2.8:2.1;
+            ctx.stroke(new Path2D(path));
+        });
+    }
+    for (const [id, reason, english] of [
+        ['blocked','Пассажир не смог сесть',"Passenger couldn't get in"],
+        ['lost','Пассажир покинул транспорт','Passenger left the vehicle'],
+        ['exit','Не удалось завершить поездку',"Couldn't complete the trip"],
+        ['road','Маршрут недоступен','Route unavailable'],
+        ['full','Нет свободных мест','No free seats'],
+        ['driver','Вы больше не за рулём',"You're no longer driving"],
+        ['damage','Транспорт повреждён','Vehicle damaged'],
+        ['wanted','Вас разыскивает полиция','You’re wanted by the police'],
+        ['mission','Началась миссия','Mission started'],
+        ['unavailable','Заказы недоступны','Orders unavailable'],
+        ['move','Подъедьте ближе к тротуару','Pull closer to the curb'],
+        ['bonus','Продолжайте без бонуса','Continue without the rush bonus'],
+    ]) {
+        layer('notice_reason_'+id,300,28,(_,__,ctx)=>{
+            ctx.font='400 18px "Segoe UI"';
+            ctx.fillStyle='#56575e';
+            ctx.fillText(ru?reason:english,0,20,300);
+        });
+    }
     return layers;
 };

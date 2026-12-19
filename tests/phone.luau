@@ -1432,6 +1432,119 @@ for _,result in {"bank","wallet","unknown","open","failedSearch"} do
 end
 print("PASS mini receipt after exit, simultaneous offer, pause, expiry and open phone")
 
+for _,mode in {"driver","wanted","damage","stall","late","mission","skip","expiry","normal","receipt","full","call","next"} do
+    local p=rig("ru")
+    local s,drawn=p.sim,{}
+    s.random=function(low) return low end
+    local screen={acquire=noop,detach=noop,hud=function(_,view,_,_,kind,payload)
+        p.view=view
+        drawn[kind]=payload or true
+    end}
+    p.init(nil,{new=function() return screen end},true)
+    p.begin()
+    p.finish()
+    press(p,"A")
+    press(p,"B")
+    p.step(3400)
+    assert(drawn.offer and not drawn.notice)
+    if mode=="skip" or mode=="expiry" then
+        if mode=="skip" then press(p,"X") else p.step(16000) end
+        assert(not drawn.notice and p.view.phase=="home")
+        continue
+    end
+    if mode=="driver" then s.driver=nil
+    elseif mode=="wanted" then s.wanted=1
+    elseif mode=="damage" then s.drivable=false end
+    if not s.driver or s.wanted>0 or not s.drivable then
+        p.step()
+        local n=assert(drawn.notice,mode)
+        assert(n.kind=="offline" and n.reason==mode and n.left==4)
+        table.clear(drawn)
+        p.paused=true
+        p.step(5100)
+        assert(not drawn.notice and n.left==4)
+        p.paused=false
+        p.step(3900)
+        assert(drawn.notice==n)
+        table.clear(drawn)
+        p.step(200)
+        assert(not drawn.notice and s.writes==0)
+        continue
+    end
+    press(p,"A")
+    s.at(1)
+    s.fx=s.x+6
+    p.step(4300)
+    assert(not drawn.notice and p.view.phase=="board")
+    if mode=="full" then
+        s.occupied={[0]=true,true,true}
+        p.step(7500)
+        assert(p.view.reason=="full" and not drawn.notice)
+        continue
+    end
+    if mode=="stall" or mode=="normal" then
+        p.step(6200)
+        assert(drawn.notice and drawn.notice.kind=="approach" and drawn.notice.reason=="move")
+        table.clear(drawn)
+        if mode=="stall" then
+            p.step(4800)
+            table.clear(drawn)
+            p.step(14500)
+            assert(not drawn.notice)
+            p.step(600)
+            assert(drawn.notice.kind=="cancel" and drawn.notice.reason=="blocked" and s.writes==0)
+            continue
+        end
+    end
+    s.inside,s.sitting,s.walking=true,2,false
+    p.step()
+    assert(p.view.phase=="drive" and not drawn.notice)
+    if mode=="mission" then
+        p.mission=true
+        p.step(3500)
+        assert(not drawn.notice and p.view.phase=="home")
+        p.mission=false
+        p.step()
+        assert(drawn.notice.kind=="offline" and drawn.notice.reason=="mission")
+        continue
+    end
+    if mode=="late" then
+        p.step(math.ceil(p.view.seconds*1000)+100)
+        assert(drawn.notice.kind=="late" and drawn.notice.reason=="bonus" and s.writes==0)
+        p.step(4300)
+        table.clear(drawn)
+        p.step()
+        assert(not drawn.notice)
+    elseif mode=="call" then
+        p.ringing=true
+        p.step(math.ceil(p.view.seconds*1000)+100)
+        assert(p.view.rushWon==false and not drawn.notice)
+    end
+    s.at(2)
+    p.step()
+    s.inside,s.sitting,s.walking=false,nil,true
+    if mode=="next" then s.occupied={[0]=true,true,true} end
+    p.step()
+    if mode=="call" then
+        p.ringing=false
+        p.step(3400)
+        assert(drawn.offer and not drawn.notice and s.writes==1)
+        continue
+    end
+    assert(drawn.receipt and not drawn.notice and s.writes==1)
+    if mode=="receipt" or mode=="next" then
+        if mode=="receipt" then s.driver=nil end
+        p.step(500)
+        assert(not drawn.notice)
+        table.clear(drawn)
+        p.step(3600)
+        table.clear(drawn)
+        p.step()
+        assert(not drawn.receipt and drawn.notice.reason==(if mode=="next" then "full" else "driver"))
+    end
+end
+print("PASS folded notices, auto offline, approach, cancellation, deadline, receipt priority and quiet skips")
+
 do
     local p=rig()
     local s=p.sim
