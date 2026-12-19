@@ -130,7 +130,7 @@ function Game.new(host, dispatch)
     local cab, fare, bucket
     local comfort, demand
     local searches = 0
-    local capacity, frontFirst, bike, single = 0, false, false, false
+    local capacity, bike, single = 0, false, false
     local pickup, destination, pendingSpawn
     local seenWalkers = {}
     local missed = {}
@@ -160,10 +160,8 @@ function Game.new(host, dispatch)
         if vacant~=true and not (single and vacant==false
             and call("VEHICLE::IS_VEHICLE_SEAT_FREE", "h,i32->b", cab, -2)==true) then return false end
         local direct = call("VEHICLE::IS_SEAT_WARP_ONLY", "h,i32->b", cab, seat)
-        if single or bike or direct then
-            local occupant = call("VEHICLE::GET_PED_IN_VEHICLE_SEAT","h,i32->h",cab,seat)
-            if occupant and occupant~=NO_ENTITY and native.handle_valid(occupant) then return false end
-        end
+        local occupant = call("VEHICLE::GET_PED_IN_VEHICLE_SEAT","h,i32->h",cab,seat)
+        if occupant and occupant~=NO_ENTITY and native.handle_valid(occupant) then return false end
         if direct==false then return true end
         if direct==true and seat==0 and single and native.resolve("TASK::TASK_WARP_PED_INTO_VEHICLE") then
             return true,true
@@ -286,8 +284,9 @@ function Game.new(host, dispatch)
         return false
     end
 
-    function world.hasFreeSeat()
-        return free(1) or free(2) or free(0)
+    function world.hasFreeSeat(seat)
+        if seat~=nil then return free(seat) end
+        return free(0) or free(1) or free(2)
     end
 
     function world.check(player, requireSeat)
@@ -309,10 +308,6 @@ function Game.new(host, dispatch)
             if type(count)~="number" or count<1 then return "vehicle" end
             single = count==1
             capacity = if bike then 1 else math.min(count,3)
-            -- Door counts include the bonnet and boot. Treat this only as
-            -- a preference: some coupes advertise hard-to-reach rear seats.
-            local ok,doors = pcall(call,"VEHICLE::GET_NUMBER_OF_VEHICLE_DOORS","h->i32",current)
-            frontFirst = capacity==1 or (ok and type(doors)=="number" and doors<=4)
             cab = current
             comfort = if world.experimental then classify(model) else nil
         end
@@ -773,12 +768,12 @@ function Game.new(host, dispatch)
         return if (b.x-a.x)*fy - (b.y-a.y)*fx < 0 then 1 else 2
     end
 
-    local function choose(near,previous)
-        local order = if frontFirst then {0,near,3-near} else {near,3-near,0}
-        for _,seat in order do
-            if seat~=previous and free(seat) then return seat end
+    local function choose(near,previous,failed)
+        -- A van can report a free rear seat with no usable door on that side.
+        for _,seat in {0,near,3-near} do
+            if seat~=previous and seat~=failed and free(seat) then return seat end
         end
-        if previous~=nil and free(previous) then return previous end
+        if previous~=nil and previous~=failed and free(previous) then return previous end
         return nil
     end
 
@@ -820,7 +815,7 @@ function Game.new(host, dispatch)
             stage.car = car
             local target = if waiting then stage.wait else pickup
             if stage.toCab then
-                local seat = choose(sideOf(q),nil)
+                local seat = choose(sideOf(q),nil,nil)
                 if seat==nil then return status("no free door") end
                 target=door(seat,q)
             end
@@ -1132,8 +1127,8 @@ function Game.new(host, dispatch)
         return world.clearOfVehicles() and call("PED::IS_PED_ON_FOOT", "h->b", fare) == true
     end
 
-    function world.choose(previous)
-        return choose(sideOf(position(fare)),previous)
+    function world.choose(previous,failed)
+        return choose(sideOf(position(fare)),previous,failed)
     end
 
     -- A refused direct entry can fall through to approach in the same tick.

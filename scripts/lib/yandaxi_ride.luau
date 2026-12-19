@@ -327,23 +327,33 @@ local function board(r, dt, player)
             r.stalled, r.attempt, r.best[r.seat] = 0, 0, gap
         end
     end
-    -- After an entry timeout, confirm that the passenger is on foot.
+    -- Keep the same passenger and deadline when another door is available.
+    local alternate
     if r.stalled>=16 or r.entering then
         local outside = if r.entering then w.outside() else w.clearOfVehicles()
         if w.entering() or not outside then return end
         if not w.hasFreeSeat() then return cancel(r,"full") end
         w.boardEvent(if r.entering then "entry failed" else "stalled",r.boardTime,r.seat)
-        replacePassenger(r)
-        stagePassenger(r,player,r.distance)
-        return
+        if r.entering then
+            r.failedSeat = r.seat
+            alternate = w.choose(nil,r.failedSeat)
+        end
+        if alternate==nil then
+            replacePassenger(r)
+            stagePassenger(r,player,r.distance)
+            return
+        end
+        r.entering, r.stalled = false, 0
     end
     local approach = false
-    if gap==nil or r.attempt >= 10 then
-        local seat = w.choose(r.seat)
+    if gap==nil or r.attempt >= 10 or not w.hasFreeSeat(r.seat) then
+        if r.seat~=nil and (w.entering() or not w.outside()) then return end
+        local seat = alternate or w.choose(r.seat,r.failedSeat)
         if seat==nil then
             r.reason = "full"
             return
         end
+        w.boardEvent(if r.seat==nil then "selected" else "retry",r.boardTime,seat)
         r.seat, r.attempt = seat, 0
         -- A retry is not progress. Only physical movement towards a door is.
         approach = true
@@ -498,7 +508,7 @@ local function update(r, player, dt, command)
         if stopped then
             if not r.passenger then return end
             r.phase, r.reason = "board", nil
-            r.stalled, r.attempt, r.seat = 0, 0, nil
+            r.stalled, r.attempt, r.seat, r.failedSeat = 0, 0, nil, nil
             r.entering = false
             r.best = {[0]=math.huge,math.huge,math.huge}
             board(r,0,player)

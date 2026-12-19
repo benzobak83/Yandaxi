@@ -47,7 +47,7 @@ local function rig(curved)
         s.tick(0)
         assert(r.phase=="board" and not s.target and s.draws==0 and #s.entered==1)
         s.tick()
-        assert(s.entered[1] == 2)
+        assert(s.entered[1] == 0)
     end
     function s.drive()
         s.board()
@@ -430,16 +430,59 @@ for _, mode in {"normal","noBank","uncertain","throw"} do
 end
 print("PASS confirmed exit, rear seat identity, BuckMe / wallet, uncertain result never retried")
 
+-- Van at pickup 131. A passenger on the driver's side must walk around
+-- to the free front seat, even when both rear seats report as accessible.
+for _,mode in {"front","occupied","taken","retry","deadline"} do
+    local s,r=rig()
+    s.doors=6
+    if mode=="occupied" or mode=="retry" or mode=="deadline" then s.occupant=0 end
+    s.accept()
+    s.at(1)
+    s.fx,s.fy=s.x-1.9,s.y-0.7
+    s.tick(0)
+    local fare=s.fare
+    if mode=="front" or mode=="taken" then
+        assert(r.seat==0 and s.target>s.x and s.targetY>s.y and #s.entered==0)
+        assert(s.pathEnd[1]>s.x and s.pathEnd[2]>s.y)
+        if mode=="taken" then s.occupant=0 else s.fx,s.fy=s.target,s.targetY end
+        s.tick()
+        assert(s.entered[1]==(if mode=="taken" then 1 else 0))
+    else
+        assert(r.seat==1 and s.entered[1]==1)
+        if mode~="occupied" then
+            s.occupant=nil
+            s.tick(16)
+            assert(r.seat==0 and s.target>s.x and s.targetY>s.y and #s.entered==1)
+            assert(s.fare==fare and s.spawns==1 and s.releases==0 and r.boardTime==16)
+            s.fx,s.fy=s.target,s.targetY
+            s.tick(1)
+            assert(s.entered[2]==0 and #s.routes==1 and s.writes==0)
+            if mode=="deadline" then
+                s.tick(13)
+                assert(r.phase=="home" and r.reason=="blocked" and s.writes==0)
+                continue
+            end
+        end
+    end
+    s.inside,s.walking,s.sitting=true,false,s.entered[#s.entered]
+    s.tick()
+    assert(r.phase=="drive" and s.claims==1 and s.releases==0 and s.writes==0)
+end
+print("PASS van front priority, occupant conflict, door change with same fare and original deadline")
+
 do
     local s,r = rig()
     s.board()
     s.manualSpawn=true
     local clears = s.clears
     s.tick(10)
-    assert(s.clears==clears and r.seat==2 and #s.entered==1)
+    assert(s.clears==clears and r.seat==0 and #s.entered==1)
     s.tick(6)
-    assert(#s.entered==1 and s.spawns==2 and s.claims==1 and #s.routes==1)
-    assert(r.phase=="pickup" and not r.reason and s.releases == 1 and s.writes == 0)
+    assert(#s.entered==2 and s.entered[2]==2 and s.spawns==1 and s.claims==1 and #s.routes==1)
+    assert(r.phase=="board" and s.releases==0 and s.writes==0)
+    s.inside,s.walking,s.sitting=true,false,2
+    s.tick()
+    assert(r.phase=="drive" and r.seat==2)
 end
 for _,seats in {1,3} do
     local s,r=rig()
@@ -562,7 +605,7 @@ do
     assert(r.phase=="board" and s.spawns==1 and s.releases==0)
     s.walking=true
     s.tick()
-    assert(s.spawns==2 and s.releases==1)
+    assert(s.spawns==1 and s.releases==0 and s.entered[2]==2)
 end
 for _,lost in {true,false} do
     local s,r=rig()
@@ -577,6 +620,7 @@ do
     local s,r=rig()
     s.board()
     s.manualSpawn=true
+    s.occupied[1],s.occupied[2]=true,true
     s.tick(16)
     s.twin=true
     s.spawnArrival()
@@ -618,6 +662,7 @@ end
 for _,mode in {"wrongModel","walkIn","missionTwin","lostHandle"} do
     local s,r=rig()
     s.board()
+    s.occupied[1],s.occupied[2]=true,true
     s.manualSpawn=true
     if mode=="lostHandle" then
         s.gone=s.fare
@@ -676,6 +721,7 @@ end
 print("PASS new pedestrian identity, repeated losses, late seat cleanup and off-foot timeout")
 for _,seated in {true,false} do
     local s,r=rig()
+    s.seats=1
     s.accept()
     s.at(1)
     s.tick(0)
@@ -1375,7 +1421,7 @@ for _,mode in {"wave","refuse","noTurn","late"} do
         s.at(1)
     end
     s.tick(0)
-    assert(r.phase=="board" and not s.target and s.entered[1]==2 and s.draws==0)
+    assert(r.phase=="board" and not s.target and s.entered[1]==0 and s.draws==0)
     s.inside,s.sitting,s.walking=true,2,false
     s.tick()
     assert(r.phase=="drive" and s.greeted==1 and s.validGreeting)

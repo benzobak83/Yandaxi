@@ -105,7 +105,7 @@ local function simulate(mode, mutate, seed, tipRoll)
 end
 
 local ok = simulate("normal")
-assert(ok.status=="PASS" and ok.seat==2 and ok.mission==false,tostring(ok.message))
+assert(ok.status=="PASS" and ok.seat==0 and ok.mission==false,tostring(ok.message))
 assert(table.concat(ok.trace,",")=="loading,model,spawn,driver,order,checking,offer,pickup,board,drive,exit,receipt")
 print("PASS live receipt, one simulated payment after exit, in-memory rating")
 
