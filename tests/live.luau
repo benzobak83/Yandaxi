@@ -32,7 +32,7 @@ for _,name in {
     allowed[name] = true
 end
 
-local function start(host, Game, Ride, allowMission, scenario, seed, tipRoll)
+local function start(host, Game, Ride, allowMission, scenario, seed, tipRoll, passenger)
     local model = "0xBF0A70C52349C98F" -- vise-validate: model-hash (sedan)
     local native = host.native
     local call = native.call
@@ -139,12 +139,19 @@ local function start(host, Game, Ride, allowMission, scenario, seed, tipRoll)
             handle_valid=native.handle_valid},log=host.log}, function(here)
             if scenario and not result.preset then
                 -- Always keep both QA stops within reach. Never teleport to catalogue points.
-                result.preset = {seed=seed,pickup=1,destination=2,tipRoll=tipRoll}
+                result.preset = {seed=seed,pickup=1,destination=2,tipRoll=tipRoll,passenger=passenger}
                 dispatch,random = scenario(result.preset,{nearby(here)},nearby,minimum)
             end
             return dispatch(here)
         end)
-        ride = Ride.new(world,nil,nil,function(low,high) return random(low,high) end)
+        ride = Ride.new(world,nil,nil,function(low,high)
+            local roll = random(low,high)
+            if low==1 and high==30 then
+                assert(result.passengerRoll==nil,"duplicate passenger roll")
+                result.passengerRoll = roll
+            end
+            return roll
+        end)
         assert(ride.saveRatings==nil,"rating persistence enabled")
     end
 
@@ -238,7 +245,16 @@ local function start(host, Game, Ride, allowMission, scenario, seed, tipRoll)
             local event, err = Ride.step(ride,ped,dt,command)
             assert(event~="error",tostring(err))
             assert(ride.phase~="home" and ride.phase~="cancel",tostring(ride.reason or ride.cancelReason))
-            if ride.phase=="drive" then result.seat = ride.seat end
+            if ride.phase=="drive" and before~="drive" then
+                result.seat = ride.seat
+                -- The greeting is still visible. The passenger line is queued for later.
+                result.passenger = if ride.chat=="tipsy" then "tipsy" else "regular"
+                if passenger~=nil then
+                    assert(result.preset and result.passengerRoll,"missing passenger roll")
+                    assert(result.passenger==passenger and (result.passengerRoll>=28)==(passenger=="tipsy"),
+                        "passenger mismatch")
+                end
+            end
             if ride.phase=="checking" and ride.receipt then
                 assert(driving>=2 and result.seat~=nil and result.paidOutside,"boarding or exit unconfirmed")
                 assert(result.payments==1 and result.amount==ride.receipt.amount and ride.count==1
