@@ -153,6 +153,17 @@ function Game.new(host, dispatch)
         return {x=x, y=y, z=z}
     end
 
+    local function occupantAt(seat)
+        local ped = call("VEHICLE::GET_PED_IN_VEHICLE_SEAT","h,i32->h",cab,seat)
+        if ped and ped~=NO_ENTITY and native.handle_valid(ped) then return ped end
+        return nil
+    end
+
+    function world.takenByOther(seat)
+        local ped = occupantAt(seat)
+        return ped~=nil and ped~=fare
+    end
+
     local function free(seat)
         if seat<0 or seat>=capacity then return false end
         -- Only with exactly one passenger can "any passenger" (-2) identify seat 0.
@@ -160,8 +171,7 @@ function Game.new(host, dispatch)
         if vacant~=true and not (single and vacant==false
             and call("VEHICLE::IS_VEHICLE_SEAT_FREE", "h,i32->b", cab, -2)==true) then return false end
         local direct = call("VEHICLE::IS_SEAT_WARP_ONLY", "h,i32->b", cab, seat)
-        local occupant = call("VEHICLE::GET_PED_IN_VEHICLE_SEAT","h,i32->h",cab,seat)
-        if occupant and occupant~=NO_ENTITY and native.handle_valid(occupant) then return false end
+        if occupantAt(seat) then return false end
         if direct==false then return true end
         if direct==true and seat==0 and single and native.resolve("TASK::TASK_WARP_PED_INTO_VEHICLE") then
             return true,true
@@ -815,9 +825,12 @@ function Game.new(host, dispatch)
             stage.car = car
             local target = if waiting then stage.wait else pickup
             if stage.toCab then
-                local seat = choose(sideOf(q),nil,nil)
+                local seat = choose(sideOf(q),stage.blockedDoor,nil)
                 if seat==nil then return status("no free door") end
+                stage.pathSeat=seat
                 target=door(seat,q)
+            else
+                stage.pathSeat,stage.blockedDoor=nil,nil
             end
             stage.target,stage.walking = target,waiting
             local id = call("PATH::NAVMESH_REQUEST_PATH","h,v3,v3,i32->i32",player,
@@ -835,6 +848,7 @@ function Game.new(host, dispatch)
         clearPath()
         stage.retry=stage.since+1.1
         if not ok then
+            stage.blockedDoor=stage.pathSeat
             if state~=1 then status("path unavailable") end
             stage.wait=nil
             stage.opposite=not stage.opposite
@@ -1128,19 +1142,21 @@ function Game.new(host, dispatch)
     end
 
     function world.choose(previous,failed)
-        return choose(sideOf(position(fare)),previous,failed)
+        local near=sideOf(position(fare))
+        local blocked=stage and stage.blockedDoor
+        if stage then stage.blockedDoor=nil end
+        return choose(near,previous or blocked,failed)
     end
 
     -- A refused direct entry can fall through to approach in the same tick.
     -- Neither task may interrupt a passenger already getting into a vehicle.
-    local function readyForPlacement()
+    function world.readyToBoard()
         local ok,entering=pcall(call,"PED::IS_PED_GETTING_INTO_A_VEHICLE","h->b",fare)
         return ok and entering==false and world.outside()
     end
 
     function world.approach(seat)
-        if single and call("VEHICLE::IS_SEAT_WARP_ONLY","h,i32->b",cab,seat)==true
-            and not readyForPlacement() then return end
+        if not world.readyToBoard() then return end
         walk(door(seat,if bike then position(fare) else nil))
     end
 
@@ -1154,7 +1170,7 @@ function Game.new(host, dispatch)
         local entrySide = if seat==0 then 2 else seat
         local available,direct=free(seat)
         if not available or (not bike and sideOf(position(fare))~=entrySide) then return false end
-        if direct and (not readyForPlacement() or world.gap(seat)>0.95) then return false end
+        if not world.readyToBoard() or (direct and world.gap(seat)>0.95) then return false end
         call("TASK::CLEAR_PED_TASKS", "h,b->", fare,false)
         if direct then
             call("TASK::TASK_WARP_PED_INTO_VEHICLE","h,h,i32->",fare,cab,seat)

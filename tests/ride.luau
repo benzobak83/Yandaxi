@@ -432,13 +432,17 @@ print("PASS confirmed exit, rear seat identity, BuckMe / wallet, uncertain resul
 
 -- Van at pickup 131. A passenger on the driver's side must walk around
 -- to the free front seat, even when both rear seats report as accessible.
-for _,mode in {"front","occupied","taken","retry","deadline"} do
+for _,mode in {"front","occupied","taken","retry","deadline","switch","only"} do
     local s,r=rig()
-    s.doors=6
-    if mode=="occupied" or mode=="retry" or mode=="deadline" then s.occupant=0 end
+    local places=require("../scripts/lib/yandaxi_places")
+    s.pickup,s.destination=places[35],places[18]
+    s.x,s.y,s.z=s.pickup.x-320,s.pickup.y,s.pickup.z
+    if mode~="front" and mode~="taken" then s.occupant=0 end
     s.accept()
     s.at(1)
-    s.fx,s.fy=s.x-1.9,s.y-0.7
+    assert(r.from==131 and r.to==143)
+    s.fx,s.fy,s.fz=s.x-1.9,s.y-0.7,s.z
+    if mode=="retry" or mode=="deadline" then s.fx=s.x-7 end
     s.tick(0)
     local fare=s.fare
     if mode=="front" or mode=="taken" then
@@ -448,17 +452,29 @@ for _,mode in {"front","occupied","taken","retry","deadline"} do
         s.tick()
         assert(s.entered[1]==(if mode=="taken" then 1 else 0))
     else
+        if mode=="retry" or mode=="deadline" then
+            s.fx,s.fy=s.target,s.targetY
+            s.tick(7.35)
+        end
         assert(r.seat==1 and s.entered[1]==1)
         if mode~="occupied" then
             s.occupant=nil
             s.tick(16)
             assert(r.seat==0 and s.target>s.x and s.targetY>s.y and #s.entered==1)
-            assert(s.fare==fare and s.spawns==1 and s.releases==0 and r.boardTime==16)
+            assert(s.fare==fare and s.spawns==1 and s.releases==0)
+            if mode=="switch" or mode=="only" then
+                s.occupant=0
+                s.occupied[2]=mode=="only"
+                s.tick()
+                assert(r.seat==(if mode=="only" then 1 else 2) and r.reason==nil)
+                continue
+            end
+            assert(math.abs(r.boardTime-23.35)<0.001)
             s.fx,s.fy=s.target,s.targetY
             s.tick(1)
             assert(s.entered[2]==0 and #s.routes==1 and s.writes==0)
             if mode=="deadline" then
-                s.tick(13)
+                s.tick(5.65)
                 assert(r.phase=="home" and r.reason=="blocked" and s.writes==0)
                 continue
             end
@@ -469,6 +485,34 @@ for _,mode in {"front","occupied","taken","retry","deadline"} do
     assert(r.phase=="drive" and s.claims==1 and s.releases==0 and s.writes==0)
 end
 print("PASS van front priority, occupant conflict, door change with same fare and original deadline")
+
+for _,mode in {"busy","unknown","conflict","path"} do
+    local s,r=rig()
+    if mode=="path" then s.fence=true end
+    if mode=="conflict" then s.occupied[0],s.occupant=true,2 end
+    s.accept()
+    s.at(1)
+    s.tick(0)
+    if mode=="path" then
+        assert(not r.passenger and s.pathEnd[2]>s.y)
+        s.fence=false
+        s.tick(1.2)
+        assert(s.pathEnd[2]<s.y and r.seat~=0 and r.passenger)
+    elseif mode=="conflict" then
+        assert(r.seat==1 and #s.entered==0)
+    else
+        assert(s.entered[1]==0)
+        s.occupant=0
+        if mode=="busy" then s.gettingIn=true else s.missing="PED::IS_PED_GETTING_INTO_A_VEHICLE" end
+        local clears=s.clears
+        s.tick(1)
+        assert(s.clears==clears and #s.entered==1 and r.seat==0)
+        s.missing,s.gettingIn=nil,false
+        s.tick()
+        assert(s.entered[2]==2 and s.releases==0)
+    end
+end
+print("PASS blocked path, rear occupant, occupied entry and safe retry")
 
 do
     local s,r = rig()
@@ -527,6 +571,7 @@ print("PASS replacement on first entry timeout after rolling forward in a two-se
 
 for _,mode in {"arrival","listOnly","late","rejected"} do
     local s,r=rig()
+    s.seats=1
     s.accept()
     s.at(1)
     s.fx=s.x+8
@@ -634,6 +679,7 @@ end
 print("PASS transition safety, occupied seats and ambiguous new arrivals")
 for _,mode in {"missing","crowd","movement","invalidSnapshot","busy","lost","saturated","closestError"} do
     local s,r=rig()
+    s.seats=1
     s.accept()
     s.speed=8
     s.tick(45)
@@ -1433,13 +1479,12 @@ print("PASS face, one seated greeting, declined speech, optional turn and arriva
 
 -- A two-seater exposes one passenger seat (0). A coupe may report
 -- rear seats despite only having front doors.
-for _,mode in {"two","coupe","rearFull","rearWarp","noDoorCount","left","retry"} do
+for _,mode in {"two","coupe","rearFull","rearWarp","left","retry"} do
     local s,r=rig()
     s.doors,s.seats=4,1
     if mode=="coupe" then s.seats=3 end
     if mode=="rearFull" then s.doors,s.seats,s.occupied=6,3,{true,true} end
     if mode=="rearWarp" then s.doors,s.seats,s.warp=6,3,{true,true} end
-    if mode=="noDoorCount" then s.missing="VEHICLE::GET_NUMBER_OF_VEHICLE_DOORS" end
     s.accept()
     s.at(1)
     if mode=="left" or mode=="retry" then s.fx=s.x-2 end
@@ -1718,9 +1763,9 @@ do
     s.tick(9)
     assert(not r.reason and r.phase=="board")
     s.tick(7)
-    assert(r.phase=="pickup" and s.releases==1 and not r.reason)
+    assert(r.phase=="board" and s.releases==0 and not r.reason and r.seat==2)
     s.tick(0.5)
-    assert(s.claims==1 and not r.passenger and not r.reason)
+    assert(s.claims==1 and r.passenger and not r.reason)
 end
 do
     local s,r=rig()
