@@ -1,5 +1,5 @@
 local Game = require("./game")
-local Ride = require("../scripts/lib/yandaxi_ride")
+local Ride = require("./controller")
 local create = require("./fake_world")
 
 -- A centred right-angle detour makes the measured approach distinguishable

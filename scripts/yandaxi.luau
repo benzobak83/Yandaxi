@@ -469,15 +469,15 @@ local function install(host, deps)
         if key == nil and not ride.tab and (command == "accept" or command == "skip") then
             ride.reason = "offline"
         elseif Ride.active(ride) or (Phone.visible(state) and command) then
-            local previous, phase, timedOut = ride.receipt, ride.phase, ride.rushWon==false
+            local phase, timedOut = ride.phase, ride.rushWon==false
             -- Slow frames count in full towards the pickup deadline.
             local boarding = ride.phase=="pickup" or ride.phase=="board"
-            local event, err = Ride.step(ride,ped,if boarding then math.max(dt,0) else math.clamp(dt,0,0.25),command)
+            local event, err, settled = Ride.step(ride,ped,if boarding then math.max(dt,0) else math.clamp(dt,0,0.25),command)
             -- Search clears the phone receipt after 2 s. Keep the completed fare
             -- independent of the next offer, even if its tariff changes.
-            if ride.receipt and ride.receipt ~= previous then
+            if settled then
                 notice=nil
-                if folded then miniReceipt = {bill=ride.receipt, rating=ride.rating, left=4} end
+                if folded then miniReceipt = {bill=settled, rating=ride.rating, left=4} end
                 -- Settlement can also end the next search on this same tick.
                 phase="checking"
             end
@@ -602,7 +602,7 @@ if vise then
             gameUI=require("game_ui"), phoneApp=require("phone_app"),
             phone=require("yandaxi_phone"), ui=require("yandaxi_ui"),
             game=Game, dispatch=Game.dispatch(require("yandaxi_places")),
-            ride=require("yandaxi_ride"), city=require("yandaxi_city"),
+            ride=require("yandaxi_ride")(require("yandaxi_quality")), city=require("yandaxi_city"),
             display=require("yandaxi_display"), atlas=require("yandaxi_atlas"),
             controls=require("yandaxi_controls"),
         })

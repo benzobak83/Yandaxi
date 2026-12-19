@@ -243,7 +243,7 @@ function UI.hint(ride:any):string?
     if phase=="board" and ride.reason then return ride.reason end
     if phase=="board" or phase=="exit" then return phase end
     if (phase=="pickup" or phase=="drive") and ride.distance<=100 then
-        return if ride.distance<=ride.world.radius then "stop" else phase
+        return if ride.distance<=ride.radius then "stop" else phase
     end
     return nil
 end
@@ -251,7 +251,7 @@ end
 local function zone(ui:any,ride:any,hint:string,x:number,y:number,k:number,language:string?)
     local drawn=ui.draw_image(assets(language).."r_zone_"..hint..".png",x,y,354*k,60*k,1,1,1,1)
     if drawn and (hint=="pickup" or hint=="drive") then
-        local left=math.ceil(ride.distance-ride.world.radius)
+        local left=math.ceil(ride.distance-ride.radius)
         numberLabel(ui,x,y,k,tostring(left).." m",300,30,26,nil,language)
     end
     return drawn
@@ -345,9 +345,9 @@ function UI.offer(ui:any,ride:any,pad:string,language:string?)
         ui.pop_clip_rect()
     end
     local device=if pad=="dualshock" or pad=="dualsense" then "ps" elseif pad=="none" then "kb" else "xbox"
-    local remaining=math.clamp(ride.remaining,0,15)
+    local remaining=math.clamp(ride.remaining,0,ride.offerDuration)
     if remaining>0 then
-        ui.push_clip_rect(x+176,y+168,198*remaining/15,52)
+        ui.push_clip_rect(x+176,y+168,198*remaining/ride.offerDuration,52)
         ui.draw_image(dir.."hud_fill.png",x+176,y+168,198,52,1,1,1,1)
         ui.pop_clip_rect()
     end
@@ -525,7 +525,7 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
         end
         local left, top, width, height = x+24*k, y+722*k, 362*k, 70*k
         ui.draw_rect(left,top,width,height,0.125,0.125,0.125,1,19*k)
-        local fraction = math.clamp(ride.remaining/15,0,1)
+        local fraction = math.clamp(ride.remaining/ride.offerDuration,0,1)
         if fraction > 0 then
             ui.push_clip_rect(left,top,width*fraction,height)
             ui.draw_rect(left,top,width,height,0,0.537,0.33,1,19*k)
@@ -553,10 +553,10 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
             panel.fit(decimal(string.format("%.1f",ride.demand or 1),language),356,411,22,44)
         end
         if sheet=="pickup" then
-            if ride.distance<=ride.world.radius then
+            if ride.distance<=ride.radius then
                 if not image("r_inside",90,383,192,69) then return false end
             else
-                label(decimal(range(math.ceil(ride.distance-ride.world.radius)),language),178,394,31)
+                label(decimal(range(math.ceil(ride.distance-ride.radius)),language),178,394,31)
             end
         elseif sheet=="drive" then
             clock(if page=="exit" then ride.duration else ride.elapsed)

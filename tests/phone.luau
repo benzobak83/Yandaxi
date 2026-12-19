@@ -1,6 +1,6 @@
 -- Run with the standalone Luau CLI from the repository root.
 local Game = require("./game")
-local Ride = require("../scripts/lib/yandaxi_ride")
+local Ride = require("./controller")
 local create = require("./fake_world")
 local Phone = require("../scripts/lib/yandaxi_phone")
 local UI = require("../scripts/lib/yandaxi_ui")

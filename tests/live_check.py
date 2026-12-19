@@ -76,14 +76,14 @@ class Staging(unittest.TestCase):
         staged = files(self.runtime)
         self.assertEqual({name for name in staged if name.startswith(("plugins/", "data/", "scripts/"))}, {
             "plugins/vise-luau.asi", "data/user/save.dat", "scripts/yandaxi_live.luau",
-            "scripts/lib/yandaxi_game.luau", "scripts/lib/yandaxi_ride.luau",
+            "scripts/lib/yandaxi_game.luau", "scripts/lib/yandaxi_ride.luau", "scripts/lib/yandaxi_quality.luau",
             "scripts/lib/live_scenario.luau",
             *(f"scripts/lib/yandaxi_{part}.luau" for part in live.GAME_PARTS),
         })
         self.assertIn(b"enable_overlay = false", staged["vise.ini"])
         self.assertIn(b',false)', staged["scripts/yandaxi_live.luau"])
         self.assertEqual(staged["scripts/lib/live_scenario.luau"], (live.ROOT / "tests/live.luau").read_bytes())
-        for module in ("game", "ride", *live.GAME_PARTS):
+        for module in ("game", "ride", "quality", *live.GAME_PARTS):
             path = f"scripts/lib/yandaxi_{module}.luau"
             self.assertEqual(staged[path], (live.ROOT / path).read_bytes())
         for name in ("data/user/save.dat", "profiles/build.json", "bindings.ini", "shader-replace/shader.bin"):

@@ -11,7 +11,7 @@ local function fixture()
     ride.rushWon,ride.economy=nil,true
     ride.amount,ride.meters,ride.estimate=receipt.base,532,true
     ride.phase,ride.seconds,ride.remaining="offer",83.2,12
-    ride.world,ride.distance,ride.elapsed,ride.duration={radius=16},53,76,128
+    ride.radius,ride.offerDuration,ride.distance,ride.elapsed,ride.duration=16,15,53,76,128
     ride.history,ride.cursor,ride.receipt={receipt},1,receipt
     ride.count,ride.rating,ride.sound,ride.locked=1,4.9,true,true
     return ride

@@ -66,7 +66,7 @@ def stage(source, runtime, allow_mission=False, *, seed=None, tip_roll=None):
     # Validate exactly the bytes to be staged before copying any private data.
     # A direct reference to the global host would bypass the injected adapter.
     modules = {}
-    for part in ("game", "ride", *GAME_PARTS):
+    for part in ("game", "ride", "quality", *GAME_PARTS):
         name = f"yandaxi_{part}.luau"
         module = (ROOT / "scripts/lib" / name).read_bytes()
         if re.search(rb"\b(vise|_G|getfenv|setfenv|require)\b", module.replace(b"-- vise-validate:", b"")):
@@ -97,7 +97,7 @@ def stage(source, runtime, allow_mission=False, *, seed=None, tip_roll=None):
         extra = f',require("scenario"),{seed},{tip_roll if tip_roll is not None else "nil"}'
     (runtime / "scripts/yandaxi_live.luau").write_text(
         GAME_ENTRY + 'local start = require("live_scenario")\n'
-        f'start(vise,Game,require("yandaxi_ride"),{json.dumps(allow_mission)}{extra})\n',
+        f'start(vise,Game,require("yandaxi_ride")(require("yandaxi_quality")),{json.dumps(allow_mission)}{extra})\n',
         encoding="ascii")
 
 

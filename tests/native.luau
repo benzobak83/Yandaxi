@@ -1,6 +1,6 @@
 local Display = require("../scripts/lib/yandaxi_display")
 local UI = require("../scripts/lib/yandaxi_ui")
-local Ride = require("../scripts/lib/yandaxi_ride")
+local Ride = require("./controller")
 local Atlas = require("../scripts/lib/yandaxi_atlas")
 
 for _,lang in {"ru","en"} do
@@ -85,7 +85,7 @@ for _,lang in {"ru","en"} do
         table.clear(sprites)
         local economy=case[1]=="none"
         local offer={from=259,to=17,amount=if economy then 24 else 32,economy=economy,
-            remaining=case[3],meters=if economy then 1049.5 else 5.6,estimate=economy}
+            remaining=case[3],offerDuration=15,meters=if economy then 1049.5 else 5.6,estimate=economy}
         screen.hud(UI,offer,case[1],lang,"offer")
         local seen,addresses={},{}
         local digits,distance="",""

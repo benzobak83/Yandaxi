@@ -1,7 +1,7 @@
 -- Ride owns the lifecycle. A deterministic City records the inputs it sees,
 -- while fake_world exercises actual seat, GPS, health and account handling.
 local City = require("../scripts/lib/yandaxi_city")
-local Ride = require("../scripts/lib/yandaxi_ride")
+local Ride = require("./controller")
 local Game = require("./game")
 local create = require("./fake_world")
 
@@ -31,7 +31,7 @@ local function rig()
         return amount <= (s.room or math.huge)
     end
 
-    local city = {}
+    local city = {maxTip=City.new().maxTip}
     function city.quote(economy,rating,meters,demand,experimental)
         s.quotes += 1
         s.rated, s.billed, s.pricing = rating, meters, experimental
