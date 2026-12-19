@@ -30,7 +30,7 @@ local function loadRatings(storage)
     return ""
 end
 
-local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, dispatch, Glass, Display, Remote, Atlas)
+local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, dispatch, Glass, Display, Atlas)
     local g, ui, input, native = host.gameui, host.ui, host.input, host.native
     check(host, {"on_tick", "on_unload", "joaat", "stats", "log"})
     check(GameUI, {"update", "close_all"})
@@ -64,7 +64,6 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
 
     local state = Phone.new()
     local screen = Display and Display.new(host,Atlas)
-    local remote = Remote and Remote.new(host.events)
     local foldedArmed, foldedOffer, stow = false, false, false
     local pose, handCamera, lastPose
     local menuControls = {}
@@ -308,8 +307,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
             return
         end
         GameUI.update()
-        if not launch and not exiting and not stow and state.page == "idle" and not Ride.active(ride) and not ride.caption
-            and not (remote and remote.due(host.stats().uptime_ms)) then return end
+        if not launch and not exiting and not stow and state.page == "idle" and not Ride.active(ride) and not ride.caption then return end
         now = host.stats().uptime_ms
         local loading = call("DLC::GET_IS_LOADING_SCREEN_ACTIVE", "->b") ~= false
             or call("STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS", "->b") ~= false
@@ -332,7 +330,6 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
             pendingCleanup = false
             generation, character = nil, nil
             reset()
-            if remote then remote.publish(ride,now,false,false) end
             return
         end
         character, generation = ped, key
@@ -366,18 +363,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         else
             foldedArmed=false
         end
-        local function available()
-            return safe and key~=nil and not ride.tab and not ride.confirm and not (ride.receipt and ride.phase=="checking")
-                and (folded==true or Phone.visible(state))
-        end
-        if remote then
-            local incoming=remote.take(ride,now,available() and not command)
-            command=command or incoming
-        end
-        if paused then
-            if remote then remote.publish(ride,now,false,false) end
-            return
-        end
+        if paused then return end
         showCaption = safe
         if safe and ride.caption then
             ride.captionTime -= math.clamp(dt,0,0.25)
@@ -387,14 +373,13 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         -- own the ride. Only the script-thread tick can advance it.
         if key == nil and not ride.tab and (command == "accept" or command == "skip") then
             ride.reason = "offline"
-        elseif Ride.active(ride) or ((Phone.visible(state) or remote) and command) then
+        elseif Ride.active(ride) or (Phone.visible(state) and command) then
             local event, err = Ride.step(ride,ped,math.clamp(dt,0,0.25),command)
             if safe and (event == "listen" or (event == "alert" and ride.sound)) then alert() end
             if command == "accept" and ride.tab == "profile" and not ride.sound then stopSound() end
             if event == "error" then log(err) end
         end
         if ride.phase ~= "offer" and ride.tab ~= "profile" then stopSound() end
-        if remote then remote.publish(ride,now,available(),Phone.visible(state)) end
         if state.held and screen and not screen.draw(UI,ride,pad,language) then reset() end
         hint = safe and state.page == "idle" and UI.hint(ride)
             and call("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK", "h,b->b", ped, true) == false
@@ -481,7 +466,7 @@ if vise then
         local Game = require("yandaxi_game")
         install(vise, require("game_ui"), require("phone_app"), require("yandaxi_phone"), require("yandaxi_ui"),
             require("yandaxi_ride"), Game, nil, Game.dispatch(require("yandaxi_places")), nil,
-            require("yandaxi_display"),require("yandaxi_remote"),require("yandaxi_atlas"))
+            require("yandaxi_display"),require("yandaxi_atlas"))
     end)
     if not ok then vise.log("[Yandaxi] " .. tostring(reason)) end
 end

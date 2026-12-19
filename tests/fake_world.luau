@@ -144,6 +144,7 @@ local function create()
         if name == "PATH::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING" then
             assert(sig == "v3,buf,buf,i32->b" and f == 1)
             if not sim.nodes then return false end
+            if sim.noOrigin and (a-sim.x)^2+(b-sim.y)^2<=41^2 then return false end
             if sim.parking and math.abs(a-sim.x)<5 and math.abs(b-sim.y)<5 then return false end
             buffer.writef32(d,0,a)
             buffer.writef32(d,4,b)

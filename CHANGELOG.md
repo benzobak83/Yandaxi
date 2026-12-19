@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.5-dispatch.1 · Local test build
+
+- Going online and searching after a trip now return an offer with an estimated pickup distance if route simulation fails. GPS still starts when you accept.
+
 ## 0.4.5-pax.2 · Local test build
 
 - Tipsy passengers now cycle through three lines in English and Russian. An early drop-off or complaint before the line comes up leaves it for the next tipsy passenger.

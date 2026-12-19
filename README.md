@@ -62,7 +62,7 @@ Arrows mean the D-pad. Release the button between presses. In the cancellation d
 <details>
 <summary><b>Orders, ratings and custom alerts</b></summary>
 
-- Searches take 2–10 seconds. A route won’t repeat within five offers, even in reverse.
+- Searches take 2–10 seconds. You still get an offer if the game can’t calculate a route. A `~` marks an estimated pickup distance. Dispatch avoids the last four routes, including reverse trips.
 - Choose your class in Profile. Fares are fixed regardless of distance and waiting time. Higher ratings improve the chance of a tip.
 - New damage, sustained skids, hard turns and driving over 120 km/h for three seconds can cost stars. Existing damage and normal braking carry no penalty.
 - Earnings shows 30 recent paid trips. Switching characters or restarting the script clears that history. Your rating uses up to 100 recent scores across all characters.
@@ -74,7 +74,7 @@ Arrows mean the D-pad. Release the button between presses. In the cancellation d
 <summary><b>Missing icon, stuck passenger or missing payment?</b></summary>
 
 - **No icon.** Reopen the phone and check for a free app slot. Check `scripts/yandaxi.luau` and the overlay setting. In `vise.log`, search for `[Yandaxi]`. The entry `tile registered` confirms the app requested a slot. If you see `grid full`, free up a slot.
-- **No route.** Try a neighboring street. Other taxi mods may be using GPS slot 3.
+- **No route after accepting a ride.** Check whether another taxi mod is using GPS slot 3.
 - **No passenger.** Stay parked within 16 m of pickup. In a coupe, leave space on the right. If the passenger can’t reach a door for 16 seconds, Yandaxi Taxi looks for someone else.
 - **Payment unconfirmed.** Check BuckMe and cash. Yandaxi Taxi skips a second attempt to avoid paying twice. If damage data is unavailable, you receive the base fare without a rating or tip.
 

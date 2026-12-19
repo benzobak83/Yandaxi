@@ -63,7 +63,6 @@ for _, row in {
     {"notCar",true,"vehicle"}, {"seats",0,"vehicle"}, {"occupied",{[0]=true,true,true},"full"},
     {"warp",{[0]=true,true,true},"full"}, {"balance",-1,"money"}, {"balance",999999990,"money"},
     {"missing","VISE::_ADD_CASH","money"}, {"missing","VISE::_START_GPS_ROUTE","offline"},
-    {"badPath",2,"road"}, {"ready",false,"road"}, {"blank",2,"road"}, {"off",1,"road"},
 } do
     local s,r = rig()
     s[row[1]] = row[2]
@@ -72,7 +71,23 @@ for _, row in {
     assert(r.phase == "home" and r.reason == row[3], tostring(row[1]))
     assert(s.writes == 0 and next(s.active) == nil and #s.routes == 0)
 end
-print("PASS driver, vehicle, passenger seats, capabilities, cash and both simulated routes")
+print("PASS driver, vehicle, passenger seats, capabilities and cash")
+
+for _,row in {{"badPath",2},{"ready",false},{"blank",2},{"blank",1}} do
+    local s,r=rig()
+    s[row[1]]=row[2]
+    s.tick(0,"accept")
+    assert(s.tick(5)=="alert" and r.phase=="offer" and not r.reason)
+    if row[2]==2 then
+        assert(r.meters==1234 and not r.estimate)
+    else
+        assert(r.estimate and math.abs(r.meters-397.2)<0.1)
+    end
+    assert(not next(s.active) and #s.routes==0 and s.writes==0)
+    s.tick(0,"accept")
+    assert(r.phase=="pickup" and s.routes[1].x==1715.5)
+end
+print("PASS delayed tick, estimated pickup and measured pickup despite missing trip simulation")
 
 do
     local s,r=rig()
@@ -360,13 +375,9 @@ for _,mode in {"timeout","badPath","blank","off"} do
     s.tick(0,"accept")
     s.tick(3)
     assert(next(s.active)==nil and #s.routes==0 and s.writes==0)
-    if mode=="off" then
-        assert(r.phase=="home" and r.reason=="road")
-    else
-        assert(r.phase=="offer" and r.estimate and r.meters>390)
-        s.tick(0,"accept")
-        assert(#s.routes==1 and s.routes[1].x==1715.5)
-    end
+    assert(r.phase=="offer" and r.estimate and r.meters>390)
+    s.tick(0,"accept")
+    assert(#s.routes==1 and s.routes[1].x==1715.5)
 end
 do
     local s,r = rig()
@@ -376,6 +387,14 @@ do
 end
 print("PASS parking, alternate nodes, reversed path without ETA, bounded estimate, wrong end and pickup on site")
 
+do
+    local s,r = rig()
+    s.drop()
+    s.ready=false
+    assert(s.tick(3)=="alert" and r.estimate and not r.receipt and s.writes==1)
+    s.tick(0,"skip")
+    assert(r.phase=="home" and not next(s.active) and #s.routes==2)
+end
 do
     local s,r = rig()
     s.drop()
@@ -634,26 +653,41 @@ for _,mode in {"speed","slide","brief","combined","missing","turn","repeat"} do
 end
 print("PASS 16 m boundary, greeting once, unsupported voice/velocity, speed, slide, hard turn, combined and repeated penalties")
 
-for _,failAgain in {false,true} do
+for _,mode in {"recover","off","blank","timeout"} do
     local s=create()
     local r=Ride.new(Game.new(s.host,Game.dispatch(require("../scripts/lib/yandaxi_places"))),nil,nil,s.random)
-    s.off=1
+    if mode=="timeout" then s.ready=false elseif mode=="blank" then s.blank=1 else s.off=1 end
+    if mode=="blank" then s.nodes,s.noOrigin=true,true end
     Ride.step(r,s.player,0,"accept")
-    local first=r.world.from
+    local first,firstTo=r.world.from,r.world.to
     Ride.step(r,s.player,3,nil)
     assert(r.phase=="checking" and r.replanned and r.world.from~=first and s.deleted==2)
-    if failAgain then s.off=3 end
-    Ride.step(r,s.player,3,nil)
-    assert(not next(s.active) and s.deleted==4)
-    if failAgain then
-        assert(r.phase=="home" and r.reason=="road")
+    local second,secondTo=r.world.from,r.world.to
+    if mode=="off" then s.off=3 elseif mode=="blank" then s.blank=3 end
+    assert(Ride.step(r,s.player,3,nil)=="alert")
+    assert(not next(s.active) and s.deleted==4 and #s.routes==0 and s.writes==0)
+    assert(r.phase=="offer" and not r.reason and r.from==r.world.from and r.to==r.world.to)
+    if mode=="recover" then
+        assert(not r.estimate and r.meters==1234)
     else
-        assert(r.phase=="offer" and r.from==r.world.from and r.to==r.world.to)
-        Ride.step(r,s.player,0,"accept")
-        assert(s.routes[1].x==s.paths[3][2][1])
+        assert(r.estimate)
+        if mode=="off" then
+            for _,pair in {{first,firstTo},{second,secondTo}} do
+                assert(not (r.from==pair[1] and r.to==pair[2] or r.from==pair[2] and r.to==pair[1]))
+            end
+        end
     end
+    Ride.step(r,s.player,0,"accept")
+    assert(r.phase=="pickup" and #s.routes==1)
+    if mode=="off" then
+        for _,id in {1,3} do
+            local wrong=s.paths[id][2]
+            assert(s.routes[1].x~=wrong[1] or s.routes[1].y~=wrong[2])
+        end
+    end
+    if r.estimate then assert(math.abs(r.meters-r.distance)<0.01) end
 end
-print("PASS one alternative dispatch for a rejected route and bounded cleanup")
+print("PASS retry, estimated catalog offer after two failures, GPS and bounded cleanup")
 
 -- One nearby pickup, five destinations clustered too close together for
 -- a trip between them. The sixth offer must be the first pair again.
@@ -665,6 +699,21 @@ local function fiveRoutes()
     return places
 end
 
+do
+    -- Of two possible pairs, the first is unmeasured, the second misses
+    -- the drop-off. Keep the unmeasured pair, excluding the missed kerb.
+    local s=create()
+    local points=fiveRoutes()
+    local r=Ride.new(Game.new(s.host,Game.dispatch({points[1],points[2],points[3]})),nil,nil,s.random)
+    s.blank=1
+    Ride.step(r,s.player,0,"accept")
+    local first=r.world.to
+    Ride.step(r,s.player,3,nil)
+    assert(r.replanned and r.world.to~=first)
+    s.off=4
+    assert(Ride.step(r,s.player,3,nil)=="alert")
+    assert(r.from==0 and r.to==first and r.estimate and not next(s.active))
+end
 do
     local s=create()
     local r=Ride.new(Game.new(s.host,Game.dispatch(fiveRoutes())),nil,nil,s.random)
@@ -721,12 +770,23 @@ do
         step(0,"skip")
     end
     step(0,"accept")
-    assert(r.phase=="home" and r.reason=="road" and not next(s.active))
+    assert(r.phase=="checking" and r.world.from==done and r.world.to==0)
+    step(0,"skip")
     -- A farther eligible route beats a repeat when local pairs run out.
     table.insert(places,{x=5500,y=174.1,z=2.1,area=47,label=6})
     table.insert(places,{x=6200,y=174.1,z=2.1,area=47,label=7})
     step(0,"accept")
     assert(step(2)=="alert" and r.from+r.to==13)
+end
+do
+    local s=create()
+    local points=fiveRoutes()
+    local r=Ride.new(Game.new(s.host,Game.dispatch({points[1],points[2]})),nil,nil,s.random)
+    for _=1,3 do
+        Ride.step(r,s.player,0,"accept")
+        assert(Ride.step(r,s.player,2,nil)=="alert" and r.from==0 and r.to==1)
+        Ride.step(r,s.player,0,"skip")
+    end
 end
 print("PASS rolling five offers, expiry, skip, cancellation, hidden checks, reverse trips, completed history and sparse fallback")
 

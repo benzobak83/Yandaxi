@@ -310,12 +310,12 @@ local function update(r, player, dt, command)
         elseif command=="skip" then return finish(r,nil) end
         if not r.meters then
             r.meters, r.estimate = w.roads(r.elapsed-r.probeStart)
-            if r.meters == false then
-                -- One alternative before showing an error. Never reroute
-                -- an offer the driver has already seen.
-                if r.replanned or r.elapsed>=5 or not w.plan(nil) then return finish(r,"road") end
-                r.replanned, r.probeStart, r.meters = true, r.elapsed, nil
-                return
+            if r.meters == false or (not r.meters and r.elapsed>=10) then
+                if not r.replanned and r.elapsed<5 and w.plan(nil) then
+                    r.replanned, r.probeStart, r.meters = true, r.elapsed, nil
+                    return
+                end
+                r.meters, r.estimate = w.fallbackPickup()
             end
         end
         if r.meters and r.elapsed+EPSILON >= r.delay then
@@ -324,7 +324,6 @@ local function update(r, player, dt, command)
             w.remember(false)
             return "alert"
         end
-        if not r.meters and r.elapsed >= 10 then finish(r,"road") end
     elseif phase == "offer" then
         r.remaining -= dt
         local expired = r.remaining < 1e-6
