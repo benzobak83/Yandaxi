@@ -690,19 +690,72 @@ function Game.new(host, dispatch)
 
     -- VISE 0.7.1 creates a hidden ped without clothes. Only submit
     -- requests for a model whose matching outfit is already available.
-    -- Each pair is a civilian model and one of its own complete outfits.
+    -- City.5 STYLE samples (1.0.2.1): GET_ENTITY_MODEL and
+    -- _GET_EQUIPPED_OUTFIT_FOR_PED on the same visible, non-mission human.
+    -- Names checked against VISE 0.7.1 ped_catalog_data.hpp. Outfit IDs can
+    -- be shared across models, but the clothes they load are model-specific.
     local models = {
         {"0x1D63DA0DCFA98A51", 0xEA5E0F7A}, -- vise-validate: model-hash (a_f_x_aa_trailerpark_mixed_mixed_low_00)
-        {"0x6F4A92E77592F563", 0xD19CE11C}, -- vise-validate: model-hash (a_m_x_aa_genpop_casual_mixed_mid_00)
-        {"0x359C45C3DC9C9E9C", 0x6B1A931D}, -- vise-validate: model-hash (a_f_x_aa_genpop_casual_mixed_mid_00)
+        {"0x6F4A92E77592F563", 0xD19CE11C, "office"}, -- vise-validate: model-hash (a_m_x_aa_genpop_casual_mixed_mid_00)
+        {"0x359C45C3DC9C9E9C", 0x6B1A931D, "office"}, -- vise-validate: model-hash (a_f_x_aa_genpop_casual_mixed_mid_00)
         {"0xBC385C3D47EC9E43", 0xE7640CAA}, -- vise-validate: model-hash (a_m_x_aa_genpoprural_mixed_mixed_mid_00)
         {"0x3586DA97ECCB1157", 0x3F4D392B}, -- vise-validate: model-hash (a_f_x_aa_genpoprural_mixed_mixed_mid_00)
         {"0xD224E0DA84676162", 0x8CBF576E}, -- vise-validate: model-hash (a_m_x_aa_urbanredneck_mixed_mixed_mid_00)
         {"0x2C78F1C4056EE13E", 0xC6E0CD20}, -- vise-validate: model-hash (a_f_o_aa_genpopruralretiree_mixed_mixed_mid_00)
         {"0x964E50D3F75B1144", 0x3EBC3B59}, -- vise-validate: model-hash (a_m_x_aa_trailerpark_mixed_mixed_low_00)
+        {"0xAC9A0A25B567AAB7", 0xCE8DD7BA}, -- vise-validate: model-hash (a_f_x_aa_genpopbasic_mixed_mixed_low_00)
+        {"0x7A6604249727B63F", 0x6B1A931D, "coast"}, -- vise-validate: model-hash (a_m_x_aa_tourist_casual_mixed_low_00)
+        {"0x41888B07BD8B3031", 0x3EBC3B59, "coast"}, -- vise-validate: model-hash (a_f_x_aa_activewearmature_sexy_mixed_high_00)
+        {"0x508FB07AF4A65DF1", 0xEA5E0F7A}, -- vise-validate: model-hash (a_m_o_aa_genpopruralretiree_mixed_mixed_mid_00)
+        {"0x26C09D3DBE732A9C", 0xCE8DD7BA, "office"}, -- vise-validate: model-hash (a_f_x_aa_wealthymansion_casual_mixed_mid_00)
+        {"0xA408011B02B9EB48", 0xAA168298}, -- vise-validate: model-hash (a_m_x_aa_genpoprural_mixed_mixed_low_00)
+        {"0xBD1DF3B1DC9F99DF", 0x1B387452}, -- vise-validate: model-hash (a_f_x_aa_urbanredneck_mixed_mixed_mid_00)
+        {"0x32F1634AE46FB05C", 0x4A2A516D}, -- vise-validate: model-hash (a_m_x_aa_partyredneck_mixed_mixed_mid_00)
+        {"0x64F175AFDB0E25AD", 0xAB2E90FC}, -- vise-validate: model-hash (a_f_x_aa_partyredneck_mixed_mixed_mid_00)
+        {"0x571CB5EC54825BA3", 0x1B387452}, -- vise-validate: model-hash (a_m_x_aa_genpopbasic_mixed_mixed_low_00)
+        {"0x71AC77A32783D779", 0x5B4BF3B0}, -- vise-validate: model-hash (a_f_x_aa_genpoppoorrural_mixed_mixed_low_00)
+        {"0x0A9C6CB85D6DCE81", 0xE6B50A84, "industrial"}, -- vise-validate: model-hash (s_m_x_aa_warehouseworker_00)
+        {"0x1C05EF405FEA8E1E", 0xC3CF4581}, -- vise-validate: model-hash (s_f_x_aa_shopkeepershoestafflow_00)
+        {"0x562F1C8B273BBE42", 0x30799ED4, "industrial"}, -- vise-validate: model-hash (s_m_x_aa_contractor_00)
+        {"0x2F792E16FB6D07AE", 0xC3CF4581}, -- vise-validate: model-hash (s_f_x_aa_shopliquorlow_00)
+        {"0xE6903E92ED64AC62", 0xAB2E90FC, "industrial"}, -- vise-validate: model-hash (s_m_x_aa_deliverydriverindependent_00)
     }
-    local cast = 0
+    -- Pickup labels from yandaxi_places. Prefer tourist/active wear by
+    -- the water, casual daywear at offices and workwear around warehouses.
+    local pickupStyle = {
+        [2]="coast", [39]="coast", [123]="coast", [230]="coast", [244]="coast", [307]="coast",
+        [18]="office", [22]="office", [91]="office", [152]="office", [164]="office",
+        [246]="office", [262]="office",
+        [4]="industrial", [69]="industrial", [74]="industrial", [212]="industrial", [304]="industrial",
+    }
+    local cast, rotation = 0, 0
+    local recentCast = {}
+    local castOrder, preferred, choice
     local stage: any
+
+    local function startCast()
+        castOrder,choice={},0
+        local last, matches = {}, {}
+        for i,index in recentCast do last[index]=i end
+        local style = pickupStyle[pickup.label]
+        for offset=1,#models do
+            local index=(rotation+offset-1)%#models+1
+            if last[index] then continue end
+            local matching=style and models[index][3]==style
+            table.insert(if matching then matches else castOrder,index)
+        end
+        -- Give one matching look first try, then use the regular rotation.
+        -- Further matches still outrank everyone who boarded recently.
+        preferred=matches[1]
+        if preferred then table.insert(castOrder,1,preferred) end
+        for i=2,#matches do table.insert(castOrder,matches[i]) end
+        -- If the pool shrinks, relax oldest first, using the last occurrence
+        -- of a face that already had to repeat.
+        for i,index in recentCast do
+            if last[index]==i then table.insert(castOrder,index) end
+        end
+    end
+
     local function unload()
         if stage and stage.loaded then
             pcall(call,"STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED","u64->",stage.model)
@@ -727,12 +780,23 @@ function Game.new(host, dispatch)
     local function nextModel(now)
         unload()
         releaseLook()
-        cast=cast%#models+1
-        local model,outfit=unpack(models[cast])
-        stage.model,stage.requested=model,now
-        stage.loaded=pcall(call,"STREAMING::REQUEST_MODEL","u64->",model)
-        local ok,h=pcall(call,"VISE::_REQUEST_MODEL_OUTFIT","u64,u32->h",model,outfit)
-        if ok and h and h~=NO_ENTITY and native.handle_valid(h) then stage.outfit=h end
+        -- A zero handle is a definitive refusal. Try the next pair in
+        -- this tick, bounded by one pass even if the whole catalog fails.
+        for _=1,#castOrder do
+            choice=choice%#castOrder+1
+            cast=castOrder[choice]
+            if cast~=preferred then rotation=cast end
+            local model,outfit=unpack(models[cast])
+            stage.model,stage.requested=model,now
+            stage.loaded=pcall(call,"STREAMING::REQUEST_MODEL","u64->",model)
+            local ok,h=pcall(call,"VISE::_REQUEST_MODEL_OUTFIT","u64,u32->h",model,outfit)
+            if ok and h and h~=NO_ENTITY and native.handle_valid(h) then
+                stage.outfit=h
+                return
+            end
+            unload()
+            if not ok and cast~=preferred then return end
+        end
     end
 
     local function status(reason)
@@ -965,20 +1029,27 @@ function Game.new(host, dispatch)
     function world.preparePassenger(replacements)
         stage = {offset=if replacements>0 then replacements+2 else 1, replacing=replacements>0,
             retry=0,reported={}}
+        if replacements==0 or not castOrder then startCast() end
         nextModel(0)
         host.log(string.format("[Yandaxi] pickup %d preparing %s outfit=%s range=%.1f",world.from,
             stage.model,tostring(stage.outfit~=nil),world.range(false)))
     end
 
     local function outfitReady()
-        return stage.outfit and call("MISC::_HAS_OUTFIT_REQUEST_LOADED","h->b",stage.outfit)==true
+        if not stage.outfit then return false end
+        -- A failed poll must still let the streaming timeout advance.
+        local ok,ready=pcall(call,"MISC::_HAS_OUTFIT_REQUEST_LOADED","h->b",stage.outfit)
+        return ok and ready==true
     end
 
     local function queuePassenger(player,range,now)
         if not native.resolve("VISE::_CREATE_PED") then return status("create unavailable") end
         if not outfitReady() then
             local reason=if stage.outfit then "outfit streaming" else "outfit unavailable"
-            if now-stage.requested>=(if stage.outfit then 5 else 0.5) then nextModel(now) end
+            -- A location preference gets the same one-second grace as
+            -- nearby model streaming, never a second full streaming wait.
+            local timeout=if not stage.outfit then 0.5 elseif cast==preferred then 1 else 5
+            if now-stage.requested>=timeout then nextModel(now) end
             return status(reason)
         end
         if not stage.loaded or not call("STREAMING::HAS_MODEL_LOADED","u64->b",stage.model) then
@@ -1153,6 +1224,11 @@ function Game.new(host, dispatch)
     end
 
     function world.boardEvent(event,elapsed,seat)
+        if event=="seated" and fare and stage and not stage.seated then
+            stage.seated=true
+            table.insert(recentCast,cast)
+            if #recentCast>5 then table.remove(recentCast,1) end
+        end
         if stage and not fare and stage.reason then event ..= " reason="..stage.reason end
         host.log(string.format("[Yandaxi] pickup %d %s elapsed=%.2f seat=%s",
             world.from,event,elapsed,tostring(seat)))
@@ -1301,6 +1377,8 @@ function Game.new(host, dispatch)
         -- Outfit handles belong to the previous save too.
         unload()
         stage=nil
+        table.clear(recentCast)
+        cast,rotation,castOrder=0,0,nil
         table.clear(seenWalkers)
         table.clear(probes)
         cab, fare, bucket, pendingSpawn = nil, nil, nil, nil

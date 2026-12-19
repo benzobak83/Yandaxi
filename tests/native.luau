@@ -2,6 +2,152 @@ local Display = require("../scripts/lib/yandaxi_display")
 local UI = require("../scripts/lib/yandaxi_ui")
 local Ride = require("../scripts/lib/yandaxi_ride")
 local Atlas = require("../scripts/lib/yandaxi_atlas")
+local Game = require("../scripts/lib/yandaxi_game")
+local create = require("./fake_world")
+
+-- Keep the real model, outfit, spawn and seat checks. Only the native
+-- responses and pickup/destination are supplied by the offline fixture.
+local function casting()
+    local s=create()
+    function s.host.native.call(name,sig,a,...)
+        if name=="VISE::_REQUEST_MODEL_OUTFIT" then
+            table.insert(s.attempts,a)
+            s.noOutfit=s.available and not s.available[a]
+        elseif name=="MISC::_HAS_OUTFIT_REQUEST_LOADED" and s.pollError then
+            error("outfit poll failed")
+        end
+        return s.call(name,sig,a,...)
+    end
+    local w=Game.new(s.host,s.dispatch)
+    function s.begin(label,to)
+        s.attempts={}
+        s.pickup={x=1715.5,y=174.1,z=2.1,label=label}
+        s.destination={x=1744.4,y=1317.8,z=2.9,label=to}
+        s.x,s.y,s.z=s.pickup.x,s.pickup.y,s.pickup.z
+        assert(not w.prepare(s.player,0))
+        w.preparePassenger(0)
+        return s.loading
+    end
+    function s.finish(seated)
+        assert(w.stagePassenger(s.player,0,0) and s.applied==s.fare and not s.hidden)
+        w.boardEvent("selected",0,0)
+        if seated then
+            s.inside,s.sitting=true,0
+            local seat=w.passengerSeat(0)
+            assert(seat==0)
+            w.boardEvent("seated",1,seat)
+            w.boardEvent("seated",1,seat) -- repeated confirmation is idempotent
+            s.inside,s.sitting=false,nil
+        end
+        w.release()
+        s.arrival=false
+        assert(not s.loading and not s.outfit and not s.claimed)
+        return s.spawn.model
+    end
+    return s,w
+end
+
+local catalog={}
+do
+    local s=casting()
+    for i=1,24 do
+        local model=s.begin(45,164)
+        assert(not table.find(catalog,model) and s.outfitId>0)
+        table.insert(catalog,model)
+        assert(s.finish(true)==model)
+    end
+    assert(catalog[1]=="0x1D63DA0DCFA98A51" and s.begin(45,164)==catalog[1])
+    s.finish(true)
+    assert(s.freed==25 and s.claims==25 and s.releases==25)
+    print("PASS 24 unique civilian models dressed and seated, then rotation wraps")
+end
+
+do
+    local coast,office,other=casting(),casting(),casting()
+    local coastHits,officeHits=0,0
+    local last={}
+    for i=1,36 do
+        local a=coast.begin(2,22) -- A&L Surf Mart to Badger R&D Office
+        local b=office.begin(22,2)
+        local c=other.begin(2,45)
+        assert(a==c and coast.outfitId==other.outfitId)
+        for history,model in {coast=a,office=b} do
+            local key=history..model
+            assert(not last[key] or i-last[key]>5)
+            last[key]=i
+        end
+        if a=="0x7A6604249727B63F" or a=="0x41888B07BD8B3031" then coastHits+=1 end
+        if b==catalog[2] or b==catalog[3] or b=="0x26C09D3DBE732A9C" then officeHits+=1 end
+        coast.finish(true)
+        office.finish(true)
+        other.finish(true)
+    end
+    assert(coastHits==12 and officeHits==18)
+    print("PASS pickup-only preference over 36 boardings, no repeats within five",coastHits,officeHits)
+end
+
+do
+    local s,w=casting()
+    for i=1,5 do
+        assert(s.begin(45,164)==catalog[i])
+        s.finish(true)
+    end
+    -- Even five cancelled pickups must not age out the first seated rider.
+    for _=1,5 do
+        s.begin(45,164)
+        s.finish(false)
+    end
+    s.available={}
+    for i=1,5 do s.available[catalog[i]]=true end
+    assert(s.begin(45,164)==catalog[1] and #s.attempts==20)
+    for i=1,19 do assert(table.find(catalog,s.attempts[i])>5) end
+    s.finish(true)
+    assert(s.begin(45,164)==catalog[2] and #s.attempts==20)
+    s.finish(true)
+    s.available[catalog[24]]=true
+    assert(s.begin(45,164)==catalog[24] and #s.attempts==19)
+    s.finish(true)
+    w.forget()
+    assert(s.begin(45,164)==catalog[1] and #s.attempts==1)
+    s.finish(true)
+    print("PASS confirmed boardings only, oldest fallback on refusal, reset on save change")
+end
+
+do
+    local s,w=casting()
+    s.available={[catalog[1]]=true}
+    assert(s.begin(2,22)==catalog[1] and #s.attempts==2)
+    assert(s.attempts[1]=="0x7A6604249727B63F")
+    s.finish(false)
+    s.available=nil
+    assert(s.begin(2,22)==s.attempts[1] and s.loading=="0x7A6604249727B63F")
+    s.lookPending=true
+    assert(not w.stagePassenger(s.player,0,0.5) and s.freed==1)
+    s.pollError=true
+    assert(not w.stagePassenger(s.player,0,1) and s.freed==2 and s.loading==catalog[2])
+    s.lookPending,s.pollError=false,false
+    w.releasePassenger()
+    w.preparePassenger(1)
+    assert(s.loading==catalog[3])
+    s.finish(true)
+    s.available={}
+    assert(not s.begin(2,22) and #s.attempts==24 and not s.outfit)
+    w.release()
+    print("PASS immediate outfit refusal, stalled stream, replacement and exhausted catalog")
+end
+
+do
+    local s=casting()
+    assert(s.begin(4,22)=="0x0A9C6CB85D6DCE81") -- A. C. Warehouse
+    s.finish(true)
+    assert(s.begin(45,2)==catalog[1])
+    s.finish(true)
+    -- Adjacent office looks in the catalog must not chain two theme waits.
+    s.available={[catalog[3]]=true,[catalog[4]]=true}
+    assert(s.begin(22,2)==catalog[4] and s.attempts[1]==catalog[2])
+    s.finish(true)
+    print("PASS industrial pickup and ordinary fallback before a second thematic look")
+end
 
 for _,lang in {"ru","en"} do
     local pics,freed,draws=0,0,0
