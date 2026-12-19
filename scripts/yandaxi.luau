@@ -30,7 +30,8 @@ local function loadRatings(storage)
     return ""
 end
 
-local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, dispatch, Glass, Display, Atlas)
+local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, dispatch, Glass, Display, Atlas, Controls)
+    if Controls then UI = Controls.wrap(UI) end
     local g, ui, input, native = host.gameui, host.ui, host.input, host.native
     check(host, {"on_tick", "on_unload", "joaat", "stats", "log"})
     check(GameUI, {"update", "close_all"})
@@ -280,6 +281,9 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
                 call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, action, false)
             end
         end
+        if Controls and Phone.visible(state) then
+            command = Controls.input(ride,command,left and right and not back and not skip and not ok)
+        end
         return command
     end
 
@@ -466,7 +470,7 @@ if vise then
         local Game = require("yandaxi_game")
         install(vise, require("game_ui"), require("phone_app"), require("yandaxi_phone"), require("yandaxi_ui"),
             require("yandaxi_ride"), Game, nil, Game.dispatch(require("yandaxi_places")), nil,
-            require("yandaxi_display"),require("yandaxi_atlas"))
+            require("yandaxi_display"),require("yandaxi_atlas"),require("yandaxi_controls"))
     end)
     if not ok then vise.log("[Yandaxi] " .. tostring(reason)) end
 end

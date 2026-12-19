@@ -99,7 +99,7 @@ def main():
         print(name, status, detail)
 
     for name in ("ride", "phone", "native", "scenario_check", "geo_check", "live_check",
-                 "reputation_check", "urgency_check", "vehicle_check", "shift_check"):
+                 "reputation_check", "urgency_check", "vehicle_check", "shift_check", "city_controls"):
         check(name, lambda: suite(name))
     for name in ("live_check", "geo_check", "geo", "preview_check"):
         check(name + ".py", lambda: command(sys.executable, "-B", f"tests/{name}.py").strip())
