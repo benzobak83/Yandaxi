@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.6-beta.1 · City fares
+
+[Full release notes in Russian and English](RELEASE.md) · Changes since 0.4.5-beta.2
+
+- See pickup and passenger distances separately. Longer trips, demand up to ×3, distance and rating pricing, vehicle restrictions and optional rush deadlines are enabled by default. Change session settings in Profile with Q + E or D-pad Up.
+- Earn $1–10 tips, meet returning customers and read reviews. Completing a rush trip with an on-time stop earns five stars and multiplies any tip by 3–10.
+- Use motorcycles and two-seaters. Dedicated passengers try the front seat first in cars and can retry another door within a shared 30-second boarding window.
+- See a mini receipt, a rush timer and short status notices with the phone stowed. Passengers greet you by voice and react to driving. Random chatter and external phone control have been removed.
+- Fall back to an estimated pickup when routing fails. Starting a mission ends the order immediately. Ride diagnostics are available in `vise.log`.
+
+The local test builds below document intermediate changes. The beta includes the final behavior described above.
+
 ## 0.4.6-city.11 · Local test build
 
 - Even a brief mission signal now cancels the ride immediately without payment. Passenger and cancellation diagnostics remain in vise.log.
