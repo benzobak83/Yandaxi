@@ -24,6 +24,7 @@ Run these commands from the repository root with the [Luau CLI](https://github.c
 ```sh
 luau tests/ride.luau
 luau tests/phone.luau
+luau tests/live_check.luau
 luau-analyze scripts tests tools/frames.luau
 ```
 
@@ -39,6 +40,14 @@ The build compiles the locale plug-in, verifies the public alert WAV, and writes
 The build embeds the list of packaged game files in the Windows installer. With the game closed, run the installer test on Windows to check first install, updates and overlay settings in temporary folders.
 
 Use a separate save to check sedans and two-seaters, stopping in a zone, cancellation, character changes, trips with the phone closed, a single payment per trip, and reopening receipts. Check a Russian Windows display language and at least one other display language. To validate native signatures, use `scripts/validate-luau-scripts.py --strict` from the VISE 0.5.0 source. Put the Yandaxi scripts in a test copy that contains the VISE libraries.
+
+## Live boarding test on Windows
+
+Run `python tests/live.py --source "<VODKA folder>"` with VISE installed, a local story save and the sibling `Game` folder. The runner opens a temporary VODKA copy with its own saves, script storage and Luau plug-in. It reuses a test-only shader cache under `%TEMP%\Yandaxi\test-cache`. Select **Player** on the title screen. If the copied save resumes in a mission, the default test waits for free roam. Use `--allow-mission` to test the ride modules in that copy even during a mission. The normal phone app blocks orders during missions.
+
+The test spawns a sedan near the player, puts the driver inside and accepts an order. Both stops are within the stopping radius. The passenger must occupy a real seat for two seconds and leave before a single simulated payment and matching receipt. This does not test driving, phone input, HUD rendering or real bank deposits. The simulator in `live_check.luau` checks the runner separately.
+
+The runner prints the temporary folder and records the result in `scripts/.data/yandaxi_live.json` there. Exit codes are 0 for pass, 1 for a failed scenario and 2 for no verdict. Check `vise.log` and `runtime.log` if needed. The monitor timeout defaults to 1200 seconds. A timeout leaves the game and test script running. Close the test window normally before removing its temporary folder, which contains private save data. Keep these files local.
 
 ## Assets and demo
 
