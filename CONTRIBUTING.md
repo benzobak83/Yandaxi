@@ -35,7 +35,7 @@ To build the Windows ZIP, use Python 3.10 or later, Zig 0.15.2, and the [VISE 0.
 
 ```sh
 python tools/release.py --vise-sdk <path-to-extracted-SDK>/include
-python tests/installer.py dist/Yandaxi-0.4.6-city.11.zip
+python tests/installer.py dist/Yandaxi-0.4.6-beta.1.zip
 ```
 
 The build compiles the locale plug-in, verifies the public alert WAV, and writes the ZIP and its SHA-256 checksum to `dist/`. Update the image list in `tools/release.py` when adding UI textures. The ZIP contains the mod files and the locale plug-in. It excludes game and loader binaries, settings, personal data, and saves.

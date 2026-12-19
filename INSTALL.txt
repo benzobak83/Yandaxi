@@ -1,9 +1,8 @@
-YANDAXI TAXI 0.4.6-city.11   |   Windows x64   |   GTA VI 1.0.2.1
+YANDAXI TAXI 0.4.6-beta.1   |   Windows x64   |   GTA VI 1.0.2.1
 
 РУССКИЙ
 
 Для одиночной игры нужны VODKA и VISE 0.9.0 с Luau.
-В разделе [vise] файла vise.ini оставьте game_tick = frame.
 Перед первой поездкой сделайте отдельное сохранение. Персонаж
 получит игровые деньги.
 
@@ -35,9 +34,7 @@ YANDAXI TAXI 0.4.6-city.11   |   Windows x64   |   GTA VI 1.0.2.1
 
 Спрос в районе подачи может повысить цену в 1,5–3 раза.
 Сумма на карточке уже учитывает спрос. Чаевые от $1 до $10
-возможны сверх неё. Значок «Постоянный» отмечает знакомого клиента.
-После хорошей поездки такие пассажиры чаще дают чаевые.
-Отзыв виден в чеке и в разделе «Доход».
+возможны сверх неё. Отзыв виден в чеке и в разделе «Доход».
 
 Все эксперименты уже включены. Чтобы изменить их, в профиле
 нажмите Q и E вместе или ↑ на крестовине. Выбирайте строку
@@ -61,7 +58,6 @@ Backspace / B возвращает в профиль. Настройки дей�
 ENGLISH
 
 You need single-player GTA VI, VODKA and VISE 0.9.0 with Luau.
-Keep game_tick = frame under [vise] in vise.ini.
 Make a separate save before your first trip. Fares pay in-game money.
 
 1. Close the game and extract this ZIP into a separate folder.
@@ -90,9 +86,8 @@ Orders resume after payment. To go offline, open Yandaxi Taxi and
 press Enter / A on the receipt or Delete / X while searching.
 
 Demand at pickup can raise the fare by 1.5 to 3 times. The offer
-already includes this increase. Tips of $1 to $10 are extra. Regular
-customers are more likely to tip after a good ride. See passenger
-feedback on the receipt and in Earnings.
+already includes this increase. Tips of $1 to $10 are extra.
+See passenger feedback on the receipt and in Earnings.
 
 All experiments are on by default. In Profile press Q and E
 together or D-pad Up. Use Q / E or Left / Right to select, Enter / A to
