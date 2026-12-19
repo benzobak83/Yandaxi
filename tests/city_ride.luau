@@ -1,8 +1,8 @@
 -- Ride owns the lifecycle. A deterministic City records the inputs it sees,
 -- while fake_world exercises actual seat, GPS, health and account handling.
 local City = require("../scripts/lib/yandaxi_city")
-local Ride = require("../scripts/lib/yandaxi_ride")
-local Game = require("../scripts/lib/yandaxi_game")
+local Ride = require("./controller")
+local Game = require("./game")
 local create = require("./fake_world")
 
 local function rig()
@@ -16,8 +16,10 @@ local function rig()
         return prepare(player,amount)
     end
     function w.roads(elapsed)
-        local pickup, estimate = roads(elapsed)
-        return pickup, estimate, s.meters, s.estimate, s.source
+        local route = roads(elapsed)
+        if not route then return route end
+        route.trip, route.tripEstimate, route.source = s.meters, s.estimate, s.source
+        return route
     end
     function w.demand() return s.demand end
     function w.comfortAllowed()
@@ -29,7 +31,7 @@ local function rig()
         return amount <= (s.room or math.huge)
     end
 
-    local city = {}
+    local city = {maxTip=City.new().maxTip}
     function city.quote(economy,rating,meters,demand,experimental)
         s.quotes += 1
         s.rated, s.billed, s.pricing = rating, meters, experimental
@@ -55,7 +57,8 @@ local function rig()
     city.review = City.new().review
     local r = Ride.new(w,"4",function(value) s.saved=value end,s.random,city)
     function s.tick(dt,command)
-        local event, err = Ride.step(r,s.player,dt,command)
+        local event, err, settled = Ride.step(r,s.player,dt,command)
+        s.settled = settled
         assert(event~="error",tostring(err))
         return event
     end
@@ -80,6 +83,7 @@ local function rig()
         assert(r.phase=="exit")
         s.inside, s.walking, s.sitting = false,true,nil
         s.tick(3)
+        assert(s.settled==r.receipt)
         return assert(r.receipt)
     end
     return s,r
@@ -263,7 +267,7 @@ do
     function r.world.fallbackPickup()
         r.world.clearRoutes()
         s.demand = 3
-        return 400,true,600,true,"curve"
+        return {pickup=400,pickupEstimate=true,trip=600,tripEstimate=true,source="curve"}
     end
     s.offer()
     assert(r.estimate and r.meters==400 and s.billed==600 and r.urgent and r.amount==126)
@@ -439,3 +443,13 @@ for _,mode in {"skip","exit","throw","uncertain"} do
     end
 end
 print("PASS cancelled or failed exit never pays, uncertain payment never repeats or enters history")
+
+do
+    local s,r = rig()
+    s.drive()
+    local bill = s.drop(1)
+    assert(r.phase=="checking" and s.settled==bill)
+    s.tick(0.1)
+    assert(r.receipt==bill and not s.settled and s.writes==1)
+end
+print("PASS settlement signal is emitted once while the completed receipt stays visible")

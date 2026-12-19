@@ -32,7 +32,7 @@ end
 
 -- Observe transitions once, including cancellations that still need to unload
 -- a passenger. Never advance the order or repeat the reason on return home.
-local function noticeEvent(ride, phase, timedOut, warned)
+local function noticeEvent(ride, phase, timedOut, warned, settled)
     if phase=="cancel" or phase=="home" or phase=="receipt" then return end
     if ride.phase=="home" or ride.phase=="cancel" then
         local why = if ride.phase=="cancel" then ride.cancelReason else ride.reason
@@ -40,7 +40,7 @@ local function noticeEvent(ride, phase, timedOut, warned)
         if why=="driver" or why=="damage" or why=="wanted" then return "offline",why end
         if why=="road" or why=="full" or why=="lost" or why=="blocked" then
             if phase=="exit" and why=="blocked" then why="exit" end
-            if phase=="checking" or (phase=="offer" and why~="road") then return "offline",why end
+            if settled or phase=="checking" or (phase=="offer" and why~="road") then return "offline",why end
             return "cancel",why
         end
         return "offline","unavailable"
@@ -55,7 +55,11 @@ local function noticeEvent(ride, phase, timedOut, warned)
     return
 end
 
-local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, dispatch, Glass, Display, Atlas, Controls, City)
+local function install(host, deps)
+    local GameUI, PhoneApp, Phone, UI = deps.gameUI, deps.phoneApp, deps.phone, deps.ui
+    local Ride, Game, random, dispatch = deps.ride, deps.game, deps.random, deps.dispatch
+    local Glass, Display, Atlas = deps.glass, deps.display, deps.atlas
+    local Controls, City = deps.controls, deps.city
     if Controls then UI = Controls.wrap(UI) end
     local g, ui, input, native = host.gameui, host.ui, host.input, host.native
     check(host, {"on_tick", "on_unload", "joaat", "stats", "log"})
@@ -452,20 +456,18 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         if key == nil and not ride.tab and (command == "accept" or command == "skip") then
             ride.reason = "offline"
         elseif Ride.active(ride) or (Phone.visible(state) and command) then
-            local previous, phase, timedOut = ride.receipt, ride.phase, ride.rushWon==false
+            local phase, timedOut = ride.phase, ride.rushWon==false
             -- Active-game deadlines must also account for a slow frame.
             local timed = ride.phase=="pickup" or ride.phase=="board" or ride.phase=="drive"
-            local event, err = Ride.step(ride,ped,if timed then math.max(dt,0) else math.clamp(dt,0,0.25),command)
+            local event, err, settled = Ride.step(ride,ped,if timed then math.max(dt,0) else math.clamp(dt,0,0.25),command)
             -- Search clears the phone receipt after 2 s. Keep the completed fare
             -- independent of the next offer, even if its tariff changes.
-            if ride.receipt and ride.receipt ~= previous then
+            if settled then
                 notice=nil
-                if folded then miniReceipt = {bill=ride.receipt, rating=ride.rating, left=4} end
-                -- Settlement can also end the next search on this same tick.
-                phase="checking"
+                if folded then miniReceipt = {bill=settled, rating=ride.rating, left=4} end
             end
             if screen and not Phone.visible(state) then
-                local kind, reason = noticeEvent(ride,phase,timedOut,warnedOrder==ride.id)
+                local kind, reason = noticeEvent(ride,phase,timedOut,warnedOrder==ride.id,settled)
                 if kind then
                     if kind=="approach" then warnedOrder=ride.id end
                     notice={kind=kind,reason=reason,left=4}
@@ -574,10 +576,22 @@ end
 
 if vise then
     local ok, reason = pcall(function()
-        local Game = require("yandaxi_game")
-        install(vise, require("game_ui"), require("phone_app"), require("yandaxi_phone"), require("yandaxi_ui"),
-            require("yandaxi_ride"), Game, nil, Game.dispatch(require("yandaxi_places")), nil,
-            require("yandaxi_display"),require("yandaxi_atlas"),require("yandaxi_controls"),require("yandaxi_city"))
+        local Game = require("yandaxi_game")({
+            dispatch=require("yandaxi_dispatch"),
+            vehicle=require("yandaxi_vehicle"),
+            payments=require("yandaxi_payments"),
+            routes=require("yandaxi_routes"),
+            passenger=require("yandaxi_passenger"),
+            models=require("yandaxi_models"),
+        })
+        install(vise, {
+            gameUI=require("game_ui"), phoneApp=require("phone_app"),
+            phone=require("yandaxi_phone"), ui=require("yandaxi_ui"),
+            game=Game, dispatch=Game.dispatch(require("yandaxi_places")),
+            ride=require("yandaxi_ride")(require("yandaxi_quality")), city=require("yandaxi_city"),
+            display=require("yandaxi_display"), atlas=require("yandaxi_atlas"),
+            controls=require("yandaxi_controls"),
+        })
     end)
     if not ok then vise.log("[Yandaxi] " .. tostring(reason)) end
 end

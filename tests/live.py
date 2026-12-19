@@ -17,6 +17,13 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = Path.home() / "Downloads/GTA.6.Recomp-InsaneRamZes/Vodka-v0.5.5"
 
 
+# Only these modules can see the injected, cash-isolated host in a disposable game.
+GAME_PARTS = ("dispatch", "vehicle", "payments", "routes", "passenger", "models")
+GAME_ENTRY = 'local Game = require("yandaxi_game")({' + ",".join(
+    f'{part}=require("yandaxi_{part}")' for part in GAME_PARTS
+) + '})\n'
+
+
 def _check_path(path):
     # is_symlink alone misses Windows junctions on Python 3.10.
     info = path.lstat()
@@ -59,7 +66,8 @@ def stage(source, runtime, allow_mission=False, *, seed=None, tip_roll=None):
     # Validate exactly the bytes to be staged before copying any private data.
     # A direct reference to the global host would bypass the injected adapter.
     modules = {}
-    for name in ("yandaxi_game.luau", "yandaxi_ride.luau"):
+    for part in ("game", "ride", "quality", *GAME_PARTS):
+        name = f"yandaxi_{part}.luau"
         module = (ROOT / "scripts/lib" / name).read_bytes()
         if re.search(rb"\b(vise|_G|getfenv|setfenv|require)\b", module.replace(b"-- vise-validate:", b"")):
             raise ValueError(f"{name} must use only the injected host")
@@ -88,8 +96,8 @@ def stage(source, runtime, allow_mission=False, *, seed=None, tip_roll=None):
         shutil.copy2(ROOT / "tests/scenario.luau", lib / "scenario.luau")
         extra = f',require("scenario"),{seed},{tip_roll if tip_roll is not None else "nil"}'
     (runtime / "scripts/yandaxi_live.luau").write_text(
-        'local start = require("live_scenario")\n'
-        f'start(vise,require("yandaxi_game"),require("yandaxi_ride"),{json.dumps(allow_mission)}{extra})\n',
+        GAME_ENTRY + 'local start = require("live_scenario")\n'
+        f'start(vise,Game,require("yandaxi_ride")(require("yandaxi_quality")),{json.dumps(allow_mission)}{extra})\n',
         encoding="ascii")
 
 

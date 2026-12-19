@@ -1,8 +1,8 @@
 local Display = require("../scripts/lib/yandaxi_display")
 local UI = require("../scripts/lib/yandaxi_ui")
-local Ride = require("../scripts/lib/yandaxi_ride")
+local Ride = require("./controller")
 local Atlas = require("../scripts/lib/yandaxi_atlas")
-local Game = require("../scripts/lib/yandaxi_game")
+local Game = require("./game")
 local create = require("./fake_world")
 
 -- Keep the real model, outfit, spawn and seat checks. Only the native
@@ -231,7 +231,7 @@ for _,lang in {"ru","en"} do
         table.clear(sprites)
         local economy=case[1]=="none"
         local offer={from=259,to=17,amount=if economy then 24 else 32,economy=economy,
-            remaining=case[3],meters=if economy then 1049.5 else 5.6,estimate=economy}
+            remaining=case[3],offerDuration=20,meters=if economy then 1049.5 else 5.6,estimate=economy}
         screen.hud(UI,offer,case[1],lang,"offer")
         local seen,addresses={},{}
         local digits,distance="",""
@@ -251,7 +251,7 @@ for _,lang in {"ru","en"} do
         assert(#addresses==2 and addresses[1]==offer.from and addresses[2]==offer.to)
         local fill=seen["hud_fill.png"]
         if case[3]==0 then assert(not fill)
-        else assert(math.abs(fill.w-198*case[3]/15)<1e-5) end
+        else assert(math.abs(fill.w-198*case[3]/20)<1e-5) end
     end
     assert(#paths==3)
     print("PASS",lang,"folded card anchor, tariff, pickup, endpoints, device buttons and countdown")
@@ -306,8 +306,6 @@ end
 
 -- The old adapter tests also run without any optional streaming native.
 -- Here we can control mesh load, on-screen status and the approach speed.
-local Game = require("../scripts/lib/yandaxi_game")
-local create = require("./fake_world")
 local places = require("../scripts/lib/yandaxi_places")
 local function pickup(index, meters, timer, bike)
     local s=create()
@@ -532,9 +530,7 @@ for _,mode in {"left","right","road","missing","rural","unloaded","cancel","seat
     end
     s.onRoad,s.rural,s.mesh=mode=="road",mode=="rural",mode~="unloaded"
     if mode=="missing" then s.missing="PED::SET_PED_KEEP_TASK" end
-    -- Exercise Game's drop-off hook directly, including a possible repeat
-    -- when integrated Ride settles in the same frame.
-    r.world.departPassenger()
+    -- Only Ride can start the departure after a confirmed exit.
     s.tick()
     assert(s.writes==1 and s.releases==1 and s.clears==clears and r.phase=="checking")
     if mode=="left" or mode=="right" then

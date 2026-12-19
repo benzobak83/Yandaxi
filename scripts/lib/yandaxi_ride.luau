@@ -3,15 +3,17 @@ local Ride = {}
 local OFFER, STALL = 15, 30
 local BOARD_LIMIT = 30
 local DRIVER_LIMIT = 30
-local MAJOR_BODY_LOSS = 0.08
 local EPSILON = 1e-6
 local TIP = 2
-local MAX_TIP, MAX_RUSH_TIP = 10, 100
-local quality = {
-    {loss=0.20, stars=1, chance=0},
-    {loss=0.10, stars=2, chance=5},
-    {loss=0.03, stars=3, chance=15},
-    {loss=0.00, stars=4, chance=30},
+-- The short NPC fixture without City uses the original fixed-price tip schedule.
+local LEGACY_CHANCE = {0,5,15,30,50}
+export type Phase = "home" | "checking" | "offer" | "pickup" | "board" | "drive" | "exit" | "cancel" | "receipt"
+export type Receipt = {
+    id:number, from:number, to:number, why:string?, result:"unknown" | "bank" | "wallet",
+    income:number, base:number, tip:number, stars:number?, amount:number,
+    tripMeters:number?, tripEstimate:boolean?, demand:number?, multiplier:number?,
+    economy:boolean?, locked:boolean?, client:number?, earlyStop:boolean?,
+    urgent:boolean?, seconds:number?, rushWon:boolean?, review:string?,
 }
 
 -- One digit per assessed ride, oldest first. Independent of session receipts.
@@ -22,9 +24,10 @@ local function average(ratings)
     return sum/#ratings
 end
 
-function Ride.new(world, ratings, saveRatings, random, city)
+local function new(quality, world, ratings, saveRatings, random, city)
     ratings = ratings or ""
-    return {world=world, phase="home", id=0, income=0, amount=32, remaining=0,
+    return {world=world, quality=quality, radius=world.radius, offerDuration=OFFER,
+        phase="home", id=0, income=0, amount=32, remaining=0,
         city=city, dev={experimental=true}, demand=1, multiplier=1, locked=false,
         urgent=false,
         ratings=ratings, rating=average(ratings), saveRatings=saveRatings, random=random or math.random,
@@ -52,6 +55,7 @@ local function clearOrder(r)
     r.locked, r.preferredEconomy = false, nil
     r.tripMeters, r.tripEstimate, r.tripSource, r.client, r.options = nil, nil, nil, nil, nil
     r.demand, r.multiplier = 1, 1
+    r.samples = nil
     clearRush(r)
 end
 
@@ -60,7 +64,6 @@ local function finish(r, reason)
     r.confirm, r.tab = nil, nil
     r.phase, r.reason, r.passenger = "home", reason, false
     r.seat, r.entering, r.remaining = nil, false, 0
-    r.health = nil
     r.world.release()
 end
 
@@ -94,95 +97,19 @@ function Ride.reset(r, stale)
         end
         r.world.release()
     end
-    local fresh = Ride.new(r.world,r.ratings,r.saveRatings,r.random,r.city)
+    local fresh = new(r.quality,r.world,r.ratings,r.saveRatings,r.random,r.city)
     fresh.dev = r.dev
     table.clear(r)
     for k,v in fresh do r[k] = v end
 end
 
--- Motion samples at ~5 Hz. Require sustained lateral force or a slide,
--- not one noisy frame. Straight-line braking never counts as a turn.
-local function comfort(r,dt)
-    local m = r.motion
-    m.time += dt
-    if m.time+EPSILON<0.2 or m.strikes>=2 then return end
-    local t = m.time
-    m.time=0
-    local ok,x,y,side = pcall(r.world.motion)
-    if not ok or not x or t>0.5 then
-        m.x,m.fast,m.turn=nil,0,0
-        return
-    end
-    local speed = math.sqrt(x*x+y*y)
-    local lateral = if m.x and speed>0 then math.abs(x*m.y-y*m.x)/(speed*t) else 0
-    m.x,m.y=x,y
-    m.cooldown=math.max(0,m.cooldown-t)
-    if m.cooldown>0 then return end
-    m.fast = if speed>120/3.6 then m.fast+t else 0
-    m.turn = if speed>10 and (side>=6 or lateral>=8) then m.turn+t else 0
-    if m.fast+EPSILON>=3 or m.turn+EPSILON>=0.6 then
-        m.reason = if m.fast+EPSILON>=3 then "speed" else "turn"
-        m.strikes+=1
-        m.fast,m.turn,m.cooldown=0,0,4
-    end
-end
-
--- Health channels are fractions. Track new lows from boarding so a rebound
--- cannot replay an impact. Advance the baseline even for ignored wear.
-local function sampleDamage(r)
-    local health = r.world.health()
-    local low = r.health
-    if not low or not health then
-        r.missedSamples += 1
-        return nil
-    end
-    local body = math.max(0,low.body-health.body)
-    local engine = math.max(0,low.engine-health.engine)
-    -- A damaged engine may keep deteriorating. Require a clear engine
-    -- step, or a fresh loss on both channels above body sensor noise.
-    -- Missed samples widen the wear window but never erase a body hit.
-    local consecutive = r.missedSamples==0
-    local wear = low.engine<1 and engine+EPSILON<0.005*(1+r.missedSamples)
-    local combined = body>0.0001+EPSILON and not r.engineWear and r.missedSamples==0
-    r.engineWear = wear and engine>EPSILON
-    r.missedSamples = 0
-    low.body = math.min(low.body,health.body)
-    low.engine = math.min(low.engine,health.engine)
-    if wear and not combined then engine = 0 end
-    local hit = body+engine+EPSILON>=0.001
-    local newHit = hit and not r.takingDamage
-    r.takingDamage = hit
-    if hit then r.damageLoss += body+engine end
-    -- Never infer a series of crashes from engine wear or a telemetry gap.
-    return newHit, newHit and consecutive and body+EPSILON>=MAJOR_BODY_LOSS
-end
-
 local function assess(r)
     if r.earlyStop then return 1,0,"damage" end
-    -- The first on-time stop decides the rating, even if health is unavailable.
     if r.rushWon then return 5, r.city.tip(5,true), nil end
-    if sampleDamage(r)==nil then return nil, 0, nil end
-    local loss = r.damageLoss
-    local stars = 5
-    if loss > 0 then
-        for _,band in quality do
-            if loss + EPSILON >= band.loss then
-                stars = band.stars
-                break
-            end
-        end
-    end
-    local why
-    if not r.urgent then
-        stars = math.max(1,stars-r.motion.strikes)
-        why = r.motion.reason
-    end
-    if loss>0 then why = if why then "damage_"..why else "damage" end
-    if r.city then
-        return stars, r.city.tip(stars,false), why
-    end
-    local chance = if stars==5 then 50 else quality[stars].chance
-    return stars, if r.random(1,100) <= chance then TIP else 0, why
+    local stars, why = r.quality.score(r.samples,r.urgent)
+    if not stars then return nil, 0, nil end
+    if r.city then return stars, r.city.tip(stars,false), why end
+    return stars, if r.random(1,100) <= LEGACY_CHANCE[stars] then TIP else 0, why
 end
 
 local function search(r,player)
@@ -223,7 +150,7 @@ local function quote(r)
         r.limit = city.rush(meters,options.urgent)
         r.seconds, r.urgent = r.limit, r.limit~=nil
     end
-    if not w.capacity(r.amount + (if r.urgent then MAX_RUSH_TIP else MAX_TIP)) then return false end
+    if not w.capacity(r.amount + city.maxTip(r.urgent)) then return false end
     r.client = city.customer()
     return true
 end
@@ -237,7 +164,7 @@ end
 local function settle(r,player)
     local stars, tip, why = assess(r)
     local base = r.partial or r.amount
-    local receipt = {id=r.id, from=r.from, to=r.to, why=why, result="unknown", income=r.income,
+    local receipt: Receipt = {id=r.id, from=r.from, to=r.to, why=why, result="unknown", income=r.income,
         base=base, tip=tip, stars=stars, amount=base+tip, earlyStop=r.earlyStop}
     if r.city then
         if not r.earlyStop then receipt.tripMeters, receipt.tripEstimate = r.tripMeters, r.tripEstimate end
@@ -298,13 +225,10 @@ local function board(r, dt, player)
         w.boardEvent("seated",r.boardTime,actual)
         r.seat = actual
         if not w.route(true) then return cancel(r,"road") end
-        r.health = w.health()
-        r.motion = {time=0,fast=0,turn=0,cooldown=0,strikes=0}
+        r.samples = r.quality.new(w)
         r.caption, r.captionTime = nil, nil
         pcall(w.say,"hello")
-        r.damageLoss, r.takingDamage = 0,false
-        r.missedSamples, r.engineWear = 0,false
-        r.damageTimer, r.complaintTimer = 0,0
+        r.complaintTimer = 0
         r.distance = w.range(true)
         r.initialGap, r.crashes, r.lastCrash = r.distance, 0, nil
         r.waitVoice, r.thanked = false,nil
@@ -430,7 +354,7 @@ local function driverAbsent(r,away,dt)
     end
     if not r.driverWait then
         Ride.trace(r,"waiting","reason=driver")
-        r.motion.x,r.motion.fast,r.motion.turn,r.motion.time = nil,0,0,0
+        r.samples.motion.x,r.samples.motion.fast,r.samples.motion.turn,r.samples.motion.time = nil,0,0,0
     end
     r.driverWait = left
     if not r.waitVoice and left<=DRIVER_LIMIT-3 and r.complaintTimer<=0 and not r.earlyStop then
@@ -509,19 +433,23 @@ local function update(r, player, dt, command)
             if command=="skip" or r.elapsed>=2 then r.receipt=nil end
         elseif command=="skip" then return finish(r,nil) end
         if not r.meters then
-            r.meters, r.estimate, r.tripMeters, r.tripEstimate, r.tripSource = w.roads(r.elapsed-r.probeStart)
-            if r.meters == false or (not r.meters and r.elapsed>=10) then
+            local route = w.roads(r.elapsed-r.probeStart)
+            if route == false or (route==nil and r.elapsed>=10) then
                 if not r.replanned and r.elapsed<5 and w.plan(nil) then
-                    r.replanned, r.probeStart, r.meters = true, r.elapsed, nil
+                    r.replanned, r.probeStart = true, r.elapsed
                     return
                 end
-                r.meters, r.estimate, r.tripMeters, r.tripEstimate, r.tripSource = w.fallbackPickup()
-                if r.meters==false then return finish(r,"road") end
+                route = w.fallbackPickup()
+                if not route then return finish(r,"road") end
+            end
+            if route then
+                r.meters, r.estimate = route.pickup, route.pickupEstimate
+                r.tripMeters, r.tripEstimate, r.tripSource = route.trip, route.tripEstimate, route.source
             end
         end
         if r.meters and r.elapsed+EPSILON >= r.delay then
             if r.city and not quote(r) then return finish(r,"money") end
-            r.phase, r.remaining, r.receipt = "offer", OFFER, nil
+            r.phase, r.remaining, r.receipt = "offer", r.offerDuration, nil
             r.from,r.to = w.from,w.to
             w.remember(false)
             return "alert"
@@ -598,17 +526,13 @@ local function update(r, player, dt, command)
         end
         if driverAbsent(r,away,dt) then return end
         if actual==nil and (not r.urgent or not w.inCab() or r.earlyStop) then return end
-        local strikes = r.motion.strikes
-        comfort(r,dt)
-        local complaint = if strikes<r.motion.strikes then r.motion.reason else nil
-        r.damageTimer -= dt
+        local complaint = r.quality.motion(r.samples,dt)
         r.distance = w.range(true)
         local arrived = r.distance <= w.radius and w.stopped()
         local line = "grumble"
-        if (r.damageTimer<=0 or arrived) and r.health then
-            r.damageTimer = 0.5
-            local hit,major = sampleDamage(r)
-            if hit then complaint = "damage" end
+        local hit,major = r.quality.damage(r.samples,dt,arrived)
+        if hit then
+            complaint = "damage"
             if major and not arrived and not r.earlyStop and actual~=nil then
                 line = "impact"
                 if not r.lastCrash or r.elapsed-r.lastCrash>=3 then
@@ -645,25 +569,21 @@ local function update(r, player, dt, command)
         if arrived and w.leave() then
             Ride.trace(r,"leave",if r.earlyStop then "reason=early_stop" else "reason=arrival")
             r.phase, r.elapsed, r.retry, r.duration, r.confirm = "exit", 0, 8, r.elapsed, nil
-            local unhappy = not r.rushWon and (r.damageLoss>0 or (not r.urgent and r.motion.strikes>0))
+            local unhappy = not r.rushWon and r.quality.unhappy(r.samples,r.urgent)
             r.farewell = if unhappy then "curt" else "bye"
             r.saidBye = speak(r,r.farewell,if r.thanked and not unhappy then "goodbye" else r.farewell)
         elseif complaint and r.complaintTimer<=0 then
             speak(r,complaint,line)
             r.complaintTimer = 6
         elseif not arrived and r.thanked==nil and r.distance>w.radius and r.distance<=45
-            and r.elapsed>=15 and r.damageLoss==0 and r.motion.strikes==0 and r.complaintTimer<=0
-            and r.health and actual~=nil and not w.stopped() then
+            and r.elapsed>=15 and r.samples.damageLoss==0 and r.samples.motion.strikes==0 and r.complaintTimer<=0
+            and r.samples.health and actual~=nil and not w.stopped() then
             local ok,said = pcall(w.say,"thanks")
             r.thanked = ok and said==true
         end
     elseif phase == "exit" then
         r.elapsed += dt
-        r.damageTimer -= dt
-        if r.damageTimer<=0 and r.health then
-            r.damageTimer = 0.5
-            sampleDamage(r)
-        end
+        r.quality.damage(r.samples,dt,false)
         local ready = if r.kerb then w.atKerb(r.kerb) else w.stopped() and w.range(true) <= w.radius
         if r.elapsed >= STALL then
             cancel(r,"blocked")
@@ -683,11 +603,20 @@ local function update(r, player, dt, command)
     return nil
 end
 
-function Ride.step(r: {phase: string}, player, dt: number, command: string?)
+function Ride.step(r: {phase: Phase, receipt: Receipt?}, player, dt: number, command: string?)
+    local previous = r.receipt
     local ok, event = pcall(update,r,player,dt,command)
-    if ok then return event end
+    -- Settlement may already have started (or failed) the next search on this frame.
+    local settled = if previous~=r.receipt then r.receipt else nil
+    if ok then return event, nil, settled end
     if r.phase ~= "receipt" and r.phase ~= "cancel" then pcall(cancel,r,"offline") end
-    return "error", event
+    return "error", event, settled
 end
 
-return Ride
+return function(quality)
+    local controller = table.clone(Ride)
+    function controller.new(world, ratings, saveRatings, random, city)
+        return new(quality, world, ratings, saveRatings, random, city)
+    end
+    return controller
+end

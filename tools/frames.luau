@@ -15,7 +15,7 @@ for _,economy in {false,true} do
 local base=if economy then 24 else 32
 local receipt={from=147,to=268,base=base,tip=2,amount=base+2,stars=5,income=base+2,result="bank"}
 local ride:any={phase="home",from=147,to=268,meters=532,remaining=15,elapsed=76,duration=128,
-    world={radius=16},distance=56,sound=true,economy=economy,amount=base,income=0,count=0,cursor=1,history={},receipt=receipt}
+    radius=16,offerDuration=15,distance=56,sound=true,economy=economy,amount=base,income=0,count=0,cursor=1,history={},receipt=receipt}
 local function render(phase:string,name:string?)
     if economy and (phase=="home" and not name or name=="empty") then return end
     print("page",(if economy then "eco-" else "")..(name or phase))

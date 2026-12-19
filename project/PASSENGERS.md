@@ -29,9 +29,14 @@ local preset = {seed=130,pickup=333,destination=311,tipRoll=50}
 local host,random,dispatch = require("passenger_hud")(
     vise,require("scenario"),places,Game.dispatch(places),math.random,preset)
 assert(host.storage==nil and host.native~=vise.native)
-install(host,require("game_ui"),require("phone_app"),require("yandaxi_phone"),require("yandaxi_ui"),
-    require("yandaxi_ride"),Game,random,dispatch,nil,
-    require("yandaxi_display"),require("yandaxi_atlas"),require("yandaxi_controls"),require("yandaxi_city"))
+install(host, {
+    gameUI=require("game_ui"), phoneApp=require("phone_app"),
+    phone=require("yandaxi_phone"), ui=require("yandaxi_ui"),
+    game=Game, random=random, dispatch=dispatch,
+    ride=require("yandaxi_ride")(require("yandaxi_quality")), city=require("yandaxi_city"),
+    display=require("yandaxi_display"), atlas=require("yandaxi_atlas"),
+    controls=require("yandaxi_controls"),
+})
 ```
 
 До запуска проверить, что запись денег в проверяемой версии всё ещё идёт только через `VISE::_ADD_CASH`. Адаптер перехватывает именно этот вызов и отключает хранилище рейтинга. В [имитации](../tests/phone.luau) проверены отсутствие обращений к балансу исходного хоста и одна запись в тестовый счётчик. Фрагмент с библиотеками VISE в игре ещё не проверялся. При ошибке загрузки не переходить к штатному install в этой копии.

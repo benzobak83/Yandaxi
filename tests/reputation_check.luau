@@ -1,6 +1,6 @@
 local Reputation = require("../project/experiments/reputation")
-local Game = require("../scripts/lib/yandaxi_game")
-local Ride = require("../scripts/lib/yandaxi_ride")
+local Game = require("./game")
+local Ride = require("./controller")
 local create = require("./fake_world")
 
 local function close(actual, expected)

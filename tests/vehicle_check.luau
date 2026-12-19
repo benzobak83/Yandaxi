@@ -1,6 +1,6 @@
 local Vehicle = require("../project/experiments/vehicle")
-local Game = require("../scripts/lib/yandaxi_game")
-local Ride = require("../scripts/lib/yandaxi_ride")
+local Game = require("./game")
+local Ride = require("./controller")
 local create = require("./fake_world")
 
 -- Synthetic only. A and B differ in the last bit above 2^53.

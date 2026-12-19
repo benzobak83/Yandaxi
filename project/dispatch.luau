@@ -1,7 +1,7 @@
 -- Offline baseline. No native calls, GPS or simulated roads.
-local Game = require("../scripts/lib/yandaxi_game")
+local Dispatch = require("../scripts/lib/yandaxi_dispatch")
 local places = require("../scripts/lib/yandaxi_places")
-local choose = Game.dispatch(places)
+local choose = Dispatch.new(places)
 local lengths, misses, seen = {}, 0, {}
 local seed, rounds = 191226, 10
 math.randomseed(seed)

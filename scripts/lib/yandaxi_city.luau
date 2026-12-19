@@ -3,6 +3,11 @@
 local City = {}
 local NAMES = 12
 local TIP_CHANCE = {0, 5, 15, 30, 50}
+local MAX_TIP, MAX_RUSH_FACTOR = 10, 10
+
+local function maxTip(urgent: boolean): number
+    return MAX_TIP * (if urgent then MAX_RUSH_FACTOR else 1)
+end
 local complaints = {damage=true, speed=true, turn=true, damage_speed=true, damage_turn=true}
 
 local function integer(x: number?, low: number, high: number): boolean
@@ -39,7 +44,7 @@ end
 function City.new(random: ((number, number) -> number)?)
     local draw: (number, number) -> number = random or math.random
     local lastName: number? = nil
-    local city = {quote=quote, review=review}
+    local city = {quote=quote, review=review, maxTip=maxTip}
 
     local function roll(low: number, high: number): number?
         local ok, n = pcall(draw, low, high)
@@ -58,9 +63,10 @@ function City.new(random: ((number, number) -> number)?)
 
     function city.tip(stars: number?, rushWon: boolean): number
         if not stars or not integer(stars, 2, 5) then return 0 end
-        if (roll(1, 100) or 101) > TIP_CHANCE[stars] then return 0 end
-        local tip = roll(1, 10) or 0
-        if tip > 0 and rushWon and stars >= 4 then tip *= roll(3, 10) or 1 end
+        local chance = TIP_CHANCE[stars]
+        if (roll(1, 100) or 101) > chance then return 0 end
+        local tip = roll(1, MAX_TIP) or 0
+        if tip > 0 and rushWon and stars >= 4 then tip *= roll(3, MAX_RUSH_FACTOR) or 1 end
         return tip
     end
 

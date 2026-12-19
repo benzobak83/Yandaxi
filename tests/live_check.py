@@ -76,13 +76,14 @@ class Staging(unittest.TestCase):
         staged = files(self.runtime)
         self.assertEqual({name for name in staged if name.startswith(("plugins/", "data/", "scripts/"))}, {
             "plugins/vise-luau.asi", "data/user/save.dat", "scripts/yandaxi_live.luau",
-            "scripts/lib/yandaxi_game.luau", "scripts/lib/yandaxi_ride.luau",
+            "scripts/lib/yandaxi_game.luau", "scripts/lib/yandaxi_ride.luau", "scripts/lib/yandaxi_quality.luau",
             "scripts/lib/live_scenario.luau",
+            *(f"scripts/lib/yandaxi_{part}.luau" for part in live.GAME_PARTS),
         })
         self.assertIn(b"enable_overlay = false", staged["vise.ini"])
         self.assertIn(b',false)', staged["scripts/yandaxi_live.luau"])
         self.assertEqual(staged["scripts/lib/live_scenario.luau"], (live.ROOT / "tests/live.luau").read_bytes())
-        for module in ("game", "ride"):
+        for module in ("game", "ride", "quality", *live.GAME_PARTS):
             path = f"scripts/lib/yandaxi_{module}.luau"
             self.assertEqual(staged[path], (live.ROOT / path).read_bytes())
         for name in ("data/user/save.dat", "profiles/build.json", "bindings.ini", "shader-replace/shader.bin"):
@@ -132,11 +133,15 @@ class Staging(unittest.TestCase):
 
     def test_direct_host_access_rejected(self):
         shutil.copytree(live.ROOT / "scripts/lib", self.root / "scripts/lib")
-        module = self.root / "scripts/lib/yandaxi_game.luau"
-        module.write_bytes(b'local rawCall = vise.native.call\n' + module.read_bytes())
-        with patch.object(live, "ROOT", self.root), self.assertRaisesRegex(ValueError, "injected host"):
-            live.stage(self.source, self.runtime)
-        self.assertFalse(any(self.runtime.iterdir()))
+        for name in ("game", "ride", "quality", *live.GAME_PARTS):
+            module = self.root / f"scripts/lib/yandaxi_{name}.luau"
+            original = module.read_bytes()
+            module.write_bytes(b'local rawCall = vise.native.call\n' + original)
+            with self.subTest(name=name), patch.object(live, "ROOT", self.root), \
+                    self.assertRaisesRegex(ValueError, "injected host"):
+                live.stage(self.source, self.runtime)
+            self.assertFalse(any(self.runtime.iterdir()))
+            module.write_bytes(original)
 
     @patch("live.subprocess.Popen")
     def test_launch_environment_and_mission_opt_in(self, launch):

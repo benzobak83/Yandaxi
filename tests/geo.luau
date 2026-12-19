@@ -204,12 +204,17 @@ function Geo.start(host,Game,places,source,allowMission)
             return
         end
         elapsed += dt
-        local pickup,estimate = world.roads(elapsed)
+        local route = world.roads(elapsed)
+        local pickup = route and route.pickup
         if pickup==nil then
             assert(elapsed<5,"planner timeout")
             return
         end
-        row.elapsed,row.legacyPickup,row.legacyEstimate = elapsed,pickup,estimate
+        row.elapsed,row.legacyPickup = elapsed,pickup
+        if route then
+            row.legacyEstimate = route.pickupEstimate
+            row.trip.planned,row.trip.estimate,row.trip.source = route.trip,route.tripEstimate,route.source
+        end
         local inRadius = row.pickup.direct<=world.radius
         cleanup(false)
         world,cleanup = nil,nil
@@ -217,6 +222,11 @@ function Geo.start(host,Game,places,source,allowMission)
             row.pickup.metric = if inRadius and pickup==0 and #row.pickup.attempts==0
                 then {value=0,unit="world",source="radius",estimate=false} else metric(row.pickup)
             row.trip.metric = metric(row.trip)
+            if row.trip.metric and (not row.trip.planned or row.trip.source~="curve" or not row.trip.estimate
+                or row.trip.planned<row.trip.metric.value-0.01) then
+                row.trip.mismatch = true
+                row.trip.metric = nil
+            end
         end
         if not row.pickup.metric or not row.trip.metric then result.failures += 1 end
         if #result.rows==#cases then result.status = if result.failures==0 then "PASS" else "FAIL" end
