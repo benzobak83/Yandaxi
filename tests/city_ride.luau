@@ -1,0 +1,270 @@
+-- Ride owns the lifecycle. A deterministic City records the inputs it sees,
+-- while fake_world exercises actual seat, GPS, health and account handling.
+local Ride = require("../scripts/lib/yandaxi_ride")
+local Game = require("../scripts/lib/yandaxi_game")
+local create = require("./fake_world")
+
+local function rig()
+    local s = create()
+    local w = Game.new(s.host,s.dispatch)
+    local prepare, roads = w.prepare, w.roads
+    s.meters, s.estimate, s.demand = 600, false, 1.5
+    s.quotes, s.rushes, s.customers, s.completions, s.models = 0,0,0,0,0
+    function w.prepare(player,amount)
+        s.experimental = w.experimental
+        return prepare(player,amount)
+    end
+    function w.roads(elapsed)
+        local pickup, estimate = roads(elapsed)
+        return pickup, estimate, s.meters, s.estimate
+    end
+    function w.demand() return s.demand end
+    function w.comfortAllowed()
+        s.models += 1
+        return s.allowed
+    end
+    function w.capacity(amount)
+        s.reserve = amount
+        return amount <= (s.room or math.huge)
+    end
+
+    local city = {}
+    function city.quote(economy,rating,meters,demand,experimental)
+        s.quotes += 1
+        s.rated, s.billed, s.pricing = rating, meters, experimental
+        local base = if economy then 24 else 32
+        if experimental and meters then base += 10 end
+        return base*demand, if experimental then 1.1 else 1
+    end
+    function city.customer(force)
+        s.customers += 1
+        return 12, if force~=nil then force else s.completions>0
+    end
+    function city.rush(meters,force)
+        s.rushes += 1
+        assert(meters==600)
+        return if force==false then nil else 10
+    end
+    function city.tip(stars,regular,won)
+        assert(stars and type(won)=="boolean" and not s.tipped)
+        s.tipped = true
+        return if won then 100 elseif regular then 10 else 1
+    end
+    function city.review(stars,why,regular)
+        assert(stars)
+        return why or (if regular then "regular" else "great")
+    end
+    function city.complete(id,stars)
+        s.completions += 1
+        assert(id==12 and s.writes==s.completions)
+        s.completed, s.tipped = stars, false
+    end
+    local r = Ride.new(w,"4",function(value) s.saved=value end,s.random,city)
+    function s.tick(dt,command)
+        local event, err = Ride.step(r,s.player,dt,command)
+        assert(event~="error",tostring(err))
+        return event
+    end
+    function s.offer()
+        if r.phase=="home" then s.tick(0,"accept") end
+        assert(r.phase=="checking" and s.tick(2)=="alert" and r.phase=="offer")
+    end
+    function s.drive()
+        if r.phase~="offer" then s.offer() end
+        local seconds = r.seconds
+        s.tick(4,"accept")
+        s.at(#s.routes)
+        s.tick(8)
+        assert(r.phase=="board")
+        s.inside, s.walking, s.sitting = true,false,2
+        s.tick(5)
+        assert(r.phase=="drive" and r.seconds==seconds)
+    end
+    function s.drop(dt)
+        s.at(#s.routes)
+        s.tick(dt)
+        assert(r.phase=="exit")
+        s.inside, s.walking, s.sitting = false,true,nil
+        s.tick(3)
+        return assert(r.receipt)
+    end
+    return s,r
+end
+
+do
+    local s,r = rig()
+    assert(r.dev.experimental==false and r.dev.regular==nil)
+    assert(r.dev.urgent==nil and r.dev.demand==nil)
+    r.dev.urgent = true
+    s.allowed = false
+    s.drive()
+    assert(s.experimental==false and s.pricing==false and s.models==0 and s.rushes==0)
+    assert(s.reserve==58 and r.amount==48 and not r.locked and not r.urgent)
+    local first = s.drop(1)
+    assert(first.amount==49 and first.tip==1 and first.multiplier==1 and first.demand==1.5)
+    assert(first.client==12 and not first.regular and first.review=="great")
+    assert(first.tripMeters==600 and first.tripEstimate==false and not first.rushWon)
+    s.drive()
+    assert(r.regular and r.client==12 and s.rated==4.5)
+    local second = s.drop(2)
+    assert(second.tip==10 and second.review=="regular" and second.regular)
+    assert(r.history[2]==first and r.history[1]==second and not first.regular)
+    assert(s.saved=="455" and s.completions==2 and s.balance==207 and r.income==107)
+end
+print("PASS city defaults, demand, repeat client, rating and independent receipts")
+
+do
+    local s,r = rig()
+    s.allowed = false
+    r.dev = {experimental=true,regular=true,demand=2,urgent=true}
+    s.offer()
+    assert(s.experimental and s.pricing and s.billed==600 and s.rated==4)
+    assert(r.economy and r.locked and r.amount==68 and r.multiplier==1.1 and s.reserve==168)
+    assert(r.urgent and r.seconds==10 and r.regular)
+    r.dev.urgent,r.dev.regular,r.dev.demand = false,false,3
+    s.allowed, s.meters, s.demand = true, 700, 1
+    s.drive()
+    s.tick(9)
+    assert(r.seconds==1)
+    s.tick(0)
+    assert(r.seconds==1 and s.writes==0)
+    s.meters = 600
+    local row = s.drop(1)
+    assert(row.base==68 and row.locked and row.economy and row.demand==2 and row.multiplier==1.1)
+    assert(row.urgent and row.seconds==0 and row.rushWon and row.amount==168 and row.regular)
+    assert(s.quotes==1 and s.models==2 and s.completions==1 and s.draws==0)
+    s.offer()
+    assert(not r.economy and not r.locked and not r.urgent and not r.seconds and not r.regular)
+    assert(r.amount==126 and s.reserve==136 and s.rated==4.5)
+    s.tick(0,"skip")
+    s.tick(0,"right")
+    s.tick(0,"left")
+    s.tick(0,"back")
+    s.allowed = nil
+    s.offer()
+    assert(r.economy and not r.locked and r.amount==102)
+    local options, city = r.dev, r.city
+    Ride.reset(r,false)
+    assert(r.dev==options and r.city==city and r.dev.urgent==false and not r.seconds)
+end
+print("PASS frozen terms, exact deadline, automatic tariff recovery, profile choice and reset")
+
+for _,urgent in {true,false} do
+    local s,r = rig()
+    r.dev.experimental, r.dev.urgent, s.allowed = true,urgent,false
+    local required = 51 + (if urgent then 100 else 10)
+    s.room = required-1
+    s.tick(0,"accept")
+    assert(not s.tick(2) and r.phase=="home" and r.reason=="money" and s.reserve==required)
+    assert(not r.economy and not r.locked and s.customers==0 and s.writes==0 and #s.routes==0)
+    s.room = required
+    s.offer()
+    s.tick(15)
+    assert(r.phase=="home" and not r.economy and not r.urgent and not r.seconds)
+end
+print("PASS capacity before alert includes the maximum applicable tip, expiry restores tariff")
+
+for _,meters in {600,0,-1,math.huge,0/0,false} do
+    local s,r = rig()
+    r.dev.experimental, r.dev.urgent = true,true
+    s.meters, s.estimate = meters or nil, meters==600
+    s.offer()
+    assert(not s.billed and s.rushes==0 and not r.urgent and r.amount==48)
+    if meters==600 then assert(r.tripEstimate and r.tripMeters==600) else assert(not r.tripMeters) end
+end
+do
+    local s,r = rig()
+    r.dev.experimental = true
+    function r.world.roads() return false,nil,9900,false end
+    local plan = r.world.plan
+    function r.world.plan(here) return here~=nil and plan(here) end
+    function r.world.fallbackPickup()
+        r.world.clearRoutes()
+        s.demand = 3
+        return 400,true,600,false
+    end
+    s.offer()
+    assert(r.estimate and r.meters==400 and s.billed==600 and r.urgent and r.amount==126)
+end
+print("PASS invalid or estimated trip disables distance and rush, replacement uses final pickup")
+
+for _,mode in {"late","moving","delay","no health","lost health","damage"} do
+    local s,r = rig()
+    r.dev.experimental = true
+    if mode=="no health" then s.body=nil end
+    s.drive()
+    if mode=="moving" then
+        s.at(#s.routes)
+        s.speed = 2
+        s.tick(10)
+        assert(r.seconds==0 and r.phase=="drive")
+        s.speed = 0
+    elseif mode=="delay" then
+        local leave = r.world.leave
+        r.world.leave = function() return false end
+        s.at(#s.routes)
+        s.tick(8)
+        r.world.leave = leave
+    elseif mode=="damage" then
+        s.body = 0.96
+    elseif mode=="lost health" then
+        s.engine = nil
+    end
+    local row = s.drop(if mode=="late" then 10.001 elseif mode=="delay" then 4 else 0)
+    assert(s.writes==1 and s.completions==1 and r.count==1 and row.base==63)
+    if mode=="no health" or mode=="lost health" then
+        assert(not row.stars and not row.review and row.tip==0 and not s.saved and not s.completed)
+        assert(r.ratings=="4" and row.amount==63)
+    elseif mode=="damage" then
+        assert(row.review=="damage" and row.stars==3 and s.completed==3 and s.saved=="43")
+    elseif mode=="delay" then
+        assert(row.rushWon and row.seconds==2 and row.tip==100)
+    else
+        assert(not row.rushWon and row.seconds==0 and row.tip==1 and row.stars==5 and s.saved=="45")
+    end
+end
+print("PASS late arrival preserves normal tip and stars, first stop freezes time, missing health and damage")
+
+do
+    local s,r = rig()
+    r.dev.experimental = true
+    s.drive()
+    s.sitting = nil
+    s.tick(1)
+    assert(r.seconds==9)
+    s.sitting = 2
+    s.tick(1,"skip")
+    assert(r.confirm and r.seconds==8)
+    s.tick(0,"back")
+    assert(not r.confirm and r.seconds==8)
+    local row = s.drop(8.001)
+    assert(not row.rushWon and row.tip==1 and s.writes==1)
+end
+print("PASS seat lookup lag and dismissed cancellation leave the active driving clock intact")
+
+for _,mode in {"skip","exit","throw","uncertain"} do
+    local s,r = rig()
+    r.dev.experimental = true
+    s.drive()
+    if mode=="skip" then
+        s.tick(1,"skip")
+        s.tick(1,"skip")
+        assert(r.phase=="cancel" and not r.seconds)
+    elseif mode=="exit" then
+        s.at(#s.routes)
+        s.tick(2)
+        s.x += 50
+    else
+        s[mode] = true
+        assert(s.drop(1).result=="unknown")
+    end
+    s.inside,s.walking,s.sitting = false,true,nil
+    for _=1,5 do s.tick(1) end
+    assert(s.completions==0 and r.income==0 and #r.history==0)
+    if mode=="skip" or mode=="exit" then
+        assert(s.writes==0 and not s.saved and not r.receipt and not r.rushWon)
+    else
+        assert(s.writes==1 and s.saved=="45" and r.phase=="receipt")
+    end
+end
+print("PASS cancelled or failed exit never pays, uncertain payment never repeats or records a customer")
