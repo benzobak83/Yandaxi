@@ -33,7 +33,7 @@ image_names = [prefix + image for prefix, names in IMAGES.items() for image in n
 FILES += [MEDIA + name + ".png" for name in image_names]
 FILES += [MEDIA + "en/" + name + ".png" for name in image_names if name not in SHARED_IMAGES]
 FILES += [MEDIA + f"caption_{key}.png" for key in
-          ("hello", "bye", "curt", "speed", "turn", "damage", "coffee", "music", "tipsy")]
+          ("hello", "bye", "curt", "speed", "turn", "damage", "coffee", "music", "tipsy", "tipsy2", "tipsy3")]
 
 
 def build_locale_plugin(sdk_headers, zig):
