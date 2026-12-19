@@ -33,13 +33,17 @@ function Ride.active(r)
     return r.phase ~= "home" and r.phase ~= "receipt"
 end
 
+local function clearRush(r)
+    r.urgent, r.seconds, r.limit, r.rushWon = false, nil, nil, nil
+end
+
 -- The profile owns the driver's choice. A car restriction lasts one order.
 local function clearOrder(r)
     if r.locked then r.economy = r.preferredEconomy end
     r.locked, r.preferredEconomy = false, nil
     r.tripMeters, r.tripEstimate, r.tripSource, r.client, r.options = nil, nil, nil, nil, nil
     r.demand, r.multiplier, r.regular = 1, 1, false
-    r.urgent, r.seconds, r.limit, r.rushWon = false, nil, nil, nil
+    clearRush(r)
 end
 
 local function finish(r, reason)
@@ -59,7 +63,7 @@ local function cancel(r, reason)
         r.caption, r.captionTime = nil, nil
     end
     r.world.clearRoutes()
-    r.urgent, r.seconds, r.limit, r.rushWon = false, nil, nil, nil
+    clearRush(r)
     if r.passenger then
         r.phase, r.cancelReason, r.retry, r.reason = "cancel", reason, 0, nil
         if r.world.inCab() then return end
@@ -160,11 +164,11 @@ local function quote(r)
     if type(meters)~="number" or not (meters>0 and meters<math.huge) then
         meters, r.tripMeters = nil, nil
     end
-    -- Only the experiment can price a complete sampled curve. Other estimates are display-only.
-    if r.tripEstimate and (not options.experimental or r.tripSource~="curve") then meters = nil end
+    -- The estimate flag describes display precision, not the measurement source.
+    if not options.experimental or r.tripSource~="curve" then meters = nil end
     r.demand = options.demand or w.demand()
     r.amount, r.multiplier = city.quote(r.economy,r.rating,meters,r.demand,options.experimental)
-    if options.experimental and meters then
+    if meters then
         r.limit = city.rush(meters,options.urgent)
         r.seconds, r.urgent = r.limit, r.limit~=nil
     end
@@ -396,6 +400,7 @@ local function update(r, player, dt, command)
                     return
                 end
                 r.meters, r.estimate, r.tripMeters, r.tripEstimate, r.tripSource = w.fallbackPickup()
+                if r.meters==false then return finish(r,"road") end
             end
         end
         if r.meters and r.elapsed+EPSILON >= r.delay then
@@ -410,6 +415,8 @@ local function update(r, player, dt, command)
         local expired = r.remaining < 1e-6
         if expired or command == "skip" then
             finish(r, if expired then "expired" else "skipped")
+        elseif command == "left" and r.urgent then
+            clearRush(r)
         elseif command == "accept" then
             if not w.route(false) then return cancel(r,"road") end
             r.id += 1
@@ -473,10 +480,13 @@ local function update(r, player, dt, command)
         local actual = w.passengerSeat(r.seat)
         if actual==nil then
             r.unseated += dt
-            if r.unseated >= STALL or (r.unseated >= 2 and w.clearOfVehicles()) then cancel(r,"lost") end
-            return
+            if r.unseated >= STALL or (r.unseated >= 2 and w.clearOfVehicles()) then return cancel(r,"lost") end
+            -- Keep the last seat for retries. A confirmed passenger can still
+            -- reach the first stop on the very frame the deadline expires.
+            if not r.urgent or not w.inCab() then return end
+        else
+            r.seat, r.unseated = actual, 0
         end
-        r.seat, r.unseated = actual, 0
         local strikes = r.motion.strikes
         comfort(r,dt)
         local complaint = if strikes<r.motion.strikes then r.motion.reason else nil
