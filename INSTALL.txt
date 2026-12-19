@@ -1,4 +1,4 @@
-YANDAXI TAXI 0.4.5-beta.2   |   Windows x64   |   GTA VI 1.0.2.1
+YANDAXI TAXI 0.4.5-pax.1   |   Windows x64   |   GTA VI 1.0.2.1
 
 РУССКИЙ
 

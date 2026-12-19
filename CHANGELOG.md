@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.5-pax.1 · Local test build
+
+- A passenger who has had one drink too many may comment on it nine seconds into the trip. A driving complaint or an early drop-off takes priority. Boarding, fares and tips are unchanged.
+
 ## 0.4.5-beta.2 · Incoming offers
 
 - With the phone stowed, the bottom-right card shows the fare, ride class, pickup distance and both stops. The green Accept button counts down the remaining seconds.
