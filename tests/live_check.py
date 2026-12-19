@@ -46,6 +46,16 @@ class Staging(unittest.TestCase):
         game.parent.mkdir()
         game.touch()
 
+    def test_qa_preset_only(self):
+        for seed, roll in ((0, None), (None, 1), (False, 1), (3, 0), (3, 101), (3, True), (2147483647, 1)):
+            with self.assertRaises(ValueError):
+                live.stage(self.source, self.runtime, seed=seed, tip_roll=roll)
+        self.assertEqual(files(self.runtime), {})
+        live.stage(self.source, self.runtime, seed=130, tip_roll=100)
+        staged = files(self.runtime)
+        self.assertIn(b'false,require("scenario"),130,100)', staged["scripts/yandaxi_live.luau"])
+        self.assertEqual(staged["scripts/lib/scenario.luau"], (live.ROOT / "tests/scenario.luau").read_bytes())
+
     def test_isolated_copy(self):
         before = files(self.source)
         live.stage(self.source, self.runtime)

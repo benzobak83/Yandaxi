@@ -3,8 +3,9 @@ local create = require("./fake_world")
 local Game = require("../scripts/lib/yandaxi_game")
 local Ride = require("../scripts/lib/yandaxi_ride")
 local start = require("./live")
+local scenario = require("./scenario")
 
-local function simulate(mode, mutate)
+local function simulate(mode, mutate, seed, tipRoll)
     local s = create()
     s.x,s.y,s.nodes = 1715.5,174.1,true
     local tick, report, spawned, current
@@ -73,7 +74,7 @@ local function simulate(mode, mutate)
         current = Ride.new(world,ratings,saveRatings,random)
         return current
     end
-    start(host,adapter,controller,mode=="allowed" or mode=="unknown")
+    start(host,adapter,controller,mode=="allowed" or mode=="unknown",seed and scenario,seed,tipRoll)
     for _=1,1500 do
         tick(0.1)
         if s.leaves>0 and mode~="no-exit" then
@@ -96,7 +97,8 @@ local function simulate(mode, mutate)
     if mode=="no-exit" then assert(s.leaves>0 and report.phase=="exit") end
     if report.status=="PASS" then
         assert(current and #current.ratings==1 and current.saveRatings==nil)
-        assert(report.phase=="receipt" and report.paidOutside and report.payments==1 and report.amount==34)
+        assert(report.phase=="receipt" and report.paidOutside and report.payments==1)
+        if not seed then assert(report.amount==34) end
         assert(s.leaves==1 and s.releases==1)
     end
     return report
@@ -106,6 +108,16 @@ local ok = simulate("normal")
 assert(ok.status=="PASS" and ok.seat==2 and ok.mission==false,tostring(ok.message))
 assert(table.concat(ok.trace,",")=="loading,model,spawn,driver,order,checking,offer,pickup,board,drive,exit,receipt")
 print("PASS live receipt, one simulated payment after exit, in-memory rating")
+
+local tipped = simulate("normal",nil,130,1)
+local base = simulate("normal",nil,130,100)
+assert(tipped.status=="PASS" and tipped.amount==34 and tipped.preset.seed==130)
+assert(base.status=="PASS" and base.amount==32 and base.preset.tipRoll==100)
+local invalid = simulate("normal",nil,130,101)
+assert(invalid.status=="FAIL" and invalid.payments==0)
+local a,b = simulate("normal",nil,130),simulate("normal",nil,130)
+assert(a.status=="PASS" and b.status=="PASS" and a.amount==b.amount)
+print("PASS one seeded live offer, with and without tips, invalid inputs never pay")
 
 local function failed(mode,reason,mutate)
     local result = simulate(mode,mutate)

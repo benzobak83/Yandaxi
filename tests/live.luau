@@ -32,7 +32,7 @@ for _,name in {
     allowed[name] = true
 end
 
-local function start(host, Game, Ride, allowMission)
+local function start(host, Game, Ride, allowMission, scenario, seed, tipRoll)
     local model = "0xBF0A70C52349C98F" -- vise-validate: model-hash (sedan)
     local native = host.native
     local call = native.call
@@ -129,12 +129,22 @@ local function start(host, Game, Ride, allowMission)
             checkNative(name)
             return call(name,signature,...)
         end
-        local world = Game.new({native={call=isolatedCall,resolve=isolatedResolve,
-            handle_valid=native.handle_valid},log=host.log}, function(here)
+        local function nearby(here)
             local x,y,z = here.x,here.y,here.z
             return {x=x,y=y,z=z,label=1},{x=x+8,y=y,z=z,label=2}
+        end
+        local function minimum(low) return low end
+        local dispatch,random = nearby,minimum
+        local world = Game.new({native={call=isolatedCall,resolve=isolatedResolve,
+            handle_valid=native.handle_valid},log=host.log}, function(here)
+            if scenario and not result.preset then
+                -- Always keep both QA stops within reach. Never teleport to catalogue points.
+                result.preset = {seed=seed,pickup=1,destination=2,tipRoll=tipRoll}
+                dispatch,random = scenario(result.preset,{nearby(here)},nearby,minimum)
+            end
+            return dispatch(here)
         end)
-        ride = Ride.new(world,nil,nil,function(low) return low end)
+        ride = Ride.new(world,nil,nil,function(low,high) return random(low,high) end)
         assert(ride.saveRatings==nil,"rating persistence enabled")
     end
 
