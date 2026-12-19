@@ -2,8 +2,27 @@ local Game = require("../scripts/lib/yandaxi_game")
 local Ride = require("../scripts/lib/yandaxi_ride")
 local create = require("./fake_world")
 
-local function rig()
+-- A centred right-angle detour makes the measured approach distinguishable
+-- from the catalog fallback, even when both are marked approximate.
+local function detour(s,pathId)
+    function s.host.native.call(name,sig,id,t,b,...)
+        if name=="PATH::_SIMULATED_ROUTE_GET_COORD_AND_DIRECTION" and id==pathId then
+            local a,c = unpack(s.paths[id])
+            local dx,dy,dz = c[1]-a[1],c[2]-a[2],c[3]-a[3]
+            local bend = math.min(t,1-t)
+            buffer.writef32(b,0,a[1]+t*dx-bend*dy)
+            buffer.writef32(b,4,a[2]+t*dy+bend*dx)
+            buffer.writef32(b,8,a[3]+t*dz)
+            s.expected = math.sqrt(2*(dx^2+dy^2)+dz^2)
+            return
+        end
+        return s.call(name,sig,id,t,b,...)
+    end
+end
+
+local function rig(curved)
     local s = create()
+    if curved then detour(s,1) end
     local r = Ride.new(Game.new(s.host,s.dispatch),nil,nil,s.random)
     function s.tick(dt, command)
         local event, err = Ride.step(r,s.player,dt or 0.1,command)
@@ -74,12 +93,12 @@ end
 print("PASS driver, vehicle, passenger seats, capabilities and cash")
 
 for _,row in {{"badPath",2},{"ready",false},{"blank",2},{"blank",1}} do
-    local s,r=rig()
+    local s,r=rig(row[2]==2)
     s[row[1]]=row[2]
     s.tick(0,"accept")
     assert(s.tick(5)=="alert" and r.phase=="offer" and not r.reason)
     if row[2]==2 then
-        assert(r.meters==1234 and not r.estimate)
+        assert(r.estimate and math.abs(r.meters-s.expected)<0.01 and r.meters>550)
     else
         assert(r.estimate and math.abs(r.meters-397.2)<0.1)
     end
@@ -442,13 +461,15 @@ do
     local s,r = rig()
     s.empty,s.reverse = 1,true
     s.accept()
-    assert(r.meters > 390 and r.meters < 405)
+    assert(r.estimate and math.abs(r.meters-397.2)<0.1)
 end
 do
     local s,r = rig()
     s.nodes,s.parking = true,true
     s.accept()
-    assert(r.estimate and math.abs(r.meters-1274)<0.1)
+    local node = s.paths[1][1]
+    local road = math.sqrt((node[1]-1715.5)^2+(node[2]-174.1)^2)
+    assert(r.estimate and math.abs(r.meters-(40+road))<0.01)
 end
 do
     local s,r = rig()
@@ -746,6 +767,7 @@ print("PASS 16 m boundary, greeting once, unsupported voice/velocity, speed, sli
 
 for _,mode in {"recover","off","blank","timeout"} do
     local s=create()
+    if mode=="recover" then detour(s,3) end
     local r=Ride.new(Game.new(s.host,Game.dispatch(require("../scripts/lib/yandaxi_places"))),nil,nil,s.random)
     if mode=="timeout" then s.ready=false elseif mode=="blank" then s.blank=1 else s.off=1 end
     if mode=="blank" then s.nodes,s.noOrigin=true,true end
@@ -759,7 +781,7 @@ for _,mode in {"recover","off","blank","timeout"} do
     assert(not next(s.active) and s.deleted==4 and #s.routes==0 and s.writes==0)
     assert(r.phase=="offer" and not r.reason and r.from==r.world.from and r.to==r.world.to)
     if mode=="recover" then
-        assert(not r.estimate and r.meters==1234)
+        assert(r.estimate and math.abs(r.meters-s.expected)<0.01)
     else
         assert(r.estimate)
         if mode=="off" then
@@ -776,7 +798,11 @@ for _,mode in {"recover","off","blank","timeout"} do
             assert(s.routes[1].x~=wrong[1] or s.routes[1].y~=wrong[2])
         end
     end
-    if r.estimate then assert(math.abs(r.meters-r.distance)<0.01) end
+    if mode=="recover" then
+        assert(r.meters>r.distance)
+    else
+        assert(math.abs(r.meters-r.distance)<0.01)
+    end
 end
 print("PASS retry, estimated catalog offer after two failures, GPS and bounded cleanup")
 
@@ -801,7 +827,7 @@ do
     local first=r.world.to
     Ride.step(r,s.player,3,nil)
     assert(r.replanned and r.world.to~=first)
-    s.off=4
+    s.paths[4][2][1]+=100 -- miss only the drop-off, not the shared pickup
     assert(Ride.step(r,s.player,3,nil)=="alert")
     assert(r.from==0 and r.to==first and r.estimate and not next(s.active))
 end

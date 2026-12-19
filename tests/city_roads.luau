@@ -91,34 +91,92 @@ local function roads(mode)
             if mode=="wrong" and t==0 then buffer.writef32(b,0,500) end
             if mode=="nan" and t==0.25 then buffer.writef32(b,8,0/0) end
             -- Two 900 x 1200 right triangles, 3000 total along the path.
-            buffer.writef32(b,4,211+1200*(1-math.abs(2*t-1)))
+            local height = if mode=="too-long" then 15000 else 1200
+            buffer.writef32(b,4,211+height*(1-math.abs(2*t-1)))
+            if mode=="jump" and t==0.5 then buffer.writef32(b,4,2100) end
             return
         end
         return s.call(name,sig,id,t,b,...)
     end
     local w = Game.new(s.host,pair)
     assert(w.prepare(s.player,0)==nil)
-    local meters,estimated,trip,tripEstimate = w.roads(3)
+    local meters,estimated,trip,tripEstimate,source = w.roads(3)
     if meters==false then
         assert(not w.plan(nil))
-        meters,estimated,trip,tripEstimate = w.fallbackPickup()
+        meters,estimated,trip,tripEstimate,source = w.fallbackPickup()
     end
-    assert(eta<=1 and not next(s.active) and s.writes==0)
-    if mode=="pickup" or mode=="silent" then
-        assert(meters==100 and estimated)
-    elseif mode=="no-eta" then
-        assert(math.abs(meters-100)<0.01)
-    else
-        assert(math.abs(meters-888)<0.01 and not estimated,mode)
-    end
+    assert(eta==0 and not next(s.active) and s.writes==0)
+    assert(math.abs(meters-100)<0.01 and estimated,mode)
     if mode=="reverse" or mode=="no-eta" or mode=="pickup" then
-        assert(samples==49 and math.abs(trip-3000)<0.01 and tripEstimate==true)
+        assert(samples==49 and math.abs(trip-3000)<0.01 and tripEstimate==true and source=="curve")
     else
-        assert(trip==nil and tripEstimate==nil)
+        assert(trip==nil and tripEstimate==nil and source==nil,mode)
     end
 end
-for _,mode in {"reverse","no-eta","pickup","silent","mid","partial","error","wrong","nan"} do roads(mode) end
-print("PASS separate pickup and curve48, missing ETA, reverse, broken curves, fallback and cleanup")
+for _,mode in {"reverse","no-eta","pickup","silent","mid","partial","error","wrong","nan","too-long","jump"} do
+    roads(mode)
+end
+print("PASS curve48, no ETA, broken samples, length and jump limits, fallback source and cleanup")
+
+-- Nodes at y=231 are 20 m north of both kerbs. A curve can miss the node
+-- while close to the kerb, or the kerb while close to the node.
+for _,reverse in {false,true} do
+    for _,case in {
+        {2,241,251}, -- valid, 30 and 40 m from the actual kerbs
+        {2,262,231,start}, {2,180,231,start},
+        {2,231,262,near}, {2,231,180,near},
+        {2,262,262,start,near},
+        {1,262,231,false}, -- bad car endpoint must not blacklist pickup
+        {1,231,262,start},
+    } do
+        local s = create()
+        s.nodes,s.reverse = true,reverse
+        function s.host.native.call(name,sig,x,y,z,...)
+            if name=="PATH::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING" then y+=20 end
+            return s.call(name,sig,x,y,z,...)
+        end
+        local avoided
+        local w = Game.new(s.host,function(_,_,_,rejected)
+            if rejected then avoided = rejected.avoid end
+            return pair()
+        end)
+        assert(w.prepare(s.player,0)==nil)
+        local path = s.paths[case[1]]
+        path[1][2],path[2][2] = case[2],case[3]
+        local pickup,estimate,trip,approx,source = w.roads(3)
+        if case[4]==nil then
+            assert(estimate and math.abs(pickup-140)<0.01)
+            assert(approx and source=="curve" and math.abs(trip-(70+math.sqrt(1800^2+10^2)))<0.01)
+        else
+            assert(pickup==false and not w.plan(nil))
+            assert((avoided[start]==true)==(case[4]==start))
+            assert((avoided[near]==true)==(case[4]==near or case[5]==near))
+            assert(w.fallbackPickup()) -- ordinary offers retain the catalog fallback
+        end
+        assert(not next(s.active))
+    end
+end
+print("PASS kerb connectors, reversed curves, node and kerb limits and individual endpoint rejection")
+
+for _,replace in {false,true} do
+    local s = create()
+    s.ready = false
+    local w = Game.new(s.host,function(_,_,_,rejected)
+        if rejected and replace then return pair() end
+        return start,far
+    end)
+    w.experimental = true
+    assert(w.prepare(s.player,0)==nil and w.roads(3)==false)
+    if not replace then assert(not w.plan(nil)) end
+    local meters,estimated,trip,approx,source = w.fallbackPickup()
+    if replace then
+        assert(meters==100 and estimated and w.to==near.label)
+    else
+        assert(meters==false)
+    end
+    assert(not trip and not approx and not source and not next(s.active) and s.writes==0)
+end
+print("PASS rejected long trip gets an ordinary replacement or no offer")
 
 local function city()
     local s = create()
@@ -150,7 +208,8 @@ end
 do
     local s,w = city()
     assert(w.demand()==1)
-    for _,case in {{4,8,0,2},{4,8,0.5,3},{5,8,0,1.5},{5,12,0,1},{4,12,0.5,1.5}} do
+    for _,case in {{4,8,0,2},{4,8,0.5,3},{5,8,0,1.5},{5,12,0,1},{4,12,0.5,1.5},
+        {5,16,0,1},{5,17,0,1.5},{5,19,0,1.5},{5,20,0,1}} do
         s.area,s.hour,s.rain = case[1],case[2],case[3]
         assert(w.prepare(s.player,0)==nil and w.demand()==case[4])
         s.hour,s.rain = 18,1
@@ -159,7 +218,7 @@ do
         w.release()
     end
     w.forget()
-    s.missing,s.rain = "CLOCK::GET_CLOCK_HOURS",0/0
+    s.area,s.missing,s.rain = 4,"CLOCK::GET_CLOCK_HOURS",0/0
     for i=1,4 do
         assert(w.prepare(s.player,0)==nil)
         assert(w.demand()==(if i<=3 then 1.5 else 1))
@@ -181,9 +240,9 @@ do
     end)
     assert(w.prepare(s.player,0)==nil and w.demand()==1.5)
     assert(w.roads(3)==false)
-    local pickup,estimate,trip,tripEstimate = w.fallbackPickup()
+    local pickup,estimate,trip,tripEstimate,source = w.fallbackPickup()
     assert(w.from==5 and w.to==6 and pickup==200 and estimate and w.demand()==1)
-    assert(not trip and not tripEstimate and not next(s.active))
+    assert(not trip and not tripEstimate and not source and not next(s.active))
     print("PASS fallback pair discards previous trip and pickup demand")
 end
 

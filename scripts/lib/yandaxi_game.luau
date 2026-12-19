@@ -2,6 +2,7 @@
 -- Adapted from Ober Driver 0daacc6 (MIT, see media/yandaxi/Ober-LICENSE.txt).
 local Game = {}
 local STOP_RADIUS = 16
+local CURVE_STEPS, MAX_LENGTH, MAX_GAP = 48, 30000, 50
 local SLOT, NO_ENTITY = 3, string.rep("\0", 16)
 local BANK, WALLET, LIMIT = 0x545AA73A, 0x96F2DE61, 999999999
 local protagonists = {
@@ -119,7 +120,8 @@ function Game.new(host, dispatch)
     local call = native.call
     local world = {radius=STOP_RADIUS, entryTimeout=15, experimental=false}
     local probes: {{id:number?,name:string,origin:any,goal:any,target:any,start:any?,onRoad:boolean,
-        goalNode:boolean,status:string?,length:number?,gap:number?,estimate:boolean?,retried:boolean?}} = {}
+        goalNode:boolean,status:string?,length:number?,gap:number?,badStart:boolean?,badEnd:boolean?,
+        estimate:boolean?,retried:boolean?}} = {}
     local gps = false
     local cab, fare, bucket
     local comfort, demand
@@ -367,7 +369,10 @@ function Game.new(host, dispatch)
 
     local function failedPair()
         for _,p in probes do
-            if p.gap and not p.length then missed[p.goal] = true end
+            if p.length then continue end
+            -- A bad start on the pickup leg is the car, not a catalog kerb.
+            if p.badStart and p.name=="destination" then missed[p.origin] = true end
+            if p.badEnd then missed[p.goal] = true end
         end
         return {from=world.from,to=world.to,avoid=missed}
     end
@@ -382,7 +387,10 @@ function Game.new(host, dispatch)
         if not fromPoint and #offers>0 then
             fromPoint,toPoint = dispatch(here,{},{},rejected,far)
         end
-        if not fromPoint or not toPoint or (rejected and samePair(rejected,fromPoint.label,toPoint.label)) then return false end
+        if not fromPoint or not toPoint then return false end
+        if rejected and (samePair(rejected,fromPoint.label,toPoint.label)
+            or missed[fromPoint] or missed[toPoint]
+            or (world.experimental and distance(fromPoint,toPoint)>1800)) then return false end
         world.clearRoutes()
         pickup,destination = fromPoint,toPoint
         demand = nil
@@ -415,8 +423,14 @@ function Game.new(host, dispatch)
         local meters, estimate = probes[1].length, probes[1].estimate
         local trip = probes[2].length
         local rejected = failedPair()
-        if (missed[pickup] or missed[destination] or longTrip()) and selectKerbs(here,rejected) then
-            meters,trip = nil,nil
+        local distant = longTrip()
+        if missed[pickup] or missed[destination] or distant then
+            if selectKerbs(here,rejected) then
+                meters,trip = nil,nil
+            elseif distant then
+                world.clearRoutes()
+                return false
+            end
         end
         world.clearRoutes()
         if not meters then
@@ -439,15 +453,25 @@ function Game.new(host, dispatch)
         return nil
     end
 
-    local function curve(id,a,b,steps)
-        local length = 0
-        for i=1,steps do
-            local q = if i==steps then b else point(id,i/steps)
+    local function curve(id,a,b,offset)
+        local length,largest = 0,0
+        for i=1,CURVE_STEPS do
+            local q = if i==CURVE_STEPS then b else point(id,i/CURVE_STEPS)
             if not q then return nil end
-            length += distance(a,q)
+            local step = distance(a,q)
+            largest = math.max(largest,step)
+            length += step
+            if length+offset>MAX_LENGTH then return nil end
             a = q
         end
-        return length
+        -- Reject isolated jumps even on routes whose total is below the cap.
+        -- Allow short curves some slack for unevenly spaced samples.
+        if largest>math.max(100,4*length/CURVE_STEPS) then return nil end
+        return length+offset
+    end
+
+    local function deviation(endpoint,nodePoint,kerb)
+        return math.max(distance(endpoint,nodePoint),distance(endpoint,kerb))
     end
 
     local function measure(p)
@@ -457,27 +481,25 @@ function Game.new(host, dispatch)
             p.status = "empty"
             return
         end
-        local forward = math.max(distance(a,p.start),distance(b,p.target))
-        local reverse = math.max(distance(b,p.start),distance(a,p.target))
+        local startA,startB = deviation(a,p.start,p.origin),deviation(b,p.start,p.origin)
+        local endA,endB = deviation(a,p.target,p.goal),deviation(b,p.target,p.goal)
+        local forward,reverse = math.max(startA,endB),math.max(startB,endA)
         local gap = math.min(forward,reverse)
-        if gap > 50 or forward==reverse then
+        if gap > MAX_GAP or forward==reverse then
             p.status = "off-target"
             p.gap = gap
+            p.badStart = math.min(startA,startB)>MAX_GAP
+            p.badEnd = math.min(endA,endB)>MAX_GAP
             return
         end
-        if p.name=="pickup" then
-            -- Preserve the legacy pickup estimate. ETA has no role in fares.
-            local eta = optional("PATH::SIMULATED_ROUTE_GET_ETA","i32->f32",p.id)
-            local length = if eta and eta>0 and eta<math.huge then eta
-                else curve(p.id,a,b,12)
-            local offset = distance(p.origin,p.start)
-            if length then p.length,p.estimate = length+offset,offset>10 end
-        else
-            -- GEO-01. World units are approximate, even for complete curves.
-            p.length = curve(p.id,a,b,48)
-            if p.length then p.estimate = true end
-        end
-        if not p.length then p.status = "incomplete" end
+        p.gap,p.badStart,p.badEnd = nil,nil,nil
+        -- Sample in native order. Connect each kerb to the actual curve end
+        -- exactly once, including when the planner returned a reversed path.
+        local first,last = a,b
+        if reverse<forward then first,last = b,a end
+        local offset = distance(p.origin,first)+distance(last,p.goal)
+        p.length = curve(p.id,a,b,offset)
+        if p.length then p.estimate = true else p.status = "incomplete" end
         deleteProbe(p)
     end
 
