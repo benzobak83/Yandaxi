@@ -26,7 +26,7 @@ function Ride.new(world, ratings, saveRatings, random, city)
     ratings = ratings or ""
     return {world=world, phase="home", id=0, income=0, amount=32, remaining=0,
         city=city, dev={experimental=true}, demand=1, multiplier=1, locked=false,
-        regular=false, urgent=false,
+        urgent=false,
         ratings=ratings, rating=average(ratings), saveRatings=saveRatings, random=random or math.random,
         history={}, count=0, cursor=1, sound=true, economy=false}
 end
@@ -51,7 +51,7 @@ local function clearOrder(r)
     if r.locked then r.economy = r.preferredEconomy end
     r.locked, r.preferredEconomy = false, nil
     r.tripMeters, r.tripEstimate, r.tripSource, r.client, r.options = nil, nil, nil, nil, nil
-    r.demand, r.multiplier, r.regular = 1, 1, false
+    r.demand, r.multiplier = 1, 1
     clearRush(r)
 end
 
@@ -160,7 +160,7 @@ end
 local function assess(r)
     if r.earlyStop then return 1,0,"damage" end
     -- The first on-time stop decides the rating, even if health is unavailable.
-    if r.rushWon then return 5, r.city.tip(5,r.regular,true), nil end
+    if r.rushWon then return 5, r.city.tip(5,true), nil end
     if sampleDamage(r)==nil then return nil, 0, nil end
     local loss = r.damageLoss
     local stars = 5
@@ -179,7 +179,7 @@ local function assess(r)
     end
     if loss>0 then why = if why then "damage_"..why else "damage" end
     if r.city then
-        return stars, r.city.tip(stars,r.regular,false), why
+        return stars, r.city.tip(stars,false), why
     end
     local chance = if stars==5 then 50 else quality[stars].chance
     return stars, if r.random(1,100) <= chance then TIP else 0, why
@@ -224,7 +224,7 @@ local function quote(r)
         r.seconds, r.urgent = r.limit, r.limit~=nil
     end
     if not w.capacity(r.amount + (if r.urgent then MAX_RUSH_TIP else MAX_TIP)) then return false end
-    r.client, r.regular = city.customer(options.regular)
+    r.client = city.customer()
     return true
 end
 
@@ -243,9 +243,9 @@ local function settle(r,player)
         if not r.earlyStop then receipt.tripMeters, receipt.tripEstimate = r.tripMeters, r.tripEstimate end
         receipt.demand, receipt.multiplier = r.demand, r.multiplier
         receipt.economy, receipt.locked = r.economy, r.locked
-        receipt.client, receipt.regular = r.client, r.regular
+        receipt.client = r.client
         receipt.urgent, receipt.seconds, receipt.rushWon = r.urgent and not r.earlyStop, r.seconds, r.rushWon==true
-        if stars then receipt.review = r.city.review(stars,why,r.regular,receipt.rushWon) end
+        if stars then receipt.review = r.city.review(stars,why,receipt.rushWon) end
     end
     -- Commit terminal state before calling the external API. Even an exception
     -- after a real write cannot trigger another attempt on a future frame.
@@ -259,7 +259,6 @@ local function settle(r,player)
         r.count += 1
         table.insert(r.history,1,receipt)
         if #r.history > 30 then table.remove(r.history) end
-        if r.city then r.city.complete(r.client,stars) end
     end
     if stars then
         r.ratings = string.sub(r.ratings..stars,-100)

@@ -7,13 +7,9 @@ end
 assert(Controls.input(r,"right",false)=="right")
 assert(Controls.input(r,"left",true)==nil and r.tab=="dev")
 press("left")
-press("accept")
-assert(r.dev.regular and r.devRow==4)
-press("accept")
-assert(r.dev.regular==false)
-press("accept")
-assert(r.dev.regular==nil)
+assert(r.devRow==3)
 press("right")
+assert(r.devRow==1)
 press("right")
 press("accept")
 assert(r.dev.urgent and r.dev.experimental)
@@ -51,10 +47,10 @@ for _,lang in {"ru","en"} do
             clip=nil
         end,
     }
-    assert(UI.draw(ui,r,"kb",0,0,1,1,lang) and drawn==5 and not clip)
+    assert(UI.draw(ui,r,"kb",0,0,1,1,lang) and drawn==4 and not clip)
 end
 press("skip")
-assert(r.dev.experimental==true and not r.dev.demand and not r.dev.regular and not r.dev.urgent)
+assert(r.dev.experimental==true and not r.dev.demand and not r.dev.urgent)
 press("back")
 assert(r.tab=="profile")
 r.phase="offer"

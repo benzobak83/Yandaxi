@@ -66,36 +66,34 @@ local cityCells: {[string]:{number}} = {
     rush={476,459,154,38},
     eco={634,459,116,34},
     plus={754,459,116,34},
-    regular={874,459,116,34},
-    trip={2,541,98,36},
-    missing={104,541,42,36},
-    onTime={150,541,304,36},
-    late={458,541,304,36},
-    name1={766,541,84,36},
-    name2={854,541,84,36},
-    name3={2,581,84,36},
-    name4={90,581,84,36},
-    name5={178,581,84,36},
-    name6={266,581,84,36},
-    name7={354,581,84,36},
-    name8={442,581,84,36},
-    name9={530,581,84,36},
-    name10={618,581,84,36},
-    name11={706,581,84,36},
-    name12={794,581,84,36},
+    trip={874,459,98,36},
+    missing={976,459,42,36},
+    onTime={2,541,304,36},
+    late={310,541,304,36},
+    name1={618,541,84,36},
+    name2={706,541,84,36},
+    name3={794,541,84,36},
+    name4={882,541,84,36},
+    name5={2,581,84,36},
+    name6={90,581,84,36},
+    name7={178,581,84,36},
+    name8={266,581,84,36},
+    name9={354,581,84,36},
+    name10={442,581,84,36},
+    name11={530,581,84,36},
+    name12={618,581,84,36},
     review_great={2,621,350,44},
-    review_regular={356,621,350,44},
-    review_damage={2,669,350,44},
-    review_speed={356,669,350,44},
-    review_turn={2,717,350,44},
-    review_damage_speed={356,717,350,44},
-    review_damage_turn={2,765,350,44},
-    history={356,765,352,96},
-    rushOnly={712,765,154,38},
-    won={2,865,154,38},
-    ecoOnly={160,865,128,34},
-    declineRush={292,865,350,48},
-    review_rush={646,865,350,44},
+    review_damage={356,621,350,44},
+    review_speed={2,669,350,44},
+    review_turn={356,669,350,44},
+    review_damage_speed={2,717,350,44},
+    review_damage_turn={356,717,350,44},
+    history={2,765,352,96},
+    rushOnly={358,765,154,38},
+    won={516,765,154,38},
+    ecoOnly={674,765,128,34},
+    declineRush={2,865,350,48},
+    review_rush={356,865,350,44},
 }
 
 local function decimal(value:string,language:string?):string
@@ -134,9 +132,7 @@ local function cityPanel(ui:any,x:number,y:number,k:number,language:string?)
         fit(string.format("%02d",total%60),cx+offset,cy,size,50,white)
     end
     local function passenger(order:any,l:number,t:number,scale:number?)
-        local s=scale or 1
-        if order.client then tile("name"..order.client,l,t,s) end
-        if order.regular then tile("regular",l+84*s,t+s,s) end
+        if order.client then tile("name"..order.client,l,t,scale) end
     end
     local function rush(order:any,l:number,t:number)
         if not order.urgent then return end

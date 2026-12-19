@@ -3,7 +3,6 @@ local Reputation = require("../project/experiments/reputation")
 local Urgency = require("../project/experiments/urgency")
 
 local function first(low) return low end
-local function last(_, high) return high end
 local city = City.new(first)
 
 for _, demand in {1, 1.5, 2, 3} do
@@ -45,33 +44,27 @@ print("PASS city I-02 and I-04 match the prototype with single final rounding")
 
 -- Exhaust every percentile, including the first failed roll in each band.
 local chances = {0, 5, 15, 30, 50}
-local regularChances = {0, 5, 15, 45, 65}
 for percentile = 1, 100 do
     local function draw(low, high)
         return if high == 100 then percentile else low
     end
     local c = City.new(draw)
     for stars = 1, 5 do
-        for _, regular in {true, false} do
-            local chance = (if regular then regularChances else chances)[stars]
-            local ordinary = if percentile <= chance then 1 else 0
-            assert(c.tip(stars, regular, false) == ordinary)
-            assert(c.tip(stars, regular, true) == ordinary * (if stars >= 4 then 3 else 1))
-        end
+        local ordinary = if percentile <= chances[stars] then 1 else 0
+        assert(c.tip(stars, false) == ordinary)
+        assert(c.tip(stars, true) == ordinary * (if stars >= 4 then 3 else 1))
     end
     assert(c.rush(1000) == (if percentile <= 10 then 74.75 else nil))
-    local id, regular = City.new(draw, "AL").customer()
-    assert(regular == (percentile <= 25) and id == (if regular then 1 else 2))
 end
 for dollars = 1, 10 do
     for bonus = 3, 10 do
         local c = City.new(function(low, high)
             return if high == 100 then 1 elseif low == 3 then bonus else dollars
         end)
-        assert(c.tip(5, false, false) == dollars and c.tip(4, true, true) == dollars * bonus)
+        assert(c.tip(5, false) == dollars and c.tip(4, true) == dollars * bonus)
     end
 end
-print("PASS city all tip, urgency and repeat thresholds, ordinary and rush payouts")
+print("PASS city all tip and urgency thresholds, ordinary and rush payouts")
 
 local calls = 0
 local broken = City.new(function()
@@ -79,75 +72,47 @@ local broken = City.new(function()
     error("unavailable")
 end)
 local function unassessed(stars)
-    assert(broken.tip(stars, true, true) == 0 and broken.review(stars, "damage", true) == nil)
+    assert(broken.tip(stars, true) == 0 and broken.review(stars, "damage", true) == nil)
     assert(broken.quote(true, nil, 1000, 1.5, true) == 36)
 end
 unassessed(nil)
 for _, stars in {0, 4.5, 6, math.huge, 0/0} do unassessed(stars) end
 assert(broken.rush(120, false) == nil and broken.rush(120, true) == 17.55 and calls == 0)
-assert(broken.tip(5, true, true) == 0 and broken.rush(1000) == nil and calls == 2)
-assert(broken.customer() == 1)
+assert(broken.tip(5, true) == 0 and broken.rush(1000) == nil and calls == 2)
+assert(broken.customer() == 1 and broken.customer() == 2)
 for _, meters in {0.001, 1.1, 1.1000000000000003, 123.456, 1650, 4000, 30000} do
     local _, ms = Urgency.new(meters, first).status()
     assert(city.rush(meters, true) == ms * 65 / 100000)
 end
 for _, why in {"damage", "speed", "turn", "damage_speed", "damage_turn"} do
-    assert(city.review(4, why, true) == why and city.review(1, why, false) == why)
+    assert(city.review(4, why, false) == why and city.review(1, why, false) == why)
 end
-assert(city.review(5, nil, false) == "great" and city.review(5, nil, true) == "regular")
-assert(city.review(2, "unknown", true) == nil)
+assert(city.review(5, nil, false) == "great" and city.review(4, nil, false) == "great")
+assert(city.review(2, "unknown", false) == nil)
 assert(city.rush(1650, true) == 117 and city.rush(4000, true) == 269.75)
-assert(city.review(5, nil, true, true) == "rush")
+assert(city.review(5, "damage", true) == "rush")
 print("PASS city missing telemetry, review keys, deadlines, override and RNG failure")
 
-local saved, writes = "", 0
-local customers = City.new(first, nil, function(value)
-    saved, writes = value, writes + 1
-end)
-local alex, regular = customers.customer(true)
-assert(alex == 1 and regular and writes == 0)
-local sam, familiar = customers.customer()
-assert(sam == 2 and not familiar)
-customers.complete(sam, nil)
-for _, stars in {1, 2, 3, 4.5, 6, 0/0} do customers.complete(sam, stars) end
-for _, id in {0, -1, 1.5, 13, math.huge, 0/0} do customers.complete(id, 5) end
-assert(writes == 0)
-customers.complete(sam, 4)
-assert(writes == 1 and saved == "B")
-local other, returning = customers.customer()
-assert(other ~= sam and not returning)
-local repeatId, repeatFlag = customers.customer()
-assert(repeatId == sam and repeatFlag and writes == 1)
-customers.complete(alex, 5)
-local fresh, forced = customers.customer(false)
-assert(fresh == 3 and not forced)
-for id = 3, 6 do customers.complete(id, 5) end
-assert(saved == "BACDEF")
-customers.complete(2, 5)
-customers.complete(12, 4)
-assert(saved == "CDEFBL" and writes == 8)
-local reopened = City.new(first, saved)
-assert(reopened.customer(false) == 1) -- evicted
-assert(reopened.customer(true) == 2)
-assert(reopened.customer(true) == 3)
-local isolatedId, isolatedRegular = City.new(last).customer()
-assert(isolatedId == 12 and not isolatedRegular)
-print("PASS city paid high ratings only, bounded recency, reopen and instance isolation")
+-- Every starting name has eleven equally likely successors, one draw each.
+for initial = 1, 12 do
+    local seen = {[initial]=true}
+    for index = 1, 11 do
+        local draws = 0
+        local customers = City.new(function(_, high)
+            draws += 1
+            return if high == 12 then initial else index
+        end)
+        assert(customers.customer() == initial)
+        local id = customers.customer()
+        assert(draws == 2 and id >= 1 and id <= 12 and not seen[id])
+        seen[id] = true
+    end
+end
+print("PASS city uniform random names without adjacent repeats")
 
-for _, invalid in {"AA", "ABCDEFG", "A\0B", "A@", "AM", "a", "12345", string.rep("L", 10000)} do
-    local id, known = City.new(first, invalid).customer()
-    assert(id == 1 and not known)
-end
-local offline = City.new(first, "", function() error("read-only storage") end)
-offline.complete(1, 5)
-assert(offline.customer() == 2)
-local knownId, knownFlag = offline.customer()
-assert(knownId == 1 and knownFlag)
-local previous
+local other = City.new(first)
 for i = 1, 500 do
-    local id = offline.customer()
-    assert(id ~= previous and id >= 1 and id <= 12)
-    if i % 3 ~= 0 then offline.complete(id, 5) end
-    previous = id
+    local expected = if i % 2 == 1 then 1 else 2
+    assert(city.customer() == expected and other.customer() == expected)
 end
-print("PASS city corrupt saves, storage failure and no adjacent customers in a long shift")
+print("PASS city name draws are independent across long shifts")

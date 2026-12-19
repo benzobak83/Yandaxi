@@ -1,6 +1,6 @@
 -- Session-only controls. Only the profile can open them, never an active order.
 local Controls = {}
-local keys = {"experimental", "urgent", "demand", "regular"}
+local keys = {"experimental", "urgent", "demand"}
 local levels = {1, 1.5, 2, 3}
 local function nextValue(value)
     if value == nil then return true end
@@ -32,9 +32,9 @@ function Controls.input(ride, command, chord)
             if not dev.experimental then dev.urgent = nil end
         elseif key == "demand" then
             dev.demand = levels[(table.find(levels,dev.demand) or 0)+1]
-        else
-            dev[key] = nextValue(dev[key])
-            if key == "urgent" and dev.urgent then dev.experimental = true end
+        elseif key == "urgent" then
+            dev.urgent = nextValue(dev.urgent)
+            if dev.urgent then dev.experimental = true end
         end
     end
     return nil

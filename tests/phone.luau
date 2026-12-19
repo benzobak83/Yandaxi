@@ -731,21 +731,19 @@ local function press(p, button)
 end
 -- Run the packaged adapter with City enabled. Hook the simulated graphics
 -- surface only to capture the view model the player actually sees.
-for _,mode in {"saved","failed","first"} do
-    local failed=mode=="failed"
-    local p=rig(if failed then "en" else "ru")
-    local s, saved = p.sim, {driver_ratings_v1="4",regular_clients_v1="AB"}
-    if mode=="first" then saved.regular_clients_v1=nil end
+for _,profile in {{lang="ru"},{lang="ru",legacy="LA"},{lang="en",legacy="corrupt!"}} do
+    local p=rig(profile.lang)
+    local s, saved = p.sim, {driver_ratings_v1="4",regular_clients_v1=profile.legacy}
     local reads, writes = {}, {}
     p.host.storage = {
         get=function(key)
             reads[key] = true
-            if failed and key=="regular_clients_v1" then error("storage busy") end
             return saved[key]
         end,
         set=function(key,value)
+            writes[key] = true
             assert(not p.rendering and s.writes==1)
-            saved[key],writes[key] = value,true
+            saved[key] = value
         end,
     }
     -- All City draws take their lower bound. Keep dispatch delay at 2 s.
@@ -760,13 +758,13 @@ for _,mode in {"saved","failed","first"} do
     p.keys.E=true
     p.step()
     assert(not p.view.economy)
-    assert(shows(p,if failed then "dev_en" else "dev_ru"))
+    assert(shows(p,"dev_"..profile.lang))
     p.keys.Q,p.keys.E=nil,nil
     p.step()
     assert(p.view.dev.experimental)
     press(p,"A") -- opt out for the fixed-fare storage fixture
     press(p,"DPAD_LEFT")
-    press(p,"DPAD_LEFT")
+    assert(p.view.devRow==3)
     press(p,"A")
     press(p,"A") -- demand x1.5
     press(p,"B")
@@ -775,7 +773,7 @@ for _,mode in {"saved","failed","first"} do
     press(p,"A")
     p.step(2100)
     assert(p.view.phase=="offer" and p.view.amount==48 and p.view.demand==1.5)
-    assert(p.view.regular==(mode=="saved"))
+    assert(p.view.client==1 and p.view.regular==nil)
     press(p,"A")
     s.at(1)
     p.step(4300)
@@ -786,17 +784,18 @@ for _,mode in {"saved","failed","first"} do
     s.inside,s.walking,s.sitting=false,true,nil
     p.step()
     assert(s.writes==1 and s.balance==149 and p.view.receipt.amount==49)
-    assert(p.view.receipt.review==(if mode=="saved" then "regular" else "great"))
+    assert(p.view.receipt.client==1 and p.view.receipt.regular==nil)
+    assert(p.view.receipt.review=="great" and p.view.receipt.tip==1)
     assert(p.view.history[1]==p.view.receipt and p.view.count==1)
-    assert(reads.regular_clients_v1 and writes.driver_ratings_v1 and saved.driver_ratings_v1=="45")
-    assert(saved.regular_clients_v1==(if failed then "AB" elseif mode=="first" then "A" else "BA"))
-    assert((writes.regular_clients_v1==true)==not failed)
+    assert(reads.driver_ratings_v1 and writes.driver_ratings_v1 and saved.driver_ratings_v1=="45")
+    assert(not reads.regular_clients_v1 and not writes.regular_clients_v1)
+    assert(saved.regular_clients_v1==profile.legacy)
     press(p,"A")
     press(p,"DPAD_LEFT")
     press(p,"A")
     assert(p.view.tab=="record" and s.writes==1)
 end
-print("PASS City profile, offer, payment, reviews, history and independent storage failure")
+print("PASS City ignores legacy client data, preserves ratings, names, payments and reviews")
 
 -- Use the actual City, Game and Ride together. The simulated coordinates
 -- describe a straight road of 1144 m, distinct from the pickup ETA of 1234.

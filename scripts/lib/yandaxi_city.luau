@@ -1,9 +1,8 @@
 --!strict
--- Offer terms and customer history. Ride owns payment, ratings and the clock.
+-- Offer terms and passenger names. Ride owns payment, ratings and the clock.
 local City = {}
-local CLIENTS, REMEMBER, RETURN_CHANCE = 12, 6, 25
+local NAMES = 12
 local TIP_CHANCE = {0, 5, 15, 30, 50}
-local REGULAR_BONUS = 15
 local complaints = {damage=true, speed=true, turn=true, damage_speed=true, damage_turn=true}
 
 local function integer(x: number?, low: number, high: number): boolean
@@ -29,30 +28,17 @@ local function quote(economy: boolean, rating: number?, tripMeters: number?, dem
     return math.max(8, math.round(raw + 1e-12)), multiplier
 end
 
-local function review(stars: number?, why: string?, regular: boolean, rushWon: boolean?): string?
+local function review(stars: number?, why: string?, rushWon: boolean?): string?
     if not stars or not integer(stars, 1, 5) then return nil end
     if rushWon then return "rush" end
     if why and complaints[why] then return why end
     if stars < 4 then return nil end
-    return if regular then "regular" else "great"
+    return "great"
 end
 
--- VISE string, oldest first. One ASCII letter per client (A=1 ... L=12).
-local function restore(saved: string?): {number}
-    local ids: {number} = {}
-    if type(saved) ~= "string" or #saved > REMEMBER then return ids end
-    for i = 1, #saved do
-        local id = string.byte(saved, i) - 64
-        if id < 1 or id > CLIENTS or table.find(ids, id) then return {} end
-        table.insert(ids, id)
-    end
-    return ids
-end
-
-function City.new(random: ((number, number) -> number)?, saved: string?, save: ((string) -> ())?)
+function City.new(random: ((number, number) -> number)?)
     local draw: (number, number) -> number = random or math.random
-    local known = restore(saved)
-    local last = known[#known]
+    local lastName: number? = nil
     local city = {quote=quote, review=review}
 
     local function roll(low: number, high: number): number?
@@ -61,45 +47,18 @@ function City.new(random: ((number, number) -> number)?, saved: string?, save: (
         return nil
     end
 
-    function city.customer(forceRegular: boolean?): (number, boolean)
-        local returning, new = {}, {}
-        for id = 1, CLIENTS do
-            if id ~= last then
-                table.insert(if table.find(known, id) then returning else new, id)
-            end
-        end
-        local regular = if forceRegular ~= nil then forceRegular
-            else #returning > 0 and (roll(1, 100) or 101) <= RETURN_CHANCE
-        -- A forced regular can repeat the sole familiar name. On a fresh
-        -- profile, simulate the flag without writing an unearned customer.
-        local pool = new
-        if regular and #known > 0 then
-            pool = if #returning > 0 then returning else known
-        end
-        last = pool[roll(1, #pool) or 1]
-        return last, regular
+    function city.customer(): number
+        -- Skip the previous offer's name with one uniform draw.
+        local previous = lastName
+        local id = roll(1, if previous then NAMES - 1 else NAMES) or 1
+        if previous and id >= previous then id += 1 end
+        lastName = id
+        return id
     end
 
-    -- Call only after a confirmed credit. A storage failure must not abort settlement.
-    function city.complete(id: number, stars: number?)
-        if not integer(id, 1, CLIENTS) or (stars ~= 4 and stars ~= 5) then return end
-        last = id
-        local index = table.find(known, id)
-        if index then table.remove(known, index) end
-        table.insert(known, id)
-        if #known > REMEMBER then table.remove(known, 1) end
-        if save then
-            local letters = {}
-            for _, client in known do table.insert(letters, string.char(64 + client)) end
-            pcall(save, table.concat(letters))
-        end
-    end
-
-    function city.tip(stars: number?, regular: boolean, rushWon: boolean): number
+    function city.tip(stars: number?, rushWon: boolean): number
         if not stars or not integer(stars, 2, 5) then return 0 end
-        local chance = TIP_CHANCE[stars]
-        if regular and stars >= 4 then chance += REGULAR_BONUS end
-        if (roll(1, 100) or 101) > chance then return 0 end
+        if (roll(1, 100) or 101) > TIP_CHANCE[stars] then return 0 end
         local tip = roll(1, 10) or 0
         if tip > 0 and rushWon and stars >= 4 then tip *= roll(3, 10) or 1 end
         return tip

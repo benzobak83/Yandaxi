@@ -30,19 +30,6 @@ local function loadRatings(storage)
     return ""
 end
 
-local CLIENT_KEY = "regular_clients_v1"
-
-local function loadCity(City,storage,random)
-    if not City then return nil end
-    if not storage or type(storage.get)~="function" then return City.new(random) end
-    local ok,saved = pcall(storage.get,CLIENT_KEY)
-    if not ok or (saved~=nil and type(saved)~="string") then return City.new(random) end
-    local function save(value)
-        if storage.set then storage.set(CLIENT_KEY,value) end
-    end
-    return City.new(random,saved,save)
-end
-
 -- Observe transitions once, including cancellations that still need to unload
 -- a passenger. Never advance the order or repeat the reason on return home.
 local function noticeEvent(ride, phase, timedOut, warned)
@@ -118,7 +105,7 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
     end
     local ratings = loadRatings(host.storage)
     local ride = Ride.new(Game.new(host,dispatch),ratings,if ratings ~= nil then saveRatings else nil,random,
-        loadCity(City,host.storage,random))
+        if City then City.new(random) else nil)
     local generation, pad = nil, "none"
     local tile, icon, character, sound
     local failed, launch, muted = false, false, false

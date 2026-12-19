@@ -102,13 +102,10 @@ def build(ru):
     for top in (13, 21):
         box(114, top, 3, 3, INK, 1)
 
-    for key, title, color, bg in [
-            ("eco", ("Эконом", "Economy"), INK, GRAY),
-            ("plus", ("Комфорт", "Comfort"), INK, GRAY),
-            ("regular", ("Постоянный", "Regular"), GREEN, "#e4f6ed")]:
+    for key, title in [("eco", ("Эконом", "Economy")), ("plus", ("Комфорт", "Comfort"))]:
         tile(key, 116, 34)
-        box(0, 0, 116, 34, bg, 15)
-        text(title, 58, 16, 18 if key == "regular" else 20, 106, color)
+        box(0, 0, 116, 34, GRAY, 15)
+        text(title, 58, 16, 20, 106)
     tile("trip", 98, 36)
     text(("Поездка", "Trip"), 49, 17, 20, 92, GREEN)
     tile("missing", 42, 36)
@@ -124,7 +121,6 @@ def build(ru):
 
     for key, line in {
         "great": ("Отличная поездка, спасибо!", "Great ride, thank you!"),
-        "regular": ("Снова с вами. Как всегда, супер!", "Great to ride with you again!"),
         "damage": ("Удар меня напугал.", "That crash scared me."),
         "speed": ("Для меня слишком быстро.", "Too fast for me."),
         "turn": ("На поворотах укачало.", "Those turns made me dizzy."),

@@ -9,12 +9,12 @@ check = parser.parse_args().check
 media = Path(__file__).resolve().parents[1] / "scripts/media/yandaxi"
 for language, title, labels, hints, values in [
     ("ru", "Разработчик",
-     ["Эксперименты", "Срочный", "Спрос", "Постоянный"],
-     ["Срочность включает эксперименты.", "Настройки действуют до сброса.", "Q / E · ← / →     Enter / A    Изменить",
+     ["Эксперименты", "Срочный", "Спрос"],
+     ["Срочность включает эксперименты.", "Настройки действуют до сброса.", "Q / E · < / >     Enter / A    Изменить",
       "Del / X   Сброс    Backspace / B   Назад"], ["Авто", "Да", "Нет", "×1", "×1,5", "×2", "×3"]),
     ("en", "Developer",
-     ["Experiments", "Urgent", "Demand", "Regular"],
-     ["Urgency enables experiments.", "Settings stay active until reset.", "Q / E · ← / →     Enter / A    Change",
+     ["Experiments", "Urgent", "Demand"],
+     ["Urgency enables experiments.", "Settings stay active until reset.", "Q / E · < / >     Enter / A    Change",
       "Del / X   Reset    Backspace / B   Back"], ["Auto", "Yes", "No", "×1", "×1.5", "×2", "×3"]),
 ]:
     image = Image.new("RGBA", (772, 1606), "#f4f4f6")
@@ -33,7 +33,7 @@ for language, title, labels, hints, values in [
         draw.rounded_rectangle((28, 2*y-58, 744, 2*y+58), radius=28, fill="white")
         label(34, y, text, 22, 210)
     for i, text in enumerate(hints):
-        label(20, 488+i*32+(48 if i>=2 else 0), text, 18, 346)
+        label(20, 420+i*32+(48 if i>=2 else 0), text, 18, 346)
     draw.rectangle((0, 1478, 771, 1605), fill="white")
     for i, text in enumerate(values):
         label(i%4*96+48, 755+i//4*32, text, 21, 94, "mm")

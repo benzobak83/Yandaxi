@@ -10,7 +10,7 @@ local function rig()
     local w = Game.new(s.host,s.dispatch)
     local prepare, roads = w.prepare, w.roads
     s.meters, s.estimate, s.source, s.demand = 600, true, "curve", 1.5
-    s.quotes, s.rushes, s.customers, s.completions, s.models = 0,0,0,0,0
+    s.quotes, s.rushes, s.customers, s.models = 0,0,0,0
     function w.prepare(player,amount)
         s.experimental = w.experimental
         return prepare(player,amount)
@@ -37,26 +37,22 @@ local function rig()
         if experimental and meters then base += 10 end
         return base*demand, if experimental then 1.1 else 1
     end
-    function city.customer(force)
+    function city.customer()
         s.customers += 1
-        return 12, if force~=nil then force else s.completions>0
+        s.tipped = nil
+        return 12
     end
     function city.rush(meters,force)
         s.rushes += 1
         assert(meters==600)
         return if force==false then nil else 10
     end
-    function city.tip(stars,regular,won)
+    function city.tip(stars,won)
         assert(stars and type(won)=="boolean" and not s.tipped)
-        s.tipped = true
-        return if won then 100 elseif regular then 10 else 1
+        s.tipped = stars
+        return if won then 100 else 1
     end
     city.review = City.new().review
-    function city.complete(id,stars)
-        s.completions += 1
-        assert(id==12 and s.writes==s.completions)
-        s.completed, s.tipped = stars, false
-    end
     local r = Ride.new(w,"4",function(value) s.saved=value end,s.random,city)
     function s.tick(dt,command)
         local event, err = Ride.step(r,s.player,dt,command)
@@ -91,7 +87,7 @@ end
 
 do
     local s,r = rig()
-    assert(r.dev.experimental and r.dev.regular==nil)
+    assert(r.dev.experimental)
     assert(r.dev.urgent==nil and r.dev.demand==nil)
     s.allowed = false
     s.offer()
@@ -110,26 +106,26 @@ do
     assert(s.reserve==58 and r.amount==48 and not r.locked and not r.urgent)
     local first = s.drop(1)
     assert(first.amount==49 and first.tip==1 and first.multiplier==1 and first.demand==1.5)
-    assert(first.client==12 and not first.regular and first.review=="great")
+    assert(first.client==12 and first.review=="great")
     assert(first.tripMeters==600 and first.tripEstimate and not first.rushWon)
     s.drive()
-    assert(r.regular and r.client==12 and s.rated==4.5)
+    assert(r.client==12 and s.rated==4.5)
     local second = s.drop(2)
-    assert(second.tip==10 and second.review=="regular" and second.regular)
-    assert(r.history[2]==first and r.history[1]==second and not first.regular)
-    assert(s.saved=="455" and s.completions==2 and s.balance==207 and r.income==107)
+    assert(second.tip==1 and second.review=="great" and second.client==first.client)
+    assert(r.history[2]==first and r.history[1]==second)
+    assert(s.saved=="455" and s.writes==2 and s.balance==198 and r.income==98)
 end
-print("PASS city opt-out, demand, repeat client, rating and independent receipts")
+print("PASS city opt-out, demand, same name, rating and independent receipts")
 
 do
     local s,r = rig()
     s.allowed = false
-    r.dev = {experimental=true,regular=true,demand=2,urgent=true}
+    r.dev = {experimental=true,demand=2,urgent=true}
     s.offer()
     assert(s.experimental and s.pricing and s.billed==600 and s.rated==4)
     assert(r.economy and r.locked and r.amount==68 and r.multiplier==1.1 and s.reserve==168)
-    assert(r.urgent and r.seconds==10 and r.regular)
-    r.dev.urgent,r.dev.regular,r.dev.demand = false,false,3
+    assert(r.urgent and r.seconds==10)
+    r.dev.urgent,r.dev.demand = false,3
     s.allowed, s.meters, s.demand = true, 700, 1
     s.drive()
     s.tick(9)
@@ -139,10 +135,10 @@ do
     s.meters = 600
     local row = s.drop(1)
     assert(row.base==68 and row.locked and row.economy and row.demand==2 and row.multiplier==1.1)
-    assert(row.urgent and row.seconds==0 and row.rushWon and row.amount==168 and row.regular)
-    assert(s.quotes==1 and s.models==2 and s.completions==1 and s.draws==0)
+    assert(row.urgent and row.seconds==0 and row.rushWon and row.amount==168)
+    assert(s.quotes==1 and s.models==2 and s.writes==1 and s.draws==0)
     s.offer()
-    assert(not r.economy and not r.locked and not r.urgent and not r.seconds and not r.regular)
+    assert(not r.economy and not r.locked and not r.urgent and not r.seconds)
     assert(r.amount==126 and s.reserve==136 and s.rated==4.5)
     s.tick(0,"skip")
     s.tick(0,"right")
@@ -267,10 +263,10 @@ for _,mode in {"late","moving","delay","no health","lost health","damage"} do
         s.engine = nil
     end
     local row = s.drop(if mode=="late" then 10.001 elseif mode=="delay" then 4 else 0)
-    assert(s.writes==1 and s.completions==1 and r.count==1 and row.base==63)
+    assert(s.writes==1 and row==r.history[1] and r.count==1 and row.base==63)
     if mode~="late" and mode~="moving" then
         assert(row.rushWon and row.tip==100 and row.stars==5 and not row.why)
-        assert(row.review=="rush" and s.completed==5 and s.saved=="45" and r.caption=="bye")
+        assert(row.review=="rush" and s.tipped==5 and s.saved=="45" and r.caption=="bye")
         if mode=="delay" then assert(row.seconds==2) end
     else
         assert(not row.rushWon and row.seconds==0 and row.tip==1 and row.stars==5 and s.saved=="45")
@@ -292,7 +288,7 @@ for _,mode in {"on time","late","late damage","declined"} do
     s.speed=0
     if mode=="late damage" then s.body=0.96 end
     local row=s.drop(if mode=="on time" then 2.2 else 2.201)
-    assert(s.writes==1 and s.completed==row.stars and row==r.history[1])
+    assert(s.writes==1 and s.tipped==row.stars and row==r.history[1])
     if mode=="declined" then
         assert(not row.urgent and row.stars==3 and row.review=="speed" and r.caption=="curt")
     elseif mode=="late damage" then
@@ -331,12 +327,12 @@ for _,elapsed in {9.5,10,10.001} do
     s.tick(elapsed-9)
     assert(r.phase=="exit" and r.rushWon==(elapsed<=10) and s.leaves==1)
     s.tick(2)
-    assert(r.phase=="exit" and s.writes==0 and s.completions==0 and not r.receipt)
+    assert(r.phase=="exit" and s.writes==0 and not s.tipped and not r.receipt)
     s.inside, s.walking = false,true
     s.tick(0.1)
     local row = assert(r.receipt)
     assert(row.rushWon==(elapsed<=10) and row.seconds==math.max(0,10-elapsed))
-    assert(row.tip==(if elapsed<=10 then 100 else 1) and s.writes==1 and s.completions==1)
+    assert(row.tip==(if elapsed<=10 then 100 else 1) and s.writes==1 and row==r.history[1])
 end
 do
     local s,r = rig()
@@ -348,35 +344,34 @@ do
     s.tick(1)
     assert(r.phase=="drive" and not r.rushWon and s.leaves==0)
     s.tick(1)
-    assert(r.phase=="home" and r.reason=="lost" and s.writes==0 and s.completions==0)
+    assert(r.phase=="home" and r.reason=="lost" and s.writes==0 and not s.tipped)
 end
 print("PASS missing seat index requires in-cab confirmation for an on-time stop and actual exit for payment")
 
-for _,regular in {true,false} do
+for _,percentile in {50,51} do
     for _,elapsed in {48.75,48.751} do
         local s,r = rig()
-        -- Use production rush and tip rules for a 600 m trip. A roll of 60
-        -- earns a tip only for a regular. Missing health cannot erase a win.
+        -- Use production rules at the five-star tip cutoff for a 600 m rush trip.
         local rules=City.new(function(low,high)
-            return if high==100 then 60 else low
+            return if high==100 then percentile else low
         end)
         r.city.rush,r.city.tip=rules.rush,rules.tip
-        r.dev.urgent,r.dev.regular=true,regular
+        r.dev.urgent=true
         s.drive()
-        assert(r.limit==48.75 and r.regular==regular)
+        assert(r.limit==48.75)
         s.engine=nil
         local row=s.drop(elapsed)
         if elapsed==48.75 then
             assert(row.rushWon and row.review=="rush" and row.stars==5 and s.saved=="45")
-            assert(row.tip==(if regular then 3 else 0))
+            assert(row.tip==(if percentile==50 then 3 else 0))
         else
             assert(not row.rushWon and not row.review and not row.stars and row.tip==0)
-            assert(not s.saved and not s.completed and row.amount==row.base)
+            assert(not s.saved and row.amount==row.base)
         end
         assert(s.writes==1 and s.balance==100+row.amount)
     end
 end
-print("PASS production deadline, regular tip threshold and late missing health")
+print("PASS production deadline, five-star tip threshold and late missing health")
 
 for _,mode in {"skip","exit","throw","uncertain"} do
     local s,r = rig()
@@ -396,11 +391,11 @@ for _,mode in {"skip","exit","throw","uncertain"} do
     end
     s.inside,s.walking,s.sitting = false,true,nil
     for _=1,5 do s.tick(1) end
-    assert(s.completions==0 and r.income==0 and #r.history==0)
+    assert(r.count==0 and r.income==0 and #r.history==0)
     if mode=="skip" or mode=="exit" then
         assert(s.writes==0 and not s.saved and not r.receipt and not r.rushWon)
     else
         assert(s.writes==1 and s.saved=="45" and r.phase=="receipt")
     end
 end
-print("PASS cancelled or failed exit never pays, uncertain payment never repeats or records a customer")
+print("PASS cancelled or failed exit never pays, uncertain payment never repeats or enters history")

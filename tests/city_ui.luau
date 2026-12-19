@@ -6,7 +6,7 @@ local preview = ...
 local function fixture()
     local receipt = {from=147,to=268,base=256,tip=100,amount=356,stars=5,income=123456,
         result="bank",tripMeters=12345,tripEstimate=true,demand=1.5,multiplier=1.1,
-        economy=false,regular=true,client=10,urgent=true,rushWon=true,review="rush"}
+        economy=false,client=10,urgent=true,rushWon=true,review="rush"}
     local ride:any = table.clone(receipt)
     ride.rushWon,ride.economy=nil,true
     ride.amount,ride.meters,ride.estimate=receipt.base,532,true
@@ -61,7 +61,7 @@ local function render(ride,lang,page,pad)
                 assert(path=="media/yandaxi/atlas_city_"..lang..".png")
                 local u,v=math.round((clip[1]-x)*1024/width),math.round((clip[2]-y)*1024/height)
                 assert(u>=0 and v>=0 and u+clip[3]*1024/width<=1024 and v+clip[4]*1024/height<=1024)
-                if u==646 and v==865 then
+                if u==356 and v==865 then
                     assert(clip[3]==350 and clip[4]==44)
                     rushReviews+=1
                 end
@@ -143,7 +143,7 @@ for _,lang in {"ru","en"} do
         assert(offer==folded and offer=="0124~532m~12"..dec.."3km1"..dec.."51"..dec.."10$25612s",offer)
     end
     for _,page in {"offer","folded"} do
-        local full,amounts,_,badges=render(ride,lang,page,"none")
+        local full,_,_,badges=render(ride,lang,page,"none")
         local scale=if page=="offer" then 386/392 else 1
         local function hasBadge(tiles,width,height)
             for _,t in tiles do
@@ -151,11 +151,9 @@ for _,lang in {"ru","en"} do
             end
             return false
         end
-        assert(hasBadge(badges,116,34) and hasBadge(badges,128,34) and hasBadge(badges,350,48))
-        ride.regular=false
-        local first,firstAmounts,_,newBadges=render(ride,lang,page,"none")
-        assert(first~=full and firstAmounts==amounts and not hasBadge(newBadges,116,34))
-        ride.regular,ride.locked=true,false
+        assert(hasBadge(badges,84,36) and not hasBadge(badges,116,34))
+        assert(hasBadge(badges,128,34) and hasBadge(badges,350,48))
+        ride.locked=false
         local unlocked,_,_,available=render(ride,lang,page,"none")
         assert(unlocked~=full and not hasBadge(available,128,34))
         ride.locked,ride.urgent=true,false
@@ -183,19 +181,19 @@ for _,lang in {"ru","en"} do
     local _,_,_,tiles=render(ride,lang,"timer","none")
     assert(#tiles==0)
     ride.tripMeters,ride.seconds=nil,nil
-    local regular,partial=render(ride,lang,"offer","none")
+    local ordinary,partial=render(ride,lang,"offer","none")
     assert(partial:find("~532m",1,true) and not partial:find("km",1,true))
     ride.urgent=true
     local noTime,shown=render(ride,lang,"offer","none")
-    assert(noTime~=regular and shown==partial)
+    assert(noTime~=ordinary and shown==partial)
     local reviews={}
-    for i,review in {"great","regular","damage","speed","turn","damage_speed","damage_turn","rush"} do
+    for i,review in {"great","damage","speed","turn","damage_speed","damage_turn","rush"} do
         ride.receipt.review=review
         ride.history[1]=table.clone(ride.receipt)
         local bill=render(ride,lang,"receipt","xbox")
         assert(not reviews[bill])
         reviews[bill]=true
-        ride.client,ride.demand,ride.amount,ride.income,ride.regular=i,3,2000,99999999,false
+        ride.client,ride.demand,ride.amount,ride.income=i,3,2000,99999999
         ride.receipt.review=if review=="great" then "turn" else "great"
         ride.review=ride.receipt.review
         assert(render(ride,lang,"receipt","xbox")~=bill)

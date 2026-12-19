@@ -35,8 +35,7 @@ YANDAXI TAXI 0.4.6-city.11   |   Windows x64   |   GTA VI 1.0.2.1
 
 Спрос в районе подачи может повысить цену в 1,5–3 раза.
 Сумма на карточке уже учитывает спрос. Чаевые от $1 до $10
-возможны сверх неё. Значок «Постоянный» отмечает знакомого клиента.
-После хорошей поездки такие пассажиры чаще дают чаевые.
+возможны сверх неё. Чем выше оценка поездки, тем больше шанс получить чаевые.
 Отзыв виден в чеке и в разделе «Доход».
 
 Все эксперименты уже включены. Чтобы изменить их, в профиле
@@ -90,8 +89,8 @@ Orders resume after payment. To go offline, open Yandaxi Taxi and
 press Enter / A on the receipt or Delete / X while searching.
 
 Demand at pickup can raise the fare by 1.5 to 3 times. The offer
-already includes this increase. Tips of $1 to $10 are extra. Regular
-customers are more likely to tip after a good ride. See passenger
+already includes this increase. Tips of $1 to $10 are extra.
+A higher trip rating increases the chance of a tip. See passenger
 feedback on the receipt and in Earnings.
 
 All experiments are on by default. In Profile press Q and E
@@ -100,7 +99,7 @@ change, Delete / X to reset and Backspace / B to return. Settings last
 for this session. Reset re-enables long trips, distance and rating
 pricing, vehicle eligibility for Comfort and rush trips. They affect
 in-game money. Distances are approximate. If no path is available, the
-regular fare with demand applies without a timer. Press Q / Left before
+standard fare with demand applies without a timer. Press Q / Left before
 accepting to remove urgency. Stopping at the destination on time earns
 five stars and multiplies any tips by 3 to 10. Speed and sharp turns do
 not lower rush ratings. If late, damage counts and the fare stays intact.
