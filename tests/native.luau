@@ -109,6 +109,12 @@ for _,lang in {"ru","en"} do
     end
     assert(#paths==3)
     print("PASS",lang,"folded card anchor, tariff, pickup, endpoints, device buttons and countdown")
+    table.clear(sprites)
+    screen.hud(UI,{caption="tipsy"},"none",lang,"caption")
+    assert(#sprites==1 and sprites[1].name=="caption_tipsy.png")
+    assert(sprites[1].w==720 and sprites[1].h==44)
+    assert(#paths==3,"passenger subtitle loaded outside the language atlas")
+    print("PASS",lang,"passenger subtitle in native HUD")
 end
 
 local state,send
