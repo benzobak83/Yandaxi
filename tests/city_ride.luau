@@ -8,7 +8,7 @@ local function rig()
     local s = create()
     local w = Game.new(s.host,s.dispatch)
     local prepare, roads = w.prepare, w.roads
-    s.meters, s.estimate, s.demand = 600, false, 1.5
+    s.meters, s.estimate, s.source, s.demand = 600, true, "curve", 1.5
     s.quotes, s.rushes, s.customers, s.completions, s.models = 0,0,0,0,0
     function w.prepare(player,amount)
         s.experimental = w.experimental
@@ -16,7 +16,7 @@ local function rig()
     end
     function w.roads(elapsed)
         local pickup, estimate = roads(elapsed)
-        return pickup, estimate, s.meters, s.estimate
+        return pickup, estimate, s.meters, s.estimate, s.source
     end
     function w.demand() return s.demand end
     function w.comfortAllowed()
@@ -103,7 +103,7 @@ do
     local first = s.drop(1)
     assert(first.amount==49 and first.tip==1 and first.multiplier==1 and first.demand==1.5)
     assert(first.client==12 and not first.regular and first.review=="great")
-    assert(first.tripMeters==600 and first.tripEstimate==false and not first.rushWon)
+    assert(first.tripMeters==600 and first.tripEstimate and not first.rushWon)
     s.drive()
     assert(r.regular and r.client==12 and s.rated==4.5)
     local second = s.drop(2)
@@ -164,29 +164,77 @@ for _,urgent in {true,false} do
 end
 print("PASS capacity before alert includes the maximum applicable tip, expiry restores tariff")
 
-for _,meters in {600,0,-1,math.huge,0/0,false} do
+do
     local s,r = rig()
     r.dev.experimental, r.dev.urgent = true,true
-    s.meters, s.estimate = meters or nil, meters==600
+    s.offer()
+    assert(r.urgent and r.limit==10 and r.amount==63)
+    s.tick(2,"left")
+    assert(r.phase=="offer" and r.remaining==13 and not r.urgent and not r.seconds and not r.limit)
+    s.tick(1,"left")
+    assert(r.phase=="offer" and r.remaining==12 and not r.urgent and r.amount==63)
+    assert(s.quotes==1 and s.customers==1 and s.rushes==1 and #s.routes==0)
+    s.drive()
+    local row = s.drop(1)
+    assert(not row.urgent and not row.seconds and not row.rushWon and row.base==63 and row.tip==1)
+    s.offer()
+    assert(r.urgent and r.seconds==10)
+    s.drive()
+    s.tick(1,"left")
+    assert(r.urgent and r.seconds==9 and s.drop(1).rushWon)
+end
+print("PASS left declines urgency only during the offer, preserving the price, client and offer clock")
+
+for _,meters in {0,-1,math.huge,0/0,false} do
+    local s,r = rig()
+    r.dev.experimental, r.dev.urgent = true,true
+    s.meters = meters or nil
     s.offer()
     assert(not s.billed and s.rushes==0 and not r.urgent and r.amount==48)
-    if meters==600 then assert(r.tripEstimate and r.tripMeters==600) else assert(not r.tripMeters) end
+    assert(not r.tripMeters)
 end
+for _,source in {"curve","catalog",false} do
+    for _,flag in {"yes","no","missing"} do
+        local s,r = rig()
+        r.dev.experimental, r.dev.urgent = true,true
+        s.source = source or nil
+        s.estimate = if flag=="missing" then nil else flag=="yes"
+        s.offer()
+        assert(r.tripMeters==600 and r.tripEstimate==s.estimate and r.tripSource==s.source)
+        if source=="curve" then
+            assert(s.billed==600 and s.rushes==1 and r.urgent and r.amount==63)
+        else
+            assert(not s.billed and s.rushes==0 and not r.urgent and r.amount==48)
+        end
+    end
+end
+print("PASS experimental pricing and rush require a valid curve regardless of the estimate flag")
+
 do
     local s,r = rig()
     r.dev.experimental = true
-    function r.world.roads() return false,nil,9900,false end
+    function r.world.roads() return false,nil,9900,false,"catalog" end
     local plan = r.world.plan
     function r.world.plan(here) return here~=nil and plan(here) end
     function r.world.fallbackPickup()
         r.world.clearRoutes()
         s.demand = 3
-        return 400,true,600,false
+        return 400,true,600,true,"curve"
     end
     s.offer()
     assert(r.estimate and r.meters==400 and s.billed==600 and r.urgent and r.amount==126)
 end
-print("PASS invalid or estimated trip disables distance and rush, replacement uses final pickup")
+do
+    local s,r = rig()
+    r.dev.experimental = true
+    function r.world.roads() return false,nil,600,false,"curve" end
+    function r.world.fallbackPickup() return false end
+    s.tick(0,"accept")
+    assert(not s.tick(5) and r.phase=="home" and r.reason=="road")
+    assert(not r.tripSource and not r.tripMeters and not r.urgent and not r.receipt)
+    assert(not next(s.active) and #s.routes==0 and s.writes==0 and s.quotes==0 and s.customers==0)
+end
+print("PASS fallback uses the replacement route or closes a rejected search before quoting")
 
 for _,mode in {"late","moving","delay","no health","lost health","damage"} do
     local s,r = rig()
@@ -241,6 +289,37 @@ do
     assert(not row.rushWon and row.tip==1 and s.writes==1)
 end
 print("PASS seat lookup lag and dismissed cancellation leave the active driving clock intact")
+
+for _,elapsed in {9.5,10,10.001} do
+    local s,r = rig()
+    r.dev.experimental = true
+    s.drive()
+    s.tick(9)
+    s.sitting = nil
+    s.at(#s.routes)
+    s.tick(elapsed-9)
+    assert(r.phase=="exit" and r.rushWon==(elapsed<=10) and s.leaves==1)
+    s.tick(2)
+    assert(r.phase=="exit" and s.writes==0 and s.completions==0 and not r.receipt)
+    s.inside, s.walking = false,true
+    s.tick(0.1)
+    local row = assert(r.receipt)
+    assert(row.rushWon==(elapsed<=10) and row.seconds==math.max(0,10-elapsed))
+    assert(row.tip==(if elapsed<=10 then 100 else 1) and s.writes==1 and s.completions==1)
+end
+do
+    local s,r = rig()
+    r.dev.experimental = true
+    s.drive()
+    s.tick(9)
+    s.sitting, s.inside, s.walking = nil,false,true
+    s.at(#s.routes)
+    s.tick(1)
+    assert(r.phase=="drive" and not r.rushWon and s.leaves==0)
+    s.tick(1)
+    assert(r.phase=="home" and r.reason=="lost" and s.writes==0 and s.completions==0)
+end
+print("PASS missing seat index requires in-cab confirmation for an on-time stop and actual exit for payment")
 
 for _,mode in {"skip","exit","throw","uncertain"} do
     local s,r = rig()
