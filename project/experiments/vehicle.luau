@@ -30,7 +30,7 @@ function Vehicle.forSearch(ride, player, read, classes, manualEconomy)
         return result
     end
     if cab == nil or model == nil then return result end
-    -- VISE 0.5.0 returns u64 as 0x and exactly 16 uppercase hex digits.
+    -- VISE 0.9.0 returns u64 as 0x and exactly 16 uppercase hex digits.
     if type(model) ~= "string" or #model ~= 18 or not model:match("^0x[0-9A-F]+$")
         or model == "0x0000000000000000" then
         result.reason = "invalid"
