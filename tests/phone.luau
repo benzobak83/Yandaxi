@@ -763,6 +763,8 @@ for _,mode in {"saved","failed","first"} do
     assert(shows(p,if failed then "dev_en" else "dev_ru"))
     p.keys.Q,p.keys.E=nil,nil
     p.step()
+    assert(p.view.dev.experimental)
+    press(p,"A") -- opt out for the fixed-fare storage fixture
     press(p,"DPAD_LEFT")
     press(p,"DPAD_LEFT")
     press(p,"A")
@@ -807,15 +809,7 @@ for _,mode in {"measured","broken","late","unknown","damaged","paused"} do
     p.init(nil,nil,true)
     p.begin()
     p.finish()
-    press(p,"DPAD_RIGHT")
-    p.keys.Q,p.keys.E=true,true
-    p.step()
-    p.keys.Q,p.keys.E=nil,nil
-    p.step()
-    press(p,"DPAD_RIGHT")
-    press(p,"A") -- force urgency and opt in to distance pricing
-    press(p,"B")
-    press(p,"B")
+    assert(p.view.dev.experimental and p.view.dev.urgent==nil)
     press(p,"A")
     p.step(3400)
     local ride=p.view

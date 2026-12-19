@@ -93,8 +93,18 @@ end
 
 do
     local s,r = rig()
-    assert(r.dev.experimental==false and r.dev.regular==nil)
+    assert(r.dev.experimental and r.dev.regular==nil)
     assert(r.dev.urgent==nil and r.dev.demand==nil)
+    s.allowed = false
+    s.offer()
+    assert(s.experimental and s.pricing and s.billed==600)
+    assert(s.models==1 and s.rushes==1 and r.locked and r.urgent and r.amount==51)
+end
+print("PASS city defaults enable routing, pricing, class and rush without forcing events")
+
+do
+    local s,r = rig()
+    r.dev.experimental = false
     r.dev.urgent = true
     s.allowed = false
     s.drive()
@@ -111,7 +121,7 @@ do
     assert(r.history[2]==first and r.history[1]==second and not first.regular)
     assert(s.saved=="455" and s.completions==2 and s.balance==207 and r.income==107)
 end
-print("PASS city defaults, demand, repeat client, rating and independent receipts")
+print("PASS city opt-out, demand, repeat client, rating and independent receipts")
 
 do
     local s,r = rig()

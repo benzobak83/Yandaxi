@@ -54,7 +54,7 @@ for _,lang in {"ru","en"} do
     assert(UI.draw(ui,r,"kb",0,0,1,1,lang) and drawn==5 and not clip)
 end
 press("skip")
-assert(r.dev.experimental==false and not r.dev.demand and not r.dev.regular and not r.dev.urgent)
+assert(r.dev.experimental==true and not r.dev.demand and not r.dev.regular and not r.dev.urgent)
 press("back")
 assert(r.tab=="profile")
 r.phase="offer"

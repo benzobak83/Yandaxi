@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.6-city.2 · Local test build
+
+- Start every session with long trips, route and rating pricing, vehicle classes and rush requests enabled. Reset restores these defaults and clears overrides.
+- Keep the regular event probabilities. Distance estimates still need in-game calibration. If the route is unavailable, the fixed fare with demand applies without urgency.
+
 ## 0.4.6-city.1 · Local test build
 
 - Show pickup, passenger distance and the guaranteed fare separately on the phone and the driving card. Local demand can raise the fare up to threefold.

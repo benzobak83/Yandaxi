@@ -23,7 +23,7 @@ end
 function Ride.new(world, ratings, saveRatings, random, city)
     ratings = ratings or ""
     return {world=world, phase="home", id=0, income=0, amount=32, remaining=0,
-        city=city, dev={experimental=false}, demand=1, multiplier=1, locked=false,
+        city=city, dev={experimental=true}, demand=1, multiplier=1, locked=false,
         regular=false, urgent=false,
         ratings=ratings, rating=average(ratings), saveRatings=saveRatings, random=random or math.random,
         history={}, count=0, cursor=1, sound=true, economy=false}

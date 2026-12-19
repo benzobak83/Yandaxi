@@ -24,7 +24,7 @@ function Controls.input(ride, command, chord)
         ride.devRow = row % #keys + 1
     elseif command == "skip" then
         table.clear(dev)
-        dev.experimental = false
+        dev.experimental = true
     elseif command == "accept" then
         local key = keys[row]
         if key == "experimental" then
