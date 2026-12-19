@@ -423,7 +423,7 @@ function Game.new(host, dispatch)
             host.log("[Yandaxi] catalog estimate "..world.from.."->"..world.to)
             meters,estimate = distance(here,pickup),true
         end
-        return meters,estimate,trip,if trip then true else nil
+        return meters,estimate,trip,if trip then true else nil,if trip then "curve" else nil
     end
 
     local pos,dir = buffer.create(16),buffer.create(16)
@@ -520,7 +520,7 @@ function Game.new(host, dispatch)
         host.log("[Yandaxi] route "..world.from.."->"..world.to.." pickup="..
             tostring(math.round(meters)).."m trip="..(if trip then "~"..math.round(trip).."m" else "unknown"))
         world.clearRoutes()
-        return meters,estimate,trip,tripEstimate
+        return meters,estimate,trip,tripEstimate,if trip then "curve" else nil
     end
 
     function world.clearRoutes()

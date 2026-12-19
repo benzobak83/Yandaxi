@@ -166,6 +166,8 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
                     local index = math.round((r.clipLeft-x)/r.clipWidth)+1
                     local glyphs = if path:find("/en/",1,true) then "0123456789$.,kms~" else "0123456789$.,kmc~"
                     r.digits ..= glyphs:sub(index,index)
+                elseif r.clip==1 and (path:find("dev_") or path:find("city_")) then
+                    assert(x<=r.clipLeft+0.001 and y<=r.clipTop+0.001)
                 elseif path:match("/r_places%.png$") then
                     assert(r.clip==1 and math.abs(w/r.clipWidth-6)<0.001)
                     local col = math.round((r.clipLeft-x)/r.clipWidth)
@@ -225,8 +227,15 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
         r.event = nil
         return r.render()
     end
-    function r.init(testHost,display)
-        install(testHost or host, game, app, Phone, UI, Ride, Game, sim.random, sim.dispatch,tracking and Glass,display)
+    function r.init(testHost,display,city)
+        local render = table.clone(UI)
+        function render.draw(surface,view,...)
+            r.view = view
+            return UI.draw(surface,view,...)
+        end
+        install(testHost or host, game, app, Phone, render, Ride, Game, sim.random, sim.dispatch,tracking and Glass,
+            display,nil,if city then require("../scripts/lib/yandaxi_controls") else nil,
+            if city then require("../scripts/lib/yandaxi_city") else nil)
         r.render()
         r.step()
     end
@@ -720,6 +729,135 @@ local function press(p, button)
     p.buttons[button] = false
     p.step()
 end
+-- Run the packaged adapter with City enabled. Hook the simulated graphics
+-- surface only to capture the view model the player actually sees.
+for _,failed in {false,true} do
+    local p=rig(if failed then "en" else "ru")
+    local s, saved = p.sim, {driver_ratings_v1="4",regular_clients_v1="AB"}
+    local reads, writes = {}, {}
+    p.host.storage = {
+        get=function(key)
+            reads[key] = true
+            if failed and key=="regular_clients_v1" then error("storage busy") end
+            return saved[key]
+        end,
+        set=function(key,value)
+            assert(not p.rendering and s.writes==1)
+            saved[key],writes[key] = value,true
+        end,
+    }
+    -- All City draws take their lower bound. Keep dispatch delay at 2 s.
+    s.random=function(low) return low end
+    p.init(nil,nil,true)
+    p.begin()
+    assert(p.finish())
+    press(p,"DPAD_RIGHT")
+    p.keys.Q,p.keys.E=true,true
+    p.step()
+    assert(shows(p,if failed then "dev_en" else "dev_ru"))
+    p.keys.Q,p.keys.E=nil,nil
+    p.step()
+    press(p,"DPAD_LEFT")
+    press(p,"DPAD_LEFT")
+    press(p,"A")
+    press(p,"A") -- demand x1.5
+    press(p,"B")
+    press(p,"B")
+    assert(p.view.phase=="home" and not p.view.tab)
+    press(p,"A")
+    p.step(2100)
+    assert(p.view.phase=="offer" and p.view.amount==48 and p.view.demand==1.5)
+    assert(p.view.regular==not failed)
+    press(p,"A")
+    s.at(1)
+    p.step(4300)
+    s.inside,s.walking,s.sitting=true,false,2
+    p.step()
+    s.at(2)
+    p.step()
+    s.inside,s.walking,s.sitting=false,true,nil
+    p.step()
+    assert(s.writes==1 and s.balance==149 and p.view.receipt.amount==49)
+    assert(p.view.receipt.review==(if failed then "great" else "regular"))
+    assert(p.view.history[1]==p.view.receipt and p.view.count==1)
+    assert(reads.regular_clients_v1 and writes.driver_ratings_v1 and saved.driver_ratings_v1=="45")
+    assert(saved.regular_clients_v1==(if failed then "AB" else "BA"))
+    assert((writes.regular_clients_v1==true)==not failed)
+    press(p,"A")
+    press(p,"DPAD_LEFT")
+    press(p,"A")
+    assert(p.view.tab=="record" and s.writes==1)
+end
+print("PASS City profile, offer, payment, reviews, history and independent storage failure")
+
+-- Use the actual City, Game and Ride together. The simulated coordinates
+-- describe a straight road of 1144 m, distinct from the pickup ETA of 1234.
+for _,mode in {"measured","broken","late","unknown","damaged","paused"} do
+    local p=rig("ru")
+    local s=p.sim
+    s.random=function(low) return low end
+    s.blank=if mode=="broken" then 2 else nil
+    s.uncertain=mode=="unknown"
+    p.init(nil,nil,true)
+    p.begin()
+    p.finish()
+    press(p,"DPAD_RIGHT")
+    p.keys.Q,p.keys.E=true,true
+    p.step()
+    p.keys.Q,p.keys.E=nil,nil
+    p.step()
+    press(p,"DPAD_RIGHT")
+    press(p,"A") -- force urgency and opt in to distance pricing
+    press(p,"B")
+    press(p,"B")
+    press(p,"A")
+    p.step(3400)
+    local ride=p.view
+    assert(ride.phase=="offer" and ride.meters==1234,mode)
+    if mode=="broken" then
+        assert(ride.amount==32 and not ride.urgent and not ride.tripMeters)
+        press(p,"X")
+        assert(s.writes==0)
+        continue
+    end
+    assert(ride.tripSource=="curve" and math.round(ride.tripMeters)==1144)
+    assert(ride.amount==30 and ride.urgent and math.ceil(ride.seconds)==130)
+    press(p,"A")
+    s.at(1)
+    p.step(4300)
+    s.inside,s.walking,s.sitting=true,false,2
+    p.step()
+    assert(ride.phase=="drive" and ride.urgent)
+    if mode=="paused" then
+        local remaining=ride.seconds
+        p.paused=true
+        p.step(1000)
+        assert(ride.seconds==remaining)
+        p.paused=false
+    elseif mode=="late" then
+        p.step(131000)
+        assert(ride.seconds==0)
+    elseif mode=="damaged" then
+        s.body=0.6
+    end
+    s.at(2)
+    p.step()
+    s.inside,s.walking,s.sitting=false,true,nil
+    p.step()
+    local bill=ride.receipt
+    assert(bill and bill.base==30 and bill.rushWon==(mode~="late"),mode)
+    assert(bill.tip==(if mode=="late" then 1 elseif mode=="damaged" then 0 else 3))
+    if mode=="unknown" then
+        assert(bill.result=="unknown" and not ride.history[1] and ride.income==0)
+    else
+        assert(bill==ride.history[1] and ride.income==bill.amount and s.balance==100+bill.amount)
+    end
+    if mode=="damaged" then assert(bill.review=="damage" and bill.stars==1) end
+    p.step(1600)
+    assert(s.writes==1)
+end
+print("PASS City sampled path and deadline through phone, fallback, pause, driving fault and uncertain credit")
+
 local function launch()
     local p=rig()
     p.init()

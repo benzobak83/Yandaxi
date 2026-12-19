@@ -37,7 +37,7 @@ end
 local function clearOrder(r)
     if r.locked then r.economy = r.preferredEconomy end
     r.locked, r.preferredEconomy = false, nil
-    r.tripMeters, r.tripEstimate, r.client, r.options = nil, nil, nil, nil
+    r.tripMeters, r.tripEstimate, r.tripSource, r.client, r.options = nil, nil, nil, nil, nil
     r.demand, r.multiplier, r.regular = 1, 1, false
     r.urgent, r.seconds, r.limit, r.rushWon = false, nil, nil, nil
 end
@@ -160,8 +160,8 @@ local function quote(r)
     if type(meters)~="number" or not (meters>0 and meters<math.huge) then
         meters, r.tripMeters = nil, nil
     end
-    -- Keep the estimate for display only. Pickup geometry never sets a fare.
-    if r.tripEstimate then meters = nil end
+    -- Only the experiment can price a complete sampled curve. Other estimates are display-only.
+    if r.tripEstimate and (not options.experimental or r.tripSource~="curve") then meters = nil end
     r.demand = options.demand or w.demand()
     r.amount, r.multiplier = city.quote(r.economy,r.rating,meters,r.demand,options.experimental)
     if options.experimental and meters then
@@ -389,13 +389,13 @@ local function update(r, player, dt, command)
             if command=="skip" or r.elapsed>=2 then r.receipt=nil end
         elseif command=="skip" then return finish(r,nil) end
         if not r.meters then
-            r.meters, r.estimate, r.tripMeters, r.tripEstimate = w.roads(r.elapsed-r.probeStart)
+            r.meters, r.estimate, r.tripMeters, r.tripEstimate, r.tripSource = w.roads(r.elapsed-r.probeStart)
             if r.meters == false or (not r.meters and r.elapsed>=10) then
                 if not r.replanned and r.elapsed<5 and w.plan(nil) then
                     r.replanned, r.probeStart, r.meters = true, r.elapsed, nil
                     return
                 end
-                r.meters, r.estimate, r.tripMeters, r.tripEstimate = w.fallbackPickup()
+                r.meters, r.estimate, r.tripMeters, r.tripEstimate, r.tripSource = w.fallbackPickup()
             end
         end
         if r.meters and r.elapsed+EPSILON >= r.delay then
