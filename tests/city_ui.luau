@@ -188,6 +188,12 @@ for _,lang in {"ru","en"} do
             assert(city==before+1)
         end
     end
+    local controls=require("../scripts/lib/yandaxi_controls")
+    ride.tab,ride.dev,ride.devRow="dev",{experimental=false},1
+    assert(screen.draw(controls.wrap(UI),ride,"none",lang))
+    local prior=city
+    screen.hud(UI,ride,"none",lang,"receipt",{bill=ride.history[1],rating=ride.rating,left=3})
+    assert(city==prior+1)
     screen.release()
     assert(city>20 and #paths<16 and freed==#paths)
     print("PASS",lang,"native city UVs, release and picture budget",#paths)

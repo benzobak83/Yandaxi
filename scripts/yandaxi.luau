@@ -416,6 +416,9 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
         hint = safe and state.page == "idle" and UI.hint(ride)
             and call("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK", "h,b->b", ped, true) == false
         if screen and safe then
+            if folded and ride.urgent and ride.phase=="drive" then
+                screen.hud(UI,ride,pad,language,"timer")
+            end
             if folded and miniReceipt then
                 screen.hud(UI,ride,pad,language,"receipt",miniReceipt)
             end
@@ -466,6 +469,10 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
             local w, h = ui.viewport_size()
             viewportValid = w > 0 and h > 0
             handCamera = Glass and Glass.supported(w,h)
+            if showCaption and ride.urgent and viewportValid and lastHud-now<=HEARTBEAT_MS
+                and g.phone.is_open()==false and noCall() then
+                pcall(UI.timer,ui,ride,w,h,language)
+            end
             if hint and viewportValid and lastHud - now <= HEARTBEAT_MS
                 and g.phone.is_open() == false and noCall() then
                 pcall(UI.banner,ui,ride,w,h,language)

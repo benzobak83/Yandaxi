@@ -13,6 +13,7 @@ FILES = ["INSTALL.txt", "LICENSE", "THIRD_PARTY_NOTICES.md", "scripts/yandaxi.lu
 FILES += [f"scripts/lib/yandaxi_{module}.luau" for module in ("game", "phone", "places", "ride", "ui", "display", "atlas", "controls", "city")]
 MEDIA = "scripts/media/yandaxi/"
 FILES += [MEDIA + "pixel.png", MEDIA + "dev_ru.png", MEDIA + "dev_en.png"]
+FILES += [MEDIA + f"atlas_city_{lang}.png" for lang in ("ru","en")]
 FILES += [MEDIA + f"atlas_{lang}{page}.png" for lang in ("ru","en") for page in (1,2)]
 FILES += [MEDIA + f for f in ("order.wav", "Ober-LICENSE.txt", "VISE-LICENSE.txt", "OFL.txt")]
 IMAGES = {

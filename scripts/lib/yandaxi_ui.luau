@@ -104,7 +104,7 @@ local function distanceText(meters:number,estimate:boolean?,language:string?):st
 end
 
 local function cityOrder(order:any):boolean
-    return order.client~=nil or order.tripMeters~=nil or order.demand~=nil or order.urgent==true
+    return order.client~=nil
 end
 
 -- One extra VISE picture per language. Use the same clip API as the address
@@ -264,6 +264,10 @@ function UI.miniReceipt(ui:any,notice:any,language:string?)
         ui.draw_image(dir.."hud_bill_"..name..".png",x+left,y+top,w,h,1,1,1,1)
     end
     layer("card",0,0,392,184)
+    if bill.review then
+        local panel=cityPanel(ui,x,y,1,language)
+        panel.tile("review_"..bill.review,21,188)
+    end
     if bill.result=="bank" or bill.result=="wallet" then
         layer(bill.result,202,19,170,36)
         layer("plus",17,21,24,30)
@@ -380,7 +384,7 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
             local rating = string.format("%.2f",ride.rating)
             label(if language == "ru" then rating:gsub("%.",",") else rating,215,185,24)
         elseif not image("e04_new",111,171,272,28) then return false end
-        if ride.city or ride.locked~=nil then
+        if ride.city or ride.locked then
             local panel=cityPanel(ui,x,y,k,language)
             panel.tile(if ride.locked then "locked" elseif ride.economy then "economy" else "comfort",44,300)
             if ride.locked then panel.tile("lockNote",44,357) end
