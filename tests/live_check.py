@@ -56,35 +56,11 @@ class Staging(unittest.TestCase):
         self.assertIn(b'false,require("scenario"),130,100)', staged["scripts/yandaxi_live.luau"])
         self.assertEqual(staged["scripts/lib/scenario.luau"], (live.ROOT / "tests/scenario.luau").read_bytes())
 
-    @patch("live.run", return_value=0)
-    def test_passenger_cli_and_staging(self, run):
-        before = files(self.source)
-        for kind, extra, roll in (("tipsy", [], "nil"), ("regular", ["--tip-roll", "1"], "1")):
-            argv = ["--source", str(self.source), "--seed", "130", "--passenger", kind, *extra]
-            self.assertEqual(live.main(argv), 0)
-            runtime = self.runtime / kind
-            run.call_args.kwargs["prepare"](self.source, runtime, False)
-            staged = files(runtime)
-            entry = (runtime / "scripts/yandaxi_live.luau").read_text("ascii")
-            self.assertTrue(entry.endswith(f'false,require("scenario"),130,{roll},"{kind}")\n'))
-            self.assertNotIn("scripts/.data/yandaxi.json", staged)
-            self.assertIn("scripts/lib/scenario.luau", staged)
-        self.assertEqual(files(self.source), before)
-
     @patch("live.run")
-    def test_passenger_rejected_before_copy(self, run):
-        injection = 'tipsy"); error("injected") --'
+    def test_removed_option_cannot_start_game(self, run):
         with patch("sys.stderr"):
-            for argv in (["--passenger", "tipsy"], ["--seed", "0", "--passenger", "regular"],
-                         ["--seed", "1", "--passenger", "Tipsy"], ["--seed", "1", "--passenger", injection]):
-                with self.subTest(argv=argv):
-                    self.assertEqual(live.main(argv), 2)
+            self.assertEqual(live.main(["--seed", "130", "--passenger", "regular"]), 2)
         run.assert_not_called()
-        for seed, kind in ((None, "regular"), (1, ""), (1, "tipsy "), (1, True), (1, 1),
-                           (1, ["tipsy"]), (1, "unknown"), (1, injection)):
-            with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, "passenger"):
-                live.stage(self.source, self.runtime, seed=seed, passenger=kind)
-        self.assertEqual(files(self.runtime), {})
 
     @patch("live.run")
     def test_main_reports_errors_without_a_verdict(self, run):
@@ -269,17 +245,14 @@ class Monitor(unittest.TestCase):
         check([], RECEIPT, 0)
         check(["--seed", "130"], RECEIPT | dict(preset=base), 0)
         check(["--seed", "130"], RECEIPT | dict(preset=base | dict(tipRoll=1)), 1)
-        for kind, roll, wrong in (("regular", 3, 6), ("tipsy", 28, 29)):
-            argv = ["--seed", "130", "--tip-roll", "1", "--passenger", kind]
-            preset = base | dict(tipRoll=1, passenger=kind)
-            result = RECEIPT | dict(preset=preset, passenger=kind, passengerRoll=roll)
-            check(argv, result, 0)
-            check(argv, RECEIPT, 1)
-            for change in (dict(seed=131), dict(tipRoll=2), dict(tipRoll=True), dict(pickup=2),
-                           dict(destination=3), dict(passenger="other")):
-                check(argv, result | dict(preset=preset | change), 1)
-            for change in (dict(passenger="other"), dict(passengerRoll=wrong), dict(passengerRoll=float(roll))):
-                check(argv, result | change, 1)
+        argv = ["--seed", "130", "--tip-roll", "1"]
+        preset = base | dict(tipRoll=1)
+        result = RECEIPT | dict(preset=preset)
+        check(argv, result, 0)
+        check(argv, RECEIPT, 1)
+        for change in (dict(seed=131), dict(tipRoll=2), dict(tipRoll=True), dict(pickup=2),
+                       dict(destination=3)):
+            check(argv, result | dict(preset=preset | change), 1)
 
     def test_timeout_does_not_stop_process_or_accept_late_pass(self):
         self.write(status="RUNNING", phase="waiting for free roam")
@@ -305,7 +278,7 @@ class Package(unittest.TestCase):
             with patch.object(release, "ROOT", root), patch.object(release, "build_locale_plugin", return_value=b"stub"):
                 release.build(None, None)
             with zipfile.ZipFile(root / "dist" / release.NAME) as archive:
-                self.assertIn("scripts/media/yandaxi/caption_tipsy.png", archive.namelist())
+                self.assertEqual(sum("/caption_" in name for name in archive.namelist()), 8)
                 paths = "\n".join(archive.namelist()) + "\n" + archive.read("Install.ps1").decode("utf-8-sig")
                 self.assertNotRegex(paths.lower(), r"tests[/\\]|contributing\.md|live[_\.]|yandaxi_live|[/\\]\.data[/\\]")
 

@@ -20,15 +20,13 @@ return function(options, places, nextDispatch, nextRandom)
     assert(type(nextDispatch)=="function" and type(nextRandom)=="function", "missing defaults")
     for key in options do
         assert(key=="seed" or key=="pickup" or key=="destination" or key=="tipRoll"
-            or key=="passenger" or key=="urgency", "unknown option")
+            or key=="urgency", "unknown option")
     end
     local seed = integer(options.seed, 1, 2147483646, "seed")
     local a, b = point(places, options.pickup), point(places, options.destination)
     assert(a.label~=b.label and (a.x~=b.x or a.y~=b.y or a.z~=b.z), "duplicate stops")
     local tip = options.tipRoll
     if tip~=nil then integer(tip, 1, 100, "tipRoll") end
-    local passenger = options.passenger
-    assert(passenger==nil or passenger=="tipsy" or passenger=="regular", "invalid passenger")
     local urgency = options.urgency
     assert(urgency==nil or urgency=="urgent" or urgency=="ordinary", "invalid urgency")
     -- One independent Park-Miller draw from the original seed, before Ride advances it.
@@ -49,12 +47,6 @@ return function(options, places, nextDispatch, nextRandom)
         if low==1 and high==100 and tip~=nil then return tip end
         -- Park-Miller with an exact integer intermediate in Luau.
         seed = (seed * 48271) % 2147483647
-        -- Replace just the boarding result, keeping the next seeded tip draw in place.
-        if low==1 and high==30 and passenger~=nil then
-            local roll = if passenger=="tipsy" then 28 else 3 -- quiet regular
-            passenger = nil
-            return roll
-        end
         return low + seed % (high-low+1)
     end
     local function drawUrgency(low, high)

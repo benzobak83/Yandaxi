@@ -5,7 +5,7 @@ local Ride = require("../scripts/lib/yandaxi_ride")
 local start = require("./live")
 local scenario = require("./scenario")
 
-local function simulate(mode, mutate, seed, tipRoll, passenger)
+local function simulate(mode, mutate, seed, tipRoll)
     local s = create()
     s.x,s.y,s.nodes = 1715.5,174.1,true
     local tick, report, spawned, current
@@ -74,25 +74,7 @@ local function simulate(mode, mutate, seed, tipRoll, passenger)
         current = Ride.new(world,ratings,saveRatings,random)
         return current
     end
-    if mode=="wrong-chat" then
-        controller.step = function(r,...)
-            local event,err = Ride.step(r,...)
-            if r.phase=="drive" then r.chat = "coffee" end
-            return event,err
-        end
-    end
-    local preset = seed and scenario
-    if mode=="wrong-roll" then
-        preset = function(...)
-            local dispatch,draw = scenario(...)
-            return dispatch,function(low,high)
-                local roll = draw(low,high)
-                if low==1 and high==30 then return if passenger=="tipsy" then 29 else 6 end
-                return roll
-            end
-        end
-    end
-    start(host,adapter,controller,mode=="allowed" or mode=="unknown",preset,seed,tipRoll,passenger)
+    start(host,adapter,controller,mode=="allowed" or mode=="unknown",seed and scenario,seed,tipRoll)
     for _=1,1500 do
         tick(0.1)
         if s.leaves>0 and mode~="no-exit" then
@@ -136,24 +118,6 @@ assert(invalid.status=="FAIL" and invalid.payments==0)
 local a,b = simulate("normal",nil,130),simulate("normal",nil,130)
 assert(a.status=="PASS" and b.status=="PASS" and a.amount==b.amount)
 print("PASS one seeded live offer, with and without tips, invalid inputs never pay")
-
-for _,kind in {"tipsy","regular"} do
-    local result = simulate("normal",nil,130,100,kind)
-    assert(result.status=="PASS" and result.amount==32,tostring(result.message))
-    assert(result.preset.passenger==kind and result.passenger==kind)
-    assert(result.passengerRoll==(if kind=="tipsy" then 28 else 3))
-    local seeded = simulate("normal",nil,130,nil,kind)
-    assert(seeded.status=="PASS" and seeded.amount==a.amount)
-    for _,mode in {"wrong-chat","wrong-roll"} do
-        local mismatch = simulate(mode,nil,130,1,kind)
-        assert(mismatch.status=="FAIL" and mismatch.payments==0)
-        assert(string.find(mismatch.message,"passenger mismatch",1,true),mismatch.message)
-        if mode=="wrong-chat" then assert(mismatch.passenger=="regular") end
-    end
-end
-local unknown = simulate("normal",nil,130,1,"unknown")
-assert(unknown.status=="FAIL" and unknown.payments==0)
-print("PASS requested and observed passenger, chat mismatch and invalid preset never pay")
 
 local function failed(mode,reason,mutate)
     local result = simulate(mode,mutate)

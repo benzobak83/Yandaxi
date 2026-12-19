@@ -4,7 +4,6 @@ local OFFER, STALL = 15, 30
 local EPSILON = 1e-6
 local TIP = 2
 local chatter = {"coffee", "music"}
-local tipsyLines = {"tipsy", "tipsy2", "tipsy3"}
 local quality = {
     {loss=0.20, stars=1, chance=0},
     {loss=0.10, stars=2, chance=5},
@@ -24,7 +23,7 @@ function Ride.new(world, ratings, saveRatings, random)
     ratings = ratings or ""
     return {world=world, phase="home", id=0, income=0, amount=32, remaining=0,
         ratings=ratings, rating=average(ratings), saveRatings=saveRatings, random=random or math.random,
-        history={}, count=0, cursor=1, tipsyIndex=1, sound=true, economy=false}
+        history={}, count=0, cursor=1, sound=true, economy=false}
 end
 
 function Ride.active(r)
@@ -43,7 +42,7 @@ end
 -- Wait for a stop before requesting exit, and never settle this order.
 local function cancel(r, reason)
     r.confirm, r.chat = nil, nil
-    if table.find(chatter,r.caption) or table.find(tipsyLines,r.caption) then
+    if table.find(chatter,r.caption) then
         r.caption, r.captionTime = nil, nil
     end
     r.world.clearRoutes()
@@ -184,9 +183,8 @@ local function board(r, dt)
         r.health = w.health()
         r.motion = {time=0,fast=0,turn=0,cooldown=0,strikes=0}
         if not r.greeted then r.greeted = speak(r,"hello","hello") end
-        local roll = r.random(1,30)
-        -- Regular rolls cycle through coffee, music and silence (index 0).
-        r.chat = if roll>=28 then "tipsy" else chatter[roll%3]
+        -- The third outcome leaves the ride quiet.
+        r.chat = chatter[r.random(1,3)]
         r.bumped = false
         r.damageTimer, r.lastHealth, r.complaintTimer = 0,r.health,0
         r.distance = w.range(true)
@@ -437,12 +435,7 @@ local function update(r, player, dt, command)
             speak(r,complaint,"grumble")
             r.complaintTimer = 6
         elseif r.chat and r.elapsed+EPSILON>=9 then
-            if r.chat=="tipsy" then
-                r.caption = tipsyLines[r.tipsyIndex]
-                r.tipsyIndex = r.tipsyIndex % #tipsyLines + 1
-            else
-                r.caption = r.chat
-            end
+            r.caption = r.chat
             r.captionTime, r.chat = 3.5, nil
         end
     elseif phase == "exit" then

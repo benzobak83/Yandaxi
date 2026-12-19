@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.5-pax.4 ? Local test build
+
+- Removed the drunk passenger variant and its three lines. Regular chatter, greetings and driving complaints remain.
+
 ## 0.4.5-pax.3 · Local test build
 
 - After the first failed pickup, the taxi requests a new pedestrian near the stop. The game has six seconds to load the replacement before other pedestrians become eligible again.
