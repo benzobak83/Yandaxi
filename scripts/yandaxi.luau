@@ -101,6 +101,8 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
     local lastHud, viewportValid = -math.huge, false
     local interrupted, drawFailed, exiting = false, false, false
     local pendingCleanup, hint, showCaption = false, false, false
+    local missionSince
+    local MISSION_GRACE_MS = 2000
     local passengerMarker
     local message = buffer.create(128)
     local call = native.call
@@ -357,7 +359,29 @@ local function install(host, GameUI, PhoneApp, Phone, UI, Ride, Game, random, di
             return
         end
         local changed = character and (character ~= ped or generation ~= key)
-        if pendingCleanup or changed or not valid or loading or g.mission_flag() ~= false then
+        local unsafe = pendingCleanup or changed or not valid or loading
+        local mission
+        if not unsafe then mission = g.mission_flag() end
+        -- A nearby encounter can briefly assert the mission flag. Hold the
+        -- existing drive only. Never advance the ride or pay during the hold.
+        if mission == true and ride.phase == "drive" then
+            if not missionSince then
+                missionSince = now
+                Ride.trace(ride,"mission_hold","mission=true")
+                reset()
+            end
+            if now - missionSince < MISSION_GRACE_MS then return end
+        end
+        if missionSince and mission == false then
+            Ride.trace(ride,"mission_clear","mission=false ms="..tostring(now-missionSince))
+        end
+        missionSince = nil
+        if unsafe or mission ~= false then
+            if Ride.active(ride) then
+                local reason = if changed or not valid then "session" elseif loading then "loading"
+                    elseif pendingCleanup then "offline" else "mission"
+                Ride.trace(ride,"reset","reason="..reason.." mission="..tostring(mission),unsafe)
+            end
             miniReceipt = nil
             Ride.reset(ride,changed or not valid)
             if not loading and not changed and valid then

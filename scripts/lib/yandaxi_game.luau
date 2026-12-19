@@ -573,6 +573,24 @@ function Game.new(host, dispatch)
         return speed >= 0 and speed < 0.3
     end
 
+    -- Sample only on transitions. A changed save can reuse old cab handles.
+    function world.rideEvent(event,phase,seat,details,unsafe)
+        local posText, speedText = "?", "?"
+        local checked, valid = false, false
+        if not unsafe then checked, valid = pcall(exists,cab) end
+        if checked and valid then
+            local ok, coords = pcall(function()
+                local p = position(cab)
+                return string.format("%.1f,%.1f,%.1f",p.x,p.y,p.z)
+            end)
+            if ok then posText = coords end
+            local got, speed = pcall(call,"ENTITY::GET_ENTITY_SPEED","h->f32",cab)
+            if got and type(speed)=="number" then speedText = string.format("%.2f",speed) end
+        end
+        host.log(string.format("[Yandaxi] ride %s %s phase=%s route=%s->%s seat=%s pos=%s mps=%s",
+            event,details,phase,tostring(world.from),tostring(world.to),tostring(seat),posText,speedText))
+    end
+
     function world.range(toDestination)
         return distance(position(cab), if toDestination then destination else pickup)
     end

@@ -858,6 +858,95 @@ for _,mode in {"measured","broken","late","unknown","damaged","paused"} do
 end
 print("PASS City sampled path and deadline through phone, fallback, pause, driving fault and uncertain credit")
 
+for _,mode in {"clear","sustained","session","loading","unknown","lost","log failure","stopped","arrived","retry"} do
+    local p=rig("ru")
+    local s=p.sim
+    s.random=function(low) return low end
+    p.init(nil,nil,true)
+    p.begin()
+    p.finish()
+    press(p,"A")
+    p.step(3400)
+    press(p,"A")
+    s.at(1)
+    p.step(4300)
+    s.inside,s.walking,s.sitting=true,false,2
+    p.step()
+    local ride=p.view
+    assert(ride.phase=="drive")
+    local stopped,remaining,gps=s.stopped,ride.seconds,s.routes[2]
+    assert(gps and #s.routes==2)
+    s.speed=15
+    if mode=="lost" then
+        s.inside,s.walking,s.sitting=false,true,nil
+        p.step(0)
+        p.step(0)
+        p.step(2200)
+        local log=table.concat(p.logs,"\n")
+        local _,count=string.gsub(log,"ride seat_missing","")
+        assert(count==1 and string.find(log,"ride cancel reason=lost",1,true))
+        assert(s.writes==0 and s.leaves==0 and s.releases==1)
+        continue
+    end
+    if mode=="log failure" then p.host.log=function() error("logging unavailable") end end
+    p.mission=true
+    p.step()
+    if mode=="arrived" or mode=="retry" then s.at(2) end
+    local stationary=mode=="stopped" or mode=="loading" or mode=="arrived" or mode=="retry"
+    if stationary then s.speed=0 end
+    local early=mode=="session" or mode=="loading" or mode=="unknown"
+    p.step(if early then 500 else 1999)
+    assert(ride.phase=="drive" and ride.seconds==remaining and s.stopped==stopped)
+    assert(#s.routes==2 and s.routes[2]==gps)
+    assert(s.writes==0 and s.leaves==0 and s.releases==0)
+    if mode~="log failure" then
+        local log=table.concat(p.logs,"\n")
+        local _,count=string.gsub(log,"ride mission_hold","")
+        assert(count==1 and string.find(log,"mission=true phase=drive route=",1,true))
+        assert(string.find(log,"seat=2 pos=",1,true) and string.find(log,"mps=15.00",1,true))
+    end
+    if mode=="clear" or mode=="log failure" or mode=="retry" then
+        p.mission=false
+        p.step(1)
+        if mode=="retry" then
+            assert(ride.phase=="exit" and s.leaves==1 and s.writes==0)
+            p.step(8200)
+            assert(string.find(table.concat(p.logs,"\n"),"leave reason=arrival_retry",1,true))
+        else
+            assert(ride.phase=="drive" and s.releases==0 and s.leaves==0)
+            assert(s.stopped==stopped and #s.routes==2 and s.routes[2]==gps)
+            p.mission=true
+            p.step(500)
+            assert(ride.phase=="drive" and s.stopped==stopped and s.releases==0)
+            p.mission=false
+            s.speed=0
+            s.at(2)
+            p.step()
+        end
+        s.inside,s.walking,s.sitting=false,true,nil
+        p.step()
+        assert(ride.receipt and s.writes==1 and s.leaves==(if mode=="retry" then 2 else 1))
+        if mode=="clear" then
+            local log=table.concat(p.logs,"\n")
+            assert(string.find(log,"ride mission_clear",1,true) and string.find(log,"leave reason=arrival",1,true))
+        end
+    else
+        if mode=="session" then s.stale,s.load=true,2
+        elseif mode=="loading" then p.loading=true
+        elseif mode=="unknown" then p.mission=nil end
+        p.step(1)
+        assert(ride.phase=="home" and s.writes==0 and s.leaves==(if stationary then 1 else 0))
+        assert(not s.invalid and s.releases==(if mode=="session" then 0 else 1))
+        local reason=if mode=="session" or mode=="loading" then mode else "mission"
+        local log=table.concat(p.logs,"\n")
+        local _,leaves=string.gsub(log,"ride leave reason=reset","")
+        assert(leaves==s.leaves)
+        assert(string.find(log,"ride reset reason="..reason.." mission="..(if early then "nil" else "true"),1,true))
+        if mode=="loading" then assert(string.match(log,"leave reason=reset [^\n]+pos=%? mps=%?")) end
+    end
+end
+print("PASS mission grace, interrupted ride diagnostics, stale cab and single settlement")
+
 for _,decline in {false,true} do
     local p=rig()
     local s,drawn = p.sim,{}

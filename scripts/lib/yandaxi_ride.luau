@@ -33,6 +33,12 @@ function Ride.active(r)
     return r.phase ~= "home" and r.phase ~= "receipt"
 end
 
+function Ride.trace(r, event, details, unsafe)
+    if r.world.rideEvent then
+        pcall(r.world.rideEvent,event,r.phase,r.seat,details,unsafe)
+    end
+end
+
 local function clearRush(r)
     r.urgent, r.seconds, r.limit, r.rushWon = false, nil, nil, nil
 end
@@ -58,6 +64,7 @@ end
 -- Losing the driver's seat while moving is a cancellation, never a drop-off.
 -- Wait for a stop before requesting exit, and never settle this order.
 local function cancel(r, reason)
+    Ride.trace(r,"cancel","reason="..reason)
     r.confirm = nil
     r.world.clearRoutes()
     clearRush(r)
@@ -76,7 +83,11 @@ function Ride.reset(r, stale)
     if stale then
         r.world.forget()
     else
-        if r.passenger then pcall(r.world.leave) end
+        if r.passenger then
+            local ok, requested = pcall(r.world.leave)
+            -- The reset event already sampled the cab when safe.
+            if ok and requested then Ride.trace(r,"leave","reason=reset",true) end
+        end
         r.world.release()
     end
     local fresh = Ride.new(r.world,r.ratings,r.saveRatings,r.random,r.city)
@@ -287,7 +298,7 @@ local function board(r, dt, player)
         r.missedSamples, r.engineWear = 0,false
         r.damageTimer, r.complaintTimer = 0,0
         r.distance = w.range(true)
-        r.phase, r.reason, r.unseated = "drive", nil, 0
+        r.phase, r.reason, r.unseated, r.seatMissing = "drive", nil, 0, false
         r.elapsed = 0
         return
     end
@@ -395,7 +406,10 @@ local function update(r, player, dt, command)
     elseif phase == "cancel" then
         if not w.inCab() then return finish(r,r.cancelReason) end
         r.retry -= dt
-        if r.retry <= 0 and w.leave() then r.retry = 8 end
+        if r.retry <= 0 and w.leave() then
+            Ride.trace(r,"leave","reason="..r.cancelReason)
+            r.retry = 8
+        end
         return
     else
         local why = w.check(player, phase == "offer" or phase == "checking" or phase == "pickup")
@@ -503,13 +517,15 @@ local function update(r, player, dt, command)
         -- A seat lookup can lag behind the in-vehicle flag after boarding.
         local actual = w.passengerSeat(r.seat)
         if actual==nil then
+            if not r.seatMissing then Ride.trace(r,"seat_missing","mission=false") end
+            r.seatMissing = true
             r.unseated += dt
             if r.unseated >= STALL or (r.unseated >= 2 and w.clearOfVehicles()) then return cancel(r,"lost") end
             -- Keep the last seat for retries. A confirmed passenger can still
             -- reach the first stop on the very frame the deadline expires.
             if not r.urgent or not w.inCab() then return end
         else
-            r.seat, r.unseated = actual, 0
+            r.seat, r.unseated, r.seatMissing = actual, 0, false
         end
         local strikes = r.motion.strikes
         comfort(r,dt)
@@ -528,6 +544,7 @@ local function update(r, player, dt, command)
             r.rushWon = arrived and r.elapsed<=r.limit+EPSILON
         end
         if arrived and w.leave() then
+            Ride.trace(r,"leave","reason=arrival")
             r.phase, r.elapsed, r.retry, r.duration, r.confirm = "exit", 0, 8, r.elapsed, nil
             local unhappy = not r.rushWon and (r.damageLoss>0 or (not r.urgent and r.motion.strikes>0))
             r.farewell = if unhappy then "curt" else "bye"
@@ -553,7 +570,10 @@ local function update(r, player, dt, command)
             else cancel(r,"blocked") end
         elseif r.elapsed >= r.retry then
             r.reason = "move"
-            if ready and w.leave() then r.retry = r.elapsed + 8 end
+            if ready and w.leave() then
+                Ride.trace(r,"leave","reason=arrival_retry")
+                r.retry = r.elapsed + 8
+            end
         end
     end
     return nil
