@@ -23,6 +23,24 @@ YANDAXI TAXI 0.4.6-city.1   |   Windows x64   |   GTA VI 1.0.2.1
 пассажира. После оплаты поиск продолжится сам. Чтобы уйти с линии,
 откройте Yandaxi Taxi и нажмите Enter / A на чеке или Delete / X во время поиска.
 
+Спрос в районе подачи может повысить цену в 1,5–3 раза.
+Сумма на карточке уже учитывает спрос. Чаевые от $1 до $10
+возможны сверх неё. Значок «Постоянный» отмечает знакомого клиента.
+После хорошей поездки такие пассажиры чаще дают чаевые.
+Отзыв виден в чеке и в разделе «Доход».
+
+В этой локальной сборке можно включить эксперименты. В профиле
+нажмите Q и E вместе или ↑ на крестовине. Выбирайте строку
+клавишами Q / E или ← / →, меняйте Enter / A, сбрасывайте Delete / X.
+Backspace / B возвращает в профиль. Настройки действуют в этой сессии.
+Эксперименты добавляют дальние поездки, цену по пути и рейтингу,
+ограничение Комфорта по машине и срочные заказы. Они влияют на
+игровые деньги. Расстояния пока приблизительные. Если путь неизвестен,
+действуют обычные цены со спросом и без таймера. До принятия заказа
+нажмите Q / ←, чтобы снять срочность. При остановке в срок и оценке
+от 4 звёзд полученные чаевые умножаются на 3–10. Опоздание не снижает
+стоимость поездки.
+
 Для смены языка снова запустите Install.cmd и завершите установку.
 При обновлении установщик сохранит ваш order.wav
 и рейтинг. Для установки вручную включите enable_overlay = true в
@@ -49,6 +67,21 @@ With the phone away press Enter / A to accept, Delete / X to skip.
 Accept an order (Enter / A / ×) and follow the GPS. Wait for boarding.
 Orders resume after payment. To go offline, open Yandaxi Taxi and
 press Enter / A on the receipt or Delete / X while searching.
+
+Demand at pickup can raise the fare by 1.5 to 3 times. The offer
+already includes this increase. Tips of $1 to $10 are extra. Regular
+customers are more likely to tip after a good ride. See passenger
+feedback on the receipt and in Earnings.
+
+This local build includes optional experiments. In Profile press Q and E
+together or D-pad Up. Use Q / E or Left / Right to select, Enter / A to
+change, Delete / X to reset and Backspace / B to return. Settings last
+for this session. Experiments enable long trips, distance and rating
+pricing, vehicle eligibility for Comfort and rush trips. They affect
+in-game money. Distances are approximate. If no path is available, the
+regular fare with demand applies without a timer. Press Q / Left before
+accepting to remove urgency. Stopping on time with at least four stars
+multiplies earned tips by 3 to 10. Arriving late leaves the fare intact.
 
 Run Install.cmd again to update or change the language. The installer
 keeps your order.wav and rating.

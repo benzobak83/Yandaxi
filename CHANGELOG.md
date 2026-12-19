@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.6-city.1 · Local test build
+
+- Show pickup, passenger distance and the guaranteed fare separately on the phone and the driving card. Local demand can raise the fare up to threefold.
+- Remember satisfied customers, show their reviews in receipts and Earnings, and vary tips from $1 to $10.
+- Enable longer journeys, distance and rating pricing, vehicle classes and optional rush trips from Profile with Q + E or D-pad Up. These settings are experimental pending in-game calibration.
+
 ## 0.4.5-pax.5 · Local test build
 
 - Removed the drunk passenger variant and its three lines. Regular chatter, greetings and driving complaints remain.
