@@ -79,7 +79,7 @@ def stage(source, runtime, allow_mission=False):
         encoding="ascii")
 
 
-def _read_report(report, allow_mission):
+def _read_state(report):
     try:
         data = json.loads(report.read_bytes())
     except (OSError, ValueError, RecursionError):
@@ -88,7 +88,12 @@ def _read_report(report, allow_mission):
     state = data.get("result") if isinstance(data, dict) else None
     if not isinstance(state, dict) or state.get("status") not in ("RUNNING", "FAIL", "PASS"):
         return None
-    if state["status"] != "PASS":
+    return state
+
+
+def _read_report(report, allow_mission):
+    state = _read_state(report)
+    if not state or state["status"] != "PASS":
         return state
     trace = state.get("trace")
     if not isinstance(trace, list) or trace[-4:] != ["board", "drive", "exit", "receipt"]:
@@ -102,18 +107,18 @@ def _read_report(report, allow_mission):
     return state
 
 
-def _monitor(process, report, timeout, allow_mission):
+def _monitor(process, report, timeout, allow_mission, read_report=_read_report):
     deadline = time.monotonic() + timeout
     last = None
     while time.monotonic() < deadline:
         # Read once after observing exit too, in case the last tick wrote a verdict.
         exited = process.poll() is not None
-        state = _read_report(report, allow_mission)
+        state = read_report(report, allow_mission)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             break
         if state and state != last:
-            print(state, flush=True)
+            print({key: value for key, value in state.items() if key != "rows"}, flush=True)
             last = state
             if state["status"] in ("PASS", "FAIL"):
                 return 0 if state["status"] == "PASS" else 1
@@ -125,7 +130,7 @@ def _monitor(process, report, timeout, allow_mission):
     return 2
 
 
-def run(source, timeout, allow_mission):
+def run(source, timeout, allow_mission, *, prepare=None, read_report=_read_report):
     if timeout <= 0:
         print("Timeout must be positive.")
         return 2
@@ -139,7 +144,7 @@ def run(source, timeout, allow_mission):
         raise ValueError("Temporary files must be outside the source directory")
     runtime = Path(tempfile.mkdtemp(prefix="Yandaxi-live-", dir=temp))
     print(f"Test runtime: {runtime}", flush=True)
-    stage(source, runtime, allow_mission)
+    (prepare or stage)(source, runtime, allow_mission)
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("LARP_")}
     # Compiling a cold shader cache can take several minutes. Only test runs share it.
     cache.mkdir(parents=True, exist_ok=True)
@@ -156,7 +161,7 @@ def run(source, timeout, allow_mission):
                                    stdout=log, stderr=subprocess.STDOUT)
     print(f"PID {process.pid}. Select Player at the title screen. Close the test game normally when finished.", flush=True)
     report = runtime / "scripts/.data/yandaxi_live.json"
-    return _monitor(process, report, timeout, allow_mission)
+    return _monitor(process, report, timeout, allow_mission, read_report)
 
 
 if __name__ == "__main__":

@@ -98,20 +98,12 @@ def main():
         results[name] = dict(status=status, detail=detail)
         print(name, status, detail)
 
-    for name in ("ride", "phone", "scenario_check"):
+    for name in ("ride", "phone", "scenario_check", "geo_check", "live_check"):
         check(name, lambda: suite(name))
-    live = [ROOT / "tests" / f for f in ("live.py", "live.luau", "live_check.luau")]
-    if any(p.exists() for p in live):
-        def simulate():
-            if not all(p.is_file() for p in live):
-                raise ValueError("incomplete live runner")
-            return suite("live_check")
-        check("live_check", simulate)
-    else:
-        print("live_check SKIP (runner absent)")
-        results["live_check"] = dict(status="SKIP")
+    for name in ("live_check", "geo_check", "geo"):
+        check(name + ".py", lambda: command(sys.executable, "-B", f"tests/{name}.py").strip())
     check("analyze", lambda: command(tool("luau-analyze"), "scripts", "tests",
-                                      "tools/frames.luau", "project/dispatch.luau").strip())
+                                      "tools/frames.luau", "project/dispatch.luau", "project/experiments").strip())
     if args.dispatch:
         check("dispatch", lambda: command(tool("luau"), "project/dispatch.luau").strip())
     if args.zip:

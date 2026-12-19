@@ -1,10 +1,10 @@
 """GEO-01. Stage a synthetic fixture by default. Only --run starts a disposable game."""
 import argparse
 import json
+import math
 from pathlib import Path
 import shutil
 import tempfile
-from unittest.mock import patch
 
 import live
 
@@ -13,13 +13,54 @@ HERE = Path(__file__).resolve().parent
 PLACES = HERE.parent / "scripts/lib/yandaxi_places.luau"
 ENTRY = ('local geo = require("geo")\n'
          'geo.start(vise,require("yandaxi_game"),require("yandaxi_places"),"VISE",%s)\n')
-stage_live = live.stage
+
+
+def _number(value):
+    return type(value) in (float, int) and 0 <= value < math.inf
+
+
+def _valid_leg(leg, pickup):
+    if not isinstance(leg, dict) or not _number(leg.get("direct")):
+        return False
+    metric, attempts = leg.get("metric"), leg.get("attempts")
+    if not isinstance(metric, dict) or metric.get("unit") != "world" or not _number(metric.get("value")):
+        return False
+    if metric.get("source") == "radius":
+        # VISE serializes an empty Luau table as {}.
+        return (pickup and leg["direct"] <= 16 and attempts in ([], {}) and metric["value"] == 0
+                and metric.get("estimate") is False)
+    if not isinstance(attempts, list) or not attempts or not all(isinstance(p, dict) for p in attempts):
+        return False
+    p = attempts[-1]
+    return (metric.get("source") == "curve48" and metric.get("estimate") is True
+            and metric["value"] > 0 and p.get("status") == "measured" and p.get("deleted") is True
+            and p.get("orientation") in ("forward", "reverse") and _number(p.get("maxGap"))
+            and p["maxGap"] <= 50 and _number(p.get("sum48")) and p["sum48"] == metric["value"])
+
+
+def read_report(path, allow_mission):
+    state = live._read_state(path)
+    if not state or state.get("source") != "VISE" or state.get("allowMission") is not allow_mission:
+        return None
+    if state["status"] != "PASS":
+        return state
+    rows = state.get("rows")
+    names = ("short", "port", "far", "airfield")
+    if (type(state.get("failures")) is not int or state["failures"] != 0 or state.get("cleanupFailed")
+            or not (state.get("mission") is False or (allow_mission and state.get("mission") is True))
+            or not isinstance(rows, list) or len(rows) != len(names)):
+        return None
+    for row, name in zip(rows, names):
+        if (not isinstance(row, dict) or row.get("name") != name
+                or not _valid_leg(row.get("pickup"), True) or not _valid_leg(row.get("trip"), False)):
+            return None
+    return state
 
 
 def stage(source, runtime, allow_mission=False):
     if any(runtime.iterdir()):
         raise ValueError("GEO requires a new empty runtime")
-    stage_live(source, runtime, False)
+    live.stage(source, runtime, allow_mission)
     scripts = runtime / "scripts"
     entry = scripts / "yandaxi_live.luau"
     if list(scripts.glob("*.luau")) != [entry] or entry.resolve() != entry:
@@ -84,5 +125,5 @@ if __name__ == "__main__":
         check_stage()
     else:
         # live.run owns the disposable profile, launch environment and timeout.
-        with patch.object(live, "stage", stage):
-            raise SystemExit(live.run(args.run.resolve(strict=True), args.timeout, args.allow_mission))
+        raise SystemExit(live.run(args.run.resolve(strict=True), args.timeout, args.allow_mission,
+                                  prepare=stage, read_report=read_report))
