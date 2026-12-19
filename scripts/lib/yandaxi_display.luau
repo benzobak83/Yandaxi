@@ -156,6 +156,8 @@ function Display.new(host,atlas)
             UI.miniReceipt(surface,pin,language)
         elseif mode=="banner" then
             UI.banner(surface,ride,1920,1080,language)
+        elseif mode=="timer" then
+            UI.timer(surface,ride,1920,1080,language)
         elseif mode=="marker" then
             UI.passengerMarker(surface,pin)
         elseif mode=="caption" then
