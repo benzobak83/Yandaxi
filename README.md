@@ -8,7 +8,7 @@ Drive your own car as a taxi in GTA VI story mode. Open the yellow app with the 
 
 <a href="https://benzobak83.github.io/Yandaxi/"><img src="docs/img/en/home.png" width="24%" alt="Go online"> <img src="docs/img/en/offer.png" width="24%" alt="Trip from Key Lento Mini-Mart to The Rusty Anchor"> <img src="docs/img/en/drive.png" width="24%" alt="GPS distance to drop-off"> <img src="docs/img/en/receipt.png" width="24%" alt="Five stars and $34 including a tip"></a>
 
-**Local 0.4.6-city.9** adds four short driving notifications. It supports motorcycles with a free passenger seat and fixes seat detection in two-seaters. It includes high demand, returning passengers, reviews and variable tips of $1–10. Long trips, distance and rating pricing, vehicle classes and rush orders are on by default. See [settings and controls](INSTALL.txt). The features below describe the public 0.4.5-beta.2 release.
+**Local 0.4.6-city.10** prefers the front passenger seat and retries boarding at another free door. It includes four short driving notifications. It supports motorcycles with a free passenger seat and fixes seat detection in two-seaters. It includes high demand, returning passengers, reviews and variable tips of $1–10. Long trips, distance and rating pricing, vehicle classes and rush orders are on by default. See [settings and controls](INSTALL.txt). The features below describe the public 0.4.5-beta.2 release.
 
 - **Choose your fare.** Drive Economy for $24 or Comfort for $32. Routes draw from 362 stops.
 - **Earn your stars.** Passengers chat, complain about rough driving and can leave a $2 tip.

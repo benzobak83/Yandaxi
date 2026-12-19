@@ -1,4 +1,4 @@
-YANDAXI TAXI 0.4.6-city.9   |   Windows x64   |   GTA VI 1.0.2.1
+YANDAXI TAXI 0.4.6-city.10   |   Windows x64   |   GTA VI 1.0.2.1
 
 РУССКИЙ
 
@@ -27,8 +27,9 @@ YANDAXI TAXI 0.4.6-city.9   |   Windows x64   |   GTA VI 1.0.2.1
 Примите заказ (Enter / A / ×) и следуйте по GPS. Мод заранее готовит
 пассажира у места подачи. Если вся площадка в кадре, поверните камеру,
 чтобы освободить место для его появления. С первой остановки в зоне
-подачи на посадку даётся 30 секунд. Если пассажир застрял,
-мод запросит замену. При отмене по таймеру оплаты нет.
+подачи на посадку даётся 30 секунд. Оставьте проход к передней
+пассажирской двери. Если посадка не удалась, клиент попробует
+другое свободное место. При отмене по таймеру оплаты нет.
 После оплаты поиск продолжится сам. Чтобы уйти с линии,
 откройте Yandaxi Taxi и нажмите Enter / A на чеке или Delete / X во время поиска.
 
@@ -82,8 +83,9 @@ The receipt takes priority.
 Accept an order (Enter / A / ×) and follow the GPS. The passenger is prepared
 as you approach. If the entire pickup area is in view, turn the camera
 to leave room for the passenger to appear off screen. Boarding has a single
-30-second limit from the first stop in the pickup zone. If the passenger
-gets stuck, the app requests a replacement. A timeout cancels without payment.
+30-second limit from the first stop in the pickup zone. Leave room at the
+front passenger door. If entry fails, the passenger tries another available
+seat. A timeout cancels the order without payment.
 Orders resume after payment. To go offline, open Yandaxi Taxi and
 press Enter / A on the receipt or Delete / X while searching.
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.6-city.10 · Local test build
+
+- Prefer the front passenger seat in every car and check for occupants before boarding.
+- If a door is blocked or another passenger takes the seat, try another available seat with the same customer. The original 30-second limit still applies.
+
 ## 0.4.6-city.9 · Local test build
 
 - Show a four-second card when an order is cancelled, the driver goes offline automatically, the passenger cannot reach the vehicle or a rush deadline passes. Folded-phone notices share the receipt area and leave incoming orders visible.
