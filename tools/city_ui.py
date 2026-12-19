@@ -139,6 +139,23 @@ def build(ru):
     tile("rushOnly", 154, 38)
     box(0, 0, 154, 38, "#ffebdc", 14)
     text(("Срочно", "Rush"), 77, 18, 20, 140, RUST)
+    tile("won", 154, 38)
+    box(0, 0, 154, 38, "#e4f6ed", 14)
+    text(("Успели", "On time"), 77, 18, 20, 140, GREEN)
+    tile("ecoOnly", 128, 34)
+    box(0, 0, 128, 34, GRAY, 15)
+    text(("Только Эконом", "Economy only"), 64, 16, 17, 120)
+    tile("declineRush", 350, 48)
+    box(0, 0, 350, 48, "#252528", 16)
+    for left in (18, 75):
+        box(left, 9, 36, 30, "#ffdc2c", 7)
+    text(("Q", "Q"), 36, 22, 21, 30)
+    text(("/", "/"), 64, 23, 21, 18, "white")
+    # PT Sans Bold has no left arrow glyph.
+    ox, oy, _, _ = cells["declineRush"]
+    for points in [[(85, 24), (102, 24)], [(92, 17), (85, 24), (92, 31)]]:
+        draw.line([((ox+px)*2, (oy+py)*2) for px, py in points], fill=INK, width=5, joint="curve")
+    text(("Снять срочность", "Decline rush only"), 227, 23, 23, 216, "white")
     return sheet, cells
 
 
