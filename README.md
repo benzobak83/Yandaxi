@@ -11,7 +11,7 @@ Drive your own car or motorcycle as a taxi in GTA VI story mode. Open the yellow
 **[Explore 0.4.6-beta.1](RELEASE.md#english)** · [Settings and controls](INSTALL.txt). The demo and screenshots show an earlier version.
 
 - **Choose your fare.** Routes draw from 362 stops. Compare pickup and passenger distances and see the price including local demand.
-- **Earn your stars.** Regular customers tip more often on good rides. Stop on time and complete a rush order for five stars.
+- **Earn your stars.** Stop on time and complete a rush order for five stars and a chance at a larger tip.
 - **Keep driving with the phone closed.** The mini receipt and next offer can appear together. Reopen receipts and reviews in Earnings.
 
 ## Installation

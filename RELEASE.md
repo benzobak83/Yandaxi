@@ -13,7 +13,6 @@
 | Два расстояния | В телефоне и на карточке справа внизу подача отделена от пути с клиентом. В цену за километры входит только путь с пассажиром. Появились дальние заказы. |
 | Спрос ×1,5, ×2 или ×3 | На спрос влияют район подачи, утренний и вечерний часы пик и дождь. Загруженные районы меняются каждые два игровых часа. Надбавка уже в цене. |
 | «Эконом» и «Комфорт» | При известном пути цена зависит от километража и рейтинга водителя. «Комфорт» добавляет 20%. На части машин доступен только «Эконом». |
-| Имя и отметка «Постоянный» | Мод запоминает до шести клиентов после оплаченных поездок на 4–5 звёзд. При следующей хорошей поездке они чаще дают чаевые. |
 | Чаевые и отзывы | Сверх цены можно получить $1–10. В чеке и разделе «Доход» пассажир может похвалить водителя или объяснить, что ему не понравилось. |
 
 Например, при поездке на 2 км в «Экономе» с коэффициентом рейтинга ×1 и спросом ×2 вы увидите **$64**. Чаевые прибавятся после высадки.
@@ -46,7 +45,7 @@
 
 Если экран игрового телефона недоступен, приложение откроется в компактном виде. Подсказки меняются при переключении между клавиатурой и геймпадом. Для своего сигнала замените `scripts/media/yandaxi/order.wav` на WAV PCM, 16 бит, моно, 44,1 кГц.
 
-В профиле нажмите **Q + E** или **↑** на крестовине. Дальние поездки, расчёт цены по пути и рейтингу, ограничения по машине и срочные заказы по умолчанию включены. В меню можно менять режим, срочность, спрос и появление постоянных клиентов до конца сессии. **Q / E** или **← / →** выбирают строку, **Enter / A** меняет значение, **Delete / X** сбрасывает настройки.
+В профиле нажмите **Q + E** или **↑** на крестовине. Дальние поездки, расчёт цены по пути и рейтингу, ограничения по машине и срочные заказы по умолчанию включены. В меню можно менять режим, срочность и спрос до конца сессии. **Q / E** или **← / →** выбирают строку, **Enter / A** меняет значение, **Delete / X** сбрасывает настройки.
 
 **Ограничения беты.** Расстояния приблизительные. Если нет надёжного замера пути или эксперименты выключены, действуют $24 за «Эконом» и $32 за «Комфорт» с поправкой на спрос, без таймера. Начало миссии прерывает заказ без оплаты. Если зачисление не подтверждено, проверьте BuckMe и наличные. Повторного платежа не будет.
 
@@ -71,7 +70,6 @@ See how far you’ll drive to pick someone up, how far they’re going and what 
 | Two distances | The phone and driving card show pickup and passenger distances separately. Only the passenger leg counts toward distance pricing. Longer trips are now available. |
 | Demand ×1.5, ×2 or ×3 | Pickup district, morning and evening peaks, and rain can raise the fare. Busy districts rotate every two in-game hours. The quote includes the increase. |
 | Economy and Comfort | With a measured route, distance and driver rating affect the fare. Comfort adds 20%. Some vehicles qualify for Economy only. |
-| Names and regulars | After confirmed payment on a four- or five-star trip, the app remembers up to six customers. Regulars are more likely to tip on another good ride. |
 | Tips and reviews | Passengers can add $1–10 and leave praise or a complaint on the receipt and in Earnings. |
 
 For example, a 2 km Economy trip with a ×1 rating factor and ×2 demand pays **$64** before tips.
@@ -97,7 +95,7 @@ For example, a 2 km Economy trip with a ×1 rating factor and ×2 demand pays **
 
 The app switches to a compact view when the phone display is unavailable. Prompts follow your keyboard or controller. For a custom alert, replace `scripts/media/yandaxi/order.wav` with a 16-bit mono PCM WAV at 44.1 kHz.
 
-**Session settings.** In Profile press **Q + E** or **D-pad Up**. Long trips, distance and rating pricing, vehicle restrictions and rush orders start enabled. Adjust the experimental mode, urgency, demand or regulars with **Q / E** or **Left / Right** to select, **Enter / A** to change and **Delete / X** to reset.
+**Session settings.** In Profile press **Q + E** or **D-pad Up**. Long trips, distance and rating pricing, vehicle restrictions and rush orders start enabled. Use **Q / E** or **Left / Right** to select the experimental mode, urgency or demand. Press **Enter / A** to change the value or **Delete / X** to reset.
 
 **Beta limitations.** Distances are approximate. Without a reliable route measurement or with experiments off, Economy pays $24 and Comfort $32, adjusted for demand, without a timer. Starting a mission ends the order without payment. If payment is unconfirmed, check BuckMe and cash. The app won’t retry a payment.
 
