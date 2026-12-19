@@ -155,9 +155,11 @@ local function create()
         if name == "VEHICLE::GET_PED_IN_VEHICLE_SEAT" then
             if b == -1 then return sim.driver end
             assert(b>=0 and b<sim.seats,"nonexistent passenger seat")
-            return if sim.sitting == b then fare else nil
+            return if sim.sitting == b then fare elseif sim.occupant==b then "another ped" else nil
         end
         if name == "VEHICLE::IS_THIS_MODEL_A_CAR" then return not sim.notCar end
+        if name == "VEHICLE::IS_THIS_MODEL_A_BIKE" then return sim.bike==true end
+        if name == "VEHICLE::IS_THIS_MODEL_A_BICYCLE" then return sim.bicycle==true end
         if name == "VEHICLE::GET_NUMBER_OF_VEHICLE_DOORS" then
             if sim.missing==name then error("door count unavailable") end
             return sim.doors
@@ -171,8 +173,12 @@ local function create()
             return if name == "VEHICLE::GET_VEHICLE_BODY_HEALTH" then sim.body else sim.engine
         end
         if name == "VEHICLE::IS_VEHICLE_SEAT_FREE" then
+            if b==-2 then
+                assert(sim.seats==1)
+                return not sim.occupied[0]
+            end
             assert(b>=0 and b<sim.seats,"nonexistent seat lookup")
-            return not sim.occupied[b]
+            return not sim.occupied[b] and not sim.indexBusy
         end
         if name == "VEHICLE::IS_SEAT_WARP_ONLY" then return sim.warp[b] == true end
         if name == "ENTITY::GET_ENTITY_COORDS" then
@@ -339,6 +345,12 @@ local function create()
         if name == "PED::IS_PED_SITTING_IN_VEHICLE" then return not sim.bump and sim.inside == true and b == cab end
         if name == "PED::IS_PED_IN_VEHICLE" then return sim.inside == true and b==cab end
         if name == "PED::IS_PED_IN_ANY_VEHICLE" then return sim.inside==true or sim.train==true end
+        if name == "TASK::TASK_WARP_PED_INTO_VEHICLE" then
+            assert(a==fare and b==cab and c==0 and sig=="h,h,i32->" and sim.warp[0])
+            assert(sim.speed==0 and sim.walking and not sim.occupied[0] and sim.occupant~=0)
+            table.insert(sim.entered,c)
+            return
+        end
         if name == "TASK::TASK_ENTER_VEHICLE" then
             assert(b == cab and d>=0 and d<sim.seats and not sim.occupied[d] and not sim.warp[d] and f == 0)
             table.insert(sim.entered,d)

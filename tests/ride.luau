@@ -1417,13 +1417,62 @@ for _,mode in {"two","coupe","rearFull","rearWarp","noDoorCount","left","retry"}
     complete(s)
     assert(r.phase=="checking" and s.writes==1 and s.releases==1 and s.leaves==1)
 end
-for _,mode in {"occupied","warp"} do
+for _,mode in {"indexBusy","direct","bikeLeft","bikeRight","bikeDirect"} do
     local s,r=rig()
     s.seats,s.doors=1,2
-    s[mode][0]=true
-    s.tick(0,"accept")
-    assert(r.phase=="home" and r.reason=="full" and #s.routes==0 and #s.entered==0)
+    s.bike=mode:sub(1,4)=="bike"
+    s.notCar,s.indexBusy=s.bike,mode=="indexBusy"
+    s.warp[0]=mode=="direct" or mode=="bikeDirect"
+    s.accept()
+    s.at(1)
+    local side=if mode=="bikeLeft" then -1 else 1
+    s.fx=s.x+side*5
+    s.tick()
+    assert(r.phase=="board" and r.seat==0 and #s.entered==0)
+    assert((s.target-s.x)*side>0 and (s.targetY<s.y)==s.bike)
+    s.fx,s.fy,s.speed=s.target,s.targetY,2
+    s.tick()
+    assert(#s.entered==0)
+    s.speed=0
+    s.tick()
+    assert(#s.entered==1 and s.entered[1]==0 and r.phase=="board")
+    s.inside,s.walking=true,false
+    s.tick()
+    assert(r.phase=="board" and s.writes==0)
+    s.sitting=0
+    s.tick()
+    assert(r.phase=="drive" and s.driver==s.player)
+    complete(s)
+    assert(s.writes==1 and s.leaves==1)
 end
+for _,mode in {"occupied","occupant","bikeOccupied","solo","bicycle","missingWarp"} do
+    local s,r=rig()
+    s.seats,s.doors=1,2
+    s.bike=mode=="bikeOccupied" or mode=="solo" or mode=="bicycle"
+    s.notCar,s.bicycle=s.bike,mode=="bicycle"
+    if mode=="solo" then s.seats=0 end
+    if mode=="occupant" then s.occupant,s.indexBusy=0,true end
+    if mode=="missingWarp" then s.warp[0],s.missing=true,"TASK::TASK_WARP_PED_INTO_VEHICLE" end
+    s.occupied[0]=mode=="occupied" or mode=="bikeOccupied"
+    s.tick(0,"accept")
+    local reason=if mode=="solo" or mode=="bicycle" then "vehicle" else "full"
+    assert(r.phase=="home" and r.reason==reason and #s.routes==0 and #s.entered==0)
+end
+do
+    local s,r=rig()
+    s.seats,s.warp[0],s.bike,s.notCar=1,true,true,true
+    s.accept()
+    s.at(1)
+    s.fx=s.x-5
+    s.tick()
+    s.fx,s.fy,s.occupant=s.target,s.targetY,0
+    s.tick()
+    assert(r.phase=="board" and #s.entered==0 and s.writes==0)
+    s.occupant=nil
+    s.tick()
+    assert(#s.entered==1 and s.writes==0)
+end
+print("PASS single-seat fallback, direct placement, both pillion sides, occupancy, solo and bicycle rejection")
 print("PASS two-seaters, front approach and retry, coupe priority, occupied or unreachable seats, drop-off and payout")
 
 do

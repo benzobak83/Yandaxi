@@ -130,7 +130,7 @@ function Game.new(host, dispatch)
     local cab, fare, bucket
     local comfort, demand
     local searches = 0
-    local capacity, frontFirst = 0, false
+    local capacity, frontFirst, bike, single = 0, false, false, false
     local pickup, destination, pendingSpawn
     local seenWalkers = {}
     local missed = {}
@@ -154,10 +154,21 @@ function Game.new(host, dispatch)
     end
 
     local function free(seat)
-        -- Missing seats can report as free. Seat 0 is the front passenger.
-        return seat>=0 and seat<capacity
-            and call("VEHICLE::IS_VEHICLE_SEAT_FREE", "h,i32->b", cab, seat) == true
-            and call("VEHICLE::IS_SEAT_WARP_ONLY", "h,i32->b", cab, seat) == false
+        if seat<0 or seat>=capacity then return false end
+        -- Only with exactly one passenger can "any passenger" (-2) identify seat 0.
+        local vacant = call("VEHICLE::IS_VEHICLE_SEAT_FREE", "h,i32->b", cab, seat)
+        if vacant~=true and not (single and vacant==false
+            and call("VEHICLE::IS_VEHICLE_SEAT_FREE", "h,i32->b", cab, -2)==true) then return false end
+        local direct = call("VEHICLE::IS_SEAT_WARP_ONLY", "h,i32->b", cab, seat)
+        if single or bike or direct then
+            local occupant = call("VEHICLE::GET_PED_IN_VEHICLE_SEAT","h,i32->h",cab,seat)
+            if occupant and native.handle_valid(occupant) then return false end
+        end
+        if direct==false then return true end
+        if direct==true and seat==0 and frontFirst and native.resolve("TASK::TASK_WARP_PED_INTO_VEHICLE") then
+            return true,true
+        end
+        return false
     end
 
     local function balance(key)
@@ -289,10 +300,15 @@ function Game.new(host, dispatch)
             or call("VEHICLE::IS_VEHICLE_DRIVEABLE", "h,b,b->b", current, false, false) ~= true then return "damage" end
         if not cab then
             local model = call("ENTITY::GET_ENTITY_MODEL", "h->u64", current)
-            if call("VEHICLE::IS_THIS_MODEL_A_CAR", "u64->b", model) ~= true then return "vehicle" end
+            bike = call("VEHICLE::IS_THIS_MODEL_A_CAR", "u64->b", model) ~= true
+            if bike and (not native.resolve("VEHICLE::IS_THIS_MODEL_A_BIKE")
+                or not native.resolve("VEHICLE::IS_THIS_MODEL_A_BICYCLE")
+                or call("VEHICLE::IS_THIS_MODEL_A_BIKE","u64->b",model)~=true
+                or call("VEHICLE::IS_THIS_MODEL_A_BICYCLE","u64->b",model)~=false) then return "vehicle" end
             local count:any = call("VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS", "h->i32", current)
             if type(count)~="number" or count<1 then return "vehicle" end
-            capacity = math.min(count,3)
+            single = count==1
+            capacity = if bike then 1 else math.min(count,3)
             -- Door counts include the bonnet and boot. Treat this only as
             -- a preference: some coupes advertise hard-to-reach rear seats.
             local ok,doors = pcall(call,"VEHICLE::GET_NUMBER_OF_VEHICLE_DOORS","h->i32",current)
@@ -750,11 +766,12 @@ function Game.new(host, dispatch)
 
     -- Approach the chosen passenger door on foot (including a change of side).
     -- The VISE sbuf layout is the one used by ober_walk.nav on 1.0.2.1.
-    local function door(seat)
+    local function door(seat,from)
         local c = position(cab)
         local fx,fy = call("ENTITY::GET_ENTITY_FORWARD_VECTOR", "h->v3", cab)
-        local k = if seat == 1 then -1.9 else 1.9
-        local offset = if seat==0 then 0.6 else -0.7
+        local k = if seat==1 then -1.9 else 1.9
+        if bike then k = if (from.x-c.x)*fy - (from.y-c.y)*fx < 0 then -1.1 else 1.1 end
+        local offset = if bike then -0.55 elseif seat==0 then 0.6 else -0.7
         return {x=c.x+fy*k+fx*offset, y=c.y-fx*k+fy*offset, z=c.z}
     end
 
@@ -787,7 +804,7 @@ function Game.new(host, dispatch)
             if stage.toCab then
                 local seat = choose(sideOf(q),nil)
                 if seat==nil then return status("no free door") end
-                target=door(seat)
+                target=door(seat,q)
             end
             stage.target,stage.walking = target,waiting
             local id = call("PATH::NAVMESH_REQUEST_PATH","h,v3,v3,i32->i32",player,
@@ -1102,18 +1119,25 @@ function Game.new(host, dispatch)
     end
 
     function world.approach(seat)
-        walk(door(seat))
+        walk(door(seat,if bike then position(fare) else nil))
     end
 
     function world.gap(seat)
-        return distance(position(fare),door(seat))
+        local p=position(fare)
+        return distance(p,door(seat,p))
     end
 
     function world.enter(seat)
         -- Never start front entry from the driver's side.
         local entrySide = if seat==0 then 2 else seat
-        if not free(seat) or sideOf(position(fare))~=entrySide then return false end
+        local available,direct=free(seat)
+        if not available or (not bike and sideOf(position(fare))~=entrySide) then return false end
+        if direct and (not world.outside() or world.entering() or world.gap(seat)>0.95) then return false end
         call("TASK::CLEAR_PED_TASKS", "h,b->", fare,false)
+        if direct then
+            call("TASK::TASK_WARP_PED_INTO_VEHICLE","h,h,i32->",fare,cab,seat)
+            return true
+        end
         call("TASK::TASK_ENTER_VEHICLE", "h,h,i32,i32,f32,i32->", fare,cab,world.entryTimeout*1000,seat,1.0,0)
         return true
     end
