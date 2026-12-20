@@ -54,12 +54,13 @@ Tap **Go online** and put your phone away. New offers appear in the bottom right
 
 ![An offer for $38 with the phone closed, about 891 m to pickup and a 2.1 km trip](assets/readme/offer-hud.jpg)
 
+A yellow prompt shows how far you are from pickup.
+
 <p align="center">
-  <img width="49%" src="assets/readme/pickup-distance.jpg" alt="A yellow prompt shows 55 m to the pickup zone">
-  <img width="49%" src="assets/readme/gps.jpg" alt="Third-person view of the road with the GPS route on the minimap">
+  <img width="640" src="assets/readme/pickup-distance.jpg" alt="A yellow prompt shows 55 m to the pickup zone">
 </p>
 
-A yellow prompt shows how far you are from pickup. Once your passenger gets in, the GPS switches to their destination. After drop-off, the mini receipt and the next offer can appear together.
+Once your passenger gets in, the GPS switches to their destination. After drop-off, the mini receipt and the next offer can appear together.
 
 ## Which fare will you take next?
 
