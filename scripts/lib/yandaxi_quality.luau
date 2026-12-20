@@ -2,13 +2,17 @@
 -- One sample history per confirmed boarding. No routing, money, storage or UI.
 local Quality = {}
 local EPSILON = 1e-6
+local TURN_SPEED = 45/3.6
+local SLIDE_SPEED = 25/3.6
+local TURN_ACCELERATION = 10
+local TURN_DURATION = 0.8
 type Health = {body:number, engine:number}
 type Telemetry = {
     health: () -> Health?,
     motion: () -> (number?,number?,number?),
 }
 type Motion = {time:number, fast:number, turn:number, cooldown:number, strikes:number,
-    x:number?, y:number?, reason:string?}
+    x:number?, y:number?, direction:number, reason:string?}
 export type Samples = {
     world:Telemetry, motion:Motion, health:Health?, damageLoss:number, takingDamage:boolean,
     missedSamples:number, engineWear:boolean, damageTimer:number,
@@ -16,7 +20,7 @@ export type Samples = {
 
 function Quality.new(world: Telemetry): Samples
     return {world=world, health=world.health(),
-        motion={time=0,fast=0,turn=0,cooldown=0,strikes=0},
+        motion={time=0,fast=0,turn=0,direction=0,cooldown=0,strikes=0},
         damageLoss=0,takingDamage=false,missedSamples=0,engineWear=false,damageTimer=0}
 end
 
@@ -41,13 +45,22 @@ local function comfort(r: Samples,dt: number)
         return
     end
     local speed = math.sqrt(x*x+y*y)
-    local lateral = if m.x and m.y and speed>0 then math.abs(x*m.y-y*m.x)/(speed*t) else 0
+    local lateral = if m.x and m.y and speed>0 then (x*m.y-y*m.x)/(speed*t) else 0
     m.x,m.y=x,y
     m.cooldown=math.max(0,m.cooldown-t)
     if m.cooldown>0 then return end
     m.fast = if speed>120/3.6 then m.fast+t else 0
-    m.turn = if speed>10 and (side>=6 or lateral>=8) then m.turn+t else 0
-    if m.fast+EPSILON>=3 or m.turn+EPSILON>=0.6 then
+    -- Prefer the actual change of course when both signals qualify.
+    -- The first sample after reversing starts a new interval.
+    local direction = 0
+    if speed>TURN_SPEED then
+        if math.abs(lateral)>=TURN_ACCELERATION then direction=math.sign(lateral)
+        elseif math.abs(side)>=SLIDE_SPEED then direction=math.sign(side) end
+    end
+    if direction==0 or direction~=m.direction then m.turn=0 end
+    m.direction=direction
+    if direction~=0 then m.turn+=t end
+    if m.fast+EPSILON>=3 or m.turn+EPSILON>=TURN_DURATION then
         m.reason = if m.fast+EPSILON>=3 then "speed" else "turn"
         m.strikes+=1
         m.fast,m.turn,m.cooldown=0,0,4

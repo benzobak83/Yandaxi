@@ -55,3 +55,40 @@ local stars,why = Quality.score(samples,false)
 assert(stars==3 and why=="damage")
 assert(Quality.score(Quality.new(first),false)==5)
 print("PASS fresh sampling baseline and one penalty per impact")
+
+-- Keep the vehicle aligned with the velocity to isolate changes of course.
+local function corner()
+    local angle = 0
+    local ride = Quality.new({
+        health=first.health,
+        motion=function() return 20*math.sin(angle),20*math.cos(angle),0 end,
+    })
+    assert(not Quality.motion(ride,0.2))
+    return function(delta)
+        angle+=delta
+        return Quality.motion(ride,0.2)
+    end
+end
+for _,sign in {-1,1} do
+    local steer = corner()
+    for _=1,5 do assert(not steer(sign*0.09)) end -- ~9 m/s²
+    for _=1,3 do assert(not steer(sign*0.11)) end -- ~11 m/s²
+    for _=1,3 do assert(not steer(-sign*0.11)) end
+    assert(steer(-sign*0.11)=="turn")
+end
+print("PASS opposite turns restart the 0.8 s window, gentle curves stay quiet")
+
+-- Use the native adapter here to catch accidental loss of the slide sign.
+for _,sign in {-1,1} do
+    local ride = Quality.new(first)
+    local function slide(side,forward)
+        a.vx,a.speed=sign*side,forward
+        return Quality.motion(ride,0.2)
+    end
+    for _=1,5 do assert(not slide(7.5,10)) end -- exactly 45 km/h
+    for _=1,5 do assert(not slide(6.9,13)) end -- below 25 km/h sideways
+    for _=1,3 do assert(not slide(25/3.6,13)) end
+    for _=1,3 do assert(not slide(-25/3.6,13)) end
+    assert(slide(-25/3.6,13)=="turn")
+end
+print("PASS signed slide thresholds, reversal and sustained slide in either direction")

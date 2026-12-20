@@ -325,13 +325,15 @@ for _,mode in {"on time","late","late damage","declined"} do
     s.drive()
     s.vx,s.speed=7,13
     for _=1,3 do s.tick(0.2) end
+    assert(r.caption~="turn" and r.samples.motion.strikes==0)
+    s.tick(0.2)
     assert(r.caption=="turn" and s.lines[1]==0x26EE6CFC)
     s.vx,s.speed=0,36
     for _=1,36 do s.tick(0.2) end
     assert(r.caption=="speed" and s.lines[2]==0x26EE6CFC)
     s.speed=0
     if mode=="late damage" then s.body=0.96 end
-    local row=s.drop(if mode=="on time" then 2.2 else 2.201)
+    local row=s.drop(if mode=="on time" then 2 else 2.001)
     assert(s.writes==1 and s.tipped==row.stars and row==r.history[1])
     if mode=="declined" then
         assert(not row.urgent and row.stars==3 and row.review=="speed" and r.caption=="curt")

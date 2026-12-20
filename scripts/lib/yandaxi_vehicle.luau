@@ -60,7 +60,8 @@ return function(world, api)
         local ok,x,y = pcall(call,"ENTITY::GET_ENTITY_VELOCITY","h,i32->v3",cab,-1)
         if ok and type(x)=="number" and type(y)=="number" and x*x+y*y<150^2 then
             local fx,fy = call("ENTITY::GET_ENTITY_FORWARD_VECTOR","h->v3",cab)
-            return x,y,math.abs(x*fy-y*fx)
+            -- Signed sideways speed so opposite slides count separately.
+            return x,y,x*fy-y*fx
         end
         return nil
     end
