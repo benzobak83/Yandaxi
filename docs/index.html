@@ -3,72 +3,144 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f8f6ef">
-  <title>GTA 6 Taxi Mod — Work as a Taxi Driver | Yandaxi Taxi</title>
-  <meta name="description" content="Try Yandaxi Taxi, a GTA VI taxi driver mod for Windows. Accept a fare, follow the GPS and earn tips. Play the browser demo or download the mod.">
-  <link rel="icon" href="img/icon.png?v=4">
-  <link rel="stylesheet" href="demo.css?v=5">
-  <script src="demo-copy.js?v=5" defer></script>
-  <script src="demo.js?v=5" defer></script>
+  <meta name="theme-color" content="#101113">
+  <title>Yandaxi Taxi — GTA 6 Taxi Driver Mod for Windows</title>
+  <meta name="description" content="Drive a taxi in GTA VI story mode. Take orders on your in-game phone, pick up passengers and earn tips. Download Yandaxi Taxi for Windows or try the browser demo.">
+  <link rel="canonical" href="https://benzobak83.github.io/Yandaxi/">
+  <link rel="alternate" hreflang="en" href="https://benzobak83.github.io/Yandaxi/">
+  <link rel="alternate" hreflang="ru" href="https://benzobak83.github.io/Yandaxi/ru/">
+  <link rel="alternate" hreflang="x-default" href="https://benzobak83.github.io/Yandaxi/">
+  <link rel="icon" href="img/site/icon.png">
+  <link rel="stylesheet" href="site.css">
 </head>
 <body>
-  <header class="site-header">
-    <a class="brand" href="./"><img src="img/icon.png?v=4" width="38" height="38" alt="">Yandaxi <span>Taxi</span></a>
-    <nav data-copy-label="mod" aria-label="Mod">
-      <a href="https://github.com/benzobak83/Yandaxi#readme" data-copy-text="install">Installation</a>
-      <a class="download" href="https://github.com/benzobak83/Yandaxi/releases" data-copy-text="download">Download mod</a>
-    </nav>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="./"><img src="img/site/icon.png" width="40" height="40" alt="">Yandaxi <span>Taxi</span></a>
+      <nav aria-label="Main">
+        <a href="#gameplay">Gameplay</a>
+        <a href="#install">Install</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/benzobak83/Yandaxi">GitHub ↗</a>
+      </nav>
+      <div class="languages">
+        <a href="./" lang="en" hreflang="en" aria-label="English" aria-current="page">EN</a>
+        <a href="ru/" lang="ru" hreflang="ru" aria-label="Русский">RU</a>
+      </div>
+    </div>
   </header>
 
   <main>
-    <section class="intro" aria-labelledby="title">
-      <p class="eyebrow" data-copy-text="eyebrow">GTA 6 Taxi Driver Mod · Browser demo</p>
-      <div aria-live="polite" aria-atomic="true">
-        <h1 id="title">Your first fare</h1>
-        <p id="copy">Go online, pick up a passenger, and take them to the bar. You’ll get paid and earn a rating.</p>
+    <section class="hero" aria-labelledby="title">
+      <div class="road">
+        <img src="img/site/gps.jpg" width="1920" height="1080" fetchpriority="high" alt="A sedan follows the GPS route down a country highway in GTA VI">
       </div>
-    </section>
-
-    <section class="controls" id="controls" data-copy-label="controls" aria-label="Demo controls" hidden>
-      <div class="actions">
-        <button id="next" class="primary" type="button"><span id="action">Go online</span><span aria-hidden="true">→</span></button>
-        <button id="audio" class="icon" type="button" data-copy-label="orderAlerts" aria-label="Order alerts" title="Order alerts" aria-pressed="false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3 9h4l5-4v14l-5-4H3Z"/>
-            <path id="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/>
-            <path id="mute" d="m16 9 6 6m-6 0 6-6"/>
-          </svg>
-        </button>
-      </div>
-      <div id="options" class="options" hidden></div>
-      <p id="notice" class="notice" role="status" hidden></p>
-
-      <div class="navigation">
-        <div class="step-picker">
-          <label for="step" data-copy-text="stepPicker">Demo screen</label>
-          <select id="step"></select>
+      <div class="wrap">
+        <p class="label">Story mode mod</p>
+        <h1 id="title">Drive a taxi <span>in GTA VI</span></h1>
+        <p class="lead">Take fares on your in-game phone. Pick up passengers in your own car or on your motorcycle and earn tips for a smooth ride.</p>
+        <div class="actions">
+          <a class="button" href="https://github.com/benzobak83/Yandaxi/releases/download/v0.4.6-beta.2/Yandaxi-0.4.6-beta.2.zip">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+            Download for Windows
+          </a>
+          <a class="button demo" href="demo/?lang=en">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l13-8z"/></svg>
+            Try the demo
+          </a>
         </div>
-        <button id="prev" class="icon" type="button" data-copy-label="back" aria-label="Back" title="Back" disabled>←</button>
-        <button id="restart" class="icon" type="button" data-copy-label="restart" aria-label="Restart the demo" title="Restart the demo">↻</button>
+        <p class="version"><a href="https://github.com/benzobak83/Yandaxi/releases/tag/v0.4.6-beta.2">v0.4.6-beta.2</a> · ZIP · Windows x64 · <a href="#install">Requirements</a></p>
       </div>
     </section>
 
-    <section class="stage" data-copy-label="phone" aria-label="Yandaxi Taxi phone">
-      <div class="stage-header"><span data-copy-text="city">Vice City</span><span id="tariff" hidden></span></div>
-      <div class="phone" id="phone">
-        <img id="screen" src="img/en/home.png?v=4" alt="Yandaxi Taxi home screen" width="615" height="1257">
-        <p class="screen-message screen-loading" aria-hidden="true" data-copy-text="loading">Loading screen…</p>
-        <p id="screen-message" class="screen-message" hidden></p>
-        <div id="zones"></div>
+    <div class="stats">
+      <ul class="wrap">
+        <li><b>362</b>Stops on the map</li>
+        <li><b>24</b>Passenger models</li>
+        <li><b>×3</b>Peak demand</li>
+        <li><b>$100</b>Maximum tip</li>
+      </ul>
+    </div>
+
+    <section class="wrap section" id="gameplay">
+      <p class="label">24/7 → Starlet Motel</p>
+      <h2>One fare, from offer to receipt</h2>
+      <div class="trip">
+        <article>
+          <img src="img/site/phone-offer.jpg" width="580" height="676" loading="lazy" alt="In-game offer in Russian showing a $36 fare and a 1.8 km trip">
+          <h3>Choose your fare</h3>
+          <p>Ben needs a ride to the motel. You have 15 seconds to take the $36 fare. Rain and rush hour can drive prices up. The offer includes any surge.</p>
+        </article>
+        <article>
+          <img src="img/site/phone-trip.jpg" width="582" height="676" loading="lazy" alt="Trip screen with 53 m left to the motel">
+          <h3>Meet your passenger</h3>
+          <p>Ben may already be waiting outside 24/7. Leave room for him to get in. Once he’s seated, the GPS switches to the motel.</p>
+        </article>
+        <article>
+          <img src="img/site/phone-receipt.jpg" width="582" height="676" loading="lazy" alt="The $36 receipt with Ben’s three-star rating">
+          <h3>See how you did</h3>
+          <p>You earned $36, but a collision scared Ben. Three stars and no tip. Open Earnings to read reviews from your last 30 paid rides.</p>
+        </article>
       </div>
-      <noscript><p class="stage-note">Enable JavaScript to try the interactive ride.</p></noscript>
+      <a class="more" href="demo/?lang=en">Try a ride in your browser →</a>
+    </section>
+
+    <section id="install">
+      <div class="wrap section split">
+        <div>
+          <p class="label">Compatibility</p>
+          <h2>Install the mod</h2>
+          <p>Windows x64 · GTA VI 1.0.2.1 · VODKA · <a href="https://github.com/letilav0/VISE/releases/tag/v0.9.0">VISE 0.9.0 with Luau</a></p>
+          <p class="warning"><strong>Make a separate save before your first trip.</strong> This beta pays your character in-game money. Earnings stay in your save even after you remove the mod.</p>
+        </div>
+        <div>
+          <ol>
+            <li>Close the game. <a href="https://github.com/benzobak83/Yandaxi/releases/download/v0.4.6-beta.2/Yandaxi-0.4.6-beta.2.zip">Download the ZIP</a> and extract it into a new folder.</li>
+            <li>Run <b>Install.cmd</b>, choose English or Русский and select <b>vodka.exe</b>. The installer backs up vise.ini and enables the VISE overlay.</li>
+            <li>Start the game in free roam. Get behind the wheel, open <b>Yandaxi Taxi</b> on your phone and tap <b>Go online</b>.</li>
+          </ol>
+          <a href="https://github.com/benzobak83/Yandaxi/releases/tag/v0.4.6-beta.2">Release files and SHA-256 ↗</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap section split" id="faq">
+      <div>
+        <p class="label">Driver’s guide</p>
+        <h2>FAQ</h2>
+      </div>
+      <div>
+        <details>
+          <summary>Does the demo require the game?</summary>
+          <p>No. The browser demo lets you try an earlier version of the phone app with the offer timer paused.</p>
+        </details>
+        <details>
+          <summary>How do I get my first order?</summary>
+          <p>Finish active missions, lose any wanted level and find a vehicle with a free passenger seat. Go online and put the phone away. Press Enter / A / × to accept an offer or Delete / X / □ to skip.</p>
+        </details>
+        <details>
+          <summary>How can I earn a bigger tip?</summary>
+          <p>Drive smoothly to protect your rating. Ordinary tips range from $1 to $10. On rush fares, stop at the destination on time and finish the ride for five stars and a chance at up to $100 in tips.</p>
+        </details>
+        <details>
+          <summary>What if the passenger won’t get in?</summary>
+          <p>Park within 16 m of pickup and keep the front passenger door clear. Turn the camera away if the whole area is in view. Boarding and retries share 30 seconds from the first stop.</p>
+        </details>
+        <a class="more" href="https://github.com/benzobak83/Yandaxi/blob/main/README.md">Controls and troubleshooting ↗</a>
+      </div>
     </section>
   </main>
 
-  <footer class="site-footer">
-    <span data-copy-text="footer">Take a test ride in your browser</span>
-    <a href="https://github.com/benzobak83/Yandaxi">GitHub ↗</a>
+  <footer>
+    <div class="wrap">
+      <div class="bar">
+        <a class="brand" href="./">Yandaxi <span>Taxi</span></a>
+        <a href="press/">Press kit</a>
+        <a href="https://github.com/benzobak83/Yandaxi/issues/new/choose">Report a bug</a>
+        <a href="https://github.com/benzobak83/Yandaxi">GitHub ↗</a>
+      </div>
+      <small>Yandaxi Taxi is an independent, unofficial mod with no affiliation with Rockstar Games, Take-Two Interactive or Yandex.</small>
+    </div>
   </footer>
-  <audio id="bell" preload="none" src="order.wav?v=2"></audio>
 </body>
 </html>
