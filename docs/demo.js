@@ -1,7 +1,9 @@
 "use strict";
 
 const $ = id => document.getElementById(id);
-const language = /^ru(?:-|$)/i.test(navigator.language || "") ? "ru" : "en";
+const requestedLanguage = new URLSearchParams(location.search).get("lang");
+const browserLanguage = /^ru(?:-|$)/i.test(navigator.language || "") ? "ru" : "en";
+const language = ["ru", "en"].includes(requestedLanguage) ? requestedLanguage : browserLanguage;
 const copy = demoCopy[language];
 const route = copy.route;
 const steps = new Map(route.map(step => [step[0], step]));
@@ -188,7 +190,7 @@ function getFrame() {
 }
 
 async function drawScreen(title, action) {
-  const src = (language === "en" ? "img/en/" : "img/") + getFrame() + ".png?v=5";
+  const src = (language === "en" ? "../img/en/" : "../img/") + getFrame() + ".png?v=5";
   const version = ++screenVersion;
   const message = $("screen-message");
   phone.setAttribute("aria-busy", "true");
@@ -250,6 +252,7 @@ function render() {
 }
 
 document.documentElement.lang = language;
+document.querySelector(".brand").href = language === "ru" ? "../ru/" : "../";
 document.title = copy.pageTitle;
 document.querySelector('meta[name="description"]').content = copy.pageDescription;
 for (const element of document.querySelectorAll("[data-copy-text]")) {
