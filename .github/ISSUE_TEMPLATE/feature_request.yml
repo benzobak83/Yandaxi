@@ -1,0 +1,18 @@
+name: Feature request / Предложить идею
+description: Suggest an improvement to Yandaxi / Предложите, как улучшить Yandaxi
+title: "[Idea] "
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to add or change? / Что вы хотите добавить или изменить?
+      placeholder: |
+        Let me see my total earnings for the current shift.
+        Хочется видеть общий заработок за текущую смену.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: When would this help? / Когда это пригодится?
+      description: Describe a moment during a shift. / Приведите пример из смены.

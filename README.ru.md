@@ -72,6 +72,8 @@
 - 💬 **Реакции пассажиров.** Пассажиры здороваются, реагируют на удары и после двух серьёзных аварий могут попросить их высадить. Остановитесь в безопасном месте, чтобы получить часть оплаты.
 - 🚶 **30 секунд на возвращение.** После посадки пассажира можно ненадолго выйти. Вернитесь за руль той же машины, чтобы продолжить поездку. На срочном заказе время продолжает идти.
 
+💡 **Есть идея, как сделать Yandaxi интереснее? [Поделитесь с нами!](https://github.com/benzobak83/Yandaxi/issues/new?template=feature_request.yml)**
+
 ## Установка в три шага
 
 **Для игры нужны** Windows x64, GTA VI 1.0.2.1, VODKA и [VISE 0.9.0 с Luau](https://github.com/letilav0/VISE/releases/tag/v0.9.0).
@@ -152,7 +154,7 @@
 
 </details>
 
-[Сообщить об ошибке](https://github.com/benzobak83/Yandaxi/issues/new/choose) · [Что нового](CHANGELOG.md) · [Помочь проекту](CONTRIBUTING.md) · [Пресс-кит](https://benzobak83.github.io/Yandaxi/press/#ru)
+[Сообщить об ошибке](https://github.com/benzobak83/Yandaxi/issues/new?template=bug.yml) · [Что нового](CHANGELOG.md) · [Помочь проекту](CONTRIBUTING.md) · [Пресс-кит](https://benzobak83.github.io/Yandaxi/press/#ru)
 
 Спасибо [Armaku](https://github.com/armaku-mods/OberDriver) за Ober Driver и [letilav0](https://github.com/letilav0/VISE) за VISE. Код и оригинальные материалы Yandaxi Taxi распространяются по [лицензии MIT](LICENSE). См. [лицензии сторонних компонентов](THIRD_PARTY_NOTICES.md).
 
