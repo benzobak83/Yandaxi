@@ -1,6 +1,10 @@
 # Yandaxi Taxi — GTA 6 Taxi Driver Mod
 
 <p align="center">
+  <strong><a href="README.ru.md">Читать на русском</a></strong>
+</p>
+
+<p align="center">
   <img src="assets/readme/banner-en.jpg" width="100%" alt="Yandaxi Taxi — GTA VI story mode. You’re still on your way. Your passenger’s already there.">
 </p>
 
@@ -9,8 +13,7 @@
   <a href="#install-in-three-steps">Installation</a> ·
   <a href="https://benzobak83.github.io/Yandaxi/">Website</a> ·
   <a href="https://benzobak83.github.io/Yandaxi/demo/?lang=en">Browser demo</a> ·
-  <a href="RELEASE.md">What’s new in 0.4.6-beta.2</a> ·
-  <strong><a href="README.ru.md">Русский</a></strong>
+  <a href="RELEASE.md">What’s new in 0.4.6-beta.2</a>
 </p>
 
 **Yandaxi Taxi** is a taxi driver mod for GTA VI story mode. Take fares on your in-game phone, drive your own car or motorcycle and earn tips for a smooth ride.

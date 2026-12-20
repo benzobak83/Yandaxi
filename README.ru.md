@@ -1,6 +1,10 @@
 # Yandaxi Taxi — работа таксистом в GTA 6
 
 <p align="center">
+  <strong><a href="README.md">Read in English</a></strong>
+</p>
+
+<p align="center">
   <img src="assets/readme/banner-ru.jpg" width="100%" alt="Yandaxi Taxi — сюжетный режим GTA VI. Вы ещё в пути. А пассажир уже ждёт.">
 </p>
 
@@ -9,8 +13,7 @@
   <a href="#установка-в-три-шага">Установка</a> ·
   <a href="https://benzobak83.github.io/Yandaxi/ru/">Сайт</a> ·
   <a href="https://benzobak83.github.io/Yandaxi/demo/?lang=ru">Демо в браузере</a> ·
-  <a href="RELEASE.md#русский">Что нового в 0.4.6-beta.2</a> ·
-  <strong><a href="README.md">English</a></strong>
+  <a href="RELEASE.md#русский">Что нового в 0.4.6-beta.2</a>
 </p>
 
 **Yandaxi Taxi** добавляет работу таксистом в сюжетный режим GTA VI. Принимайте заказы в игровом телефоне, возите пассажиров на своей машине или мотоцикле и получайте чаевые за аккуратную езду.
