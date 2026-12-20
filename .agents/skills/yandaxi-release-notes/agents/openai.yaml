@@ -1,0 +1,4 @@
+interface:
+  display_name: "Yandaxi · Описание релиза"
+  short_description: "Готовит описание обновления сначала на EN, затем на RU"
+  default_prompt: "$yandaxi-release-notes Подготовь для согласования описание новых функций Yandaxi сначала на английском, затем на русском. Без публикации."
