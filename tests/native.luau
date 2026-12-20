@@ -10,6 +10,12 @@ local create = require("./fake_world")
 local function casting()
     local s=create()
     function s.host.native.call(name,sig,a,...)
+        if name=="AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE" and s.contexts then
+            assert(s.inside and a==s.fare and sig=="h,sbuf->b")
+            local context=buffer.readu32((...),0x10)
+            table.insert(s.contexts,context)
+            return context==s.acceptContext
+        end
         if name=="VISE::_REQUEST_MODEL_OUTFIT" then
             table.insert(s.attempts,a)
             s.noOutfit=s.available and not s.available[a]
@@ -47,6 +53,19 @@ local function casting()
         return s.spawn.model
     end
     return s,w
+end
+
+do
+    local expected={0xDA68DAB1,0x01C388B2,0x9C023ECA,0x9123729A}
+    for success=1,5 do
+        local s=casting()
+        s.contexts,s.acceptContext={},expected[success]
+        s.begin(297,17)
+        s.finish(true)
+        assert(#s.contexts==math.min(success,4))
+        for i,context in s.contexts do assert(context==expected[i]) end
+    end
+    print("PASS greeting stops at first accepted context or runs out silently")
 end
 
 local catalog={}

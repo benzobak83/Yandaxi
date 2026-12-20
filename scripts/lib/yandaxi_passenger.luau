@@ -28,7 +28,9 @@ return function(world, api, vehicle, routes, models)
 
     -- Ober speech contexts. Try a related line when this voice lacks one.
     local lines = {
-        hello={0xDA68DAB1,0x01C388B2},
+        -- VISE ambient speech: generic greet and friendly greet for voices
+        -- that reject both original passenger contexts.
+        hello={0xDA68DAB1,0x01C388B2,0x9C023ECA,0x9123729A},
         bye={0x697B520F,0x6BAB3DDF},
         curt={0x3844C3A7,0x697B520F},
         grumble={0x26EE6CFC,0xE49E566B,0xD24FF087},

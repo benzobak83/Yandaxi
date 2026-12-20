@@ -196,7 +196,9 @@ local function create()
         if name == "AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE" then
             local context=buffer.readu32(b,0x10)
             assert(a==fare and sim.claimed)
-            if context==0x01C388B2 then return not sim.refuse end
+            if context==0x01C388B2 or context==0x9C023ECA or context==0x9123729A then
+                return not sim.refuse
+            end
             if context~=0xDA68DAB1 then
                 table.insert(sim.lines,context)
                 return not sim.mute
