@@ -160,13 +160,13 @@ The Yandaxi phone app now accepts GTA6Wheel buttons alongside a gamepad.
 
 ## 0.4.4-beta.2 · Order alert
 
-[Install ZIP](https://github.com/benzobak83/Yandaxi/releases/download/v0.4.4-beta.2/Yandaxi-0.4.4-beta.2.zip) · [Hear it in the demo](https://benzobak83.github.io/Yandaxi/)
+[Install ZIP](https://github.com/benzobak83/Yandaxi/releases/download/v0.4.4-beta.2/Yandaxi-0.4.4-beta.2.zip) · [Hear it in the demo](https://benzobak83.github.io/Yandaxi/demo/)
 
 A short taxi-style chime replaced the first beta’s three-note alert. The demo and the game use the same chime. The README explains how to use a custom WAV file. Trips and saved data are compatible with the previous beta.
 
 ## 0.4.4-beta.1 · First public beta
 
-[Install ZIP](https://github.com/benzobak83/Yandaxi/releases/download/v0.4.4-beta.1/Yandaxi-0.4.4-beta.1.zip) · [Try a ride](https://benzobak83.github.io/Yandaxi/)
+[Install ZIP](https://github.com/benzobak83/Yandaxi/releases/download/v0.4.4-beta.1/Yandaxi-0.4.4-beta.1.zip) · [Try a ride](https://benzobak83.github.io/Yandaxi/demo/)
 
 - In-game phone app with keyboard, Xbox, and PlayStation controls.
 - Routes from 362 locations, duplicate route prevention, in-game GPS, and prompts with the phone closed.

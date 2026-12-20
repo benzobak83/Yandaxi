@@ -1,3 +1,5 @@
+# Yandaxi Taxi — GTA 6 Taxi Driver Mod
+
 <p align="center">
   <img src="assets/readme/banner-en.jpg" width="100%" alt="Yandaxi Taxi — GTA VI story mode. You’re still on your way. Your passenger’s already there.">
 </p>
@@ -5,7 +7,8 @@
 <p align="center">
   <strong><a href="https://github.com/benzobak83/Yandaxi/releases/download/v0.4.6-beta.2/Yandaxi-0.4.6-beta.2.zip">Download for Windows</a></strong> ·
   <a href="#install-in-three-steps">Installation</a> ·
-  <a href="https://benzobak83.github.io/Yandaxi/">Browser demo</a> ·
+  <a href="https://benzobak83.github.io/Yandaxi/">Website</a> ·
+  <a href="https://benzobak83.github.io/Yandaxi/demo/?lang=en">Browser demo</a> ·
   <a href="RELEASE.md">What’s new in 0.4.6-beta.2</a> ·
   <strong><a href="README.ru.md">Русский</a></strong>
 </p>
@@ -95,7 +98,7 @@ For older releases, close the game and open the folder containing `vodka.exe`. V
 3. Follow the GPS. Stop when prompted, leave the door clear and watch for the yellow arrow above your passenger.
 4. Once they’re in, the GPS switches to the destination. Stop there and let them out to get paid. Search resumes after payment. To go offline, open Yandaxi Taxi and press **Enter / A / ×** on the receipt or **Delete / X / □** while searching.
 
-To switch languages, run **Install.cmd** again and complete the installation. Without a saved preference, Yandaxi Taxi uses Russian on Russian-language Windows and English otherwise. The [browser demo](https://benzobak83.github.io/Yandaxi/) shows an earlier version, follows your browser language and pauses the order timer.
+To switch languages, run **Install.cmd** again and complete the installation. Without a saved preference, Yandaxi Taxi uses Russian on Russian-language Windows and English otherwise. The [browser demo](https://benzobak83.github.io/Yandaxi/demo/) shows an earlier version, follows your browser language and pauses the order timer.
 
 </details>
 
@@ -146,7 +149,7 @@ Close the game. To update, run **Install.cmd** from the new extracted ZIP. It ke
 
 </details>
 
-[Report a bug](https://github.com/benzobak83/Yandaxi/issues/new/choose) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+[Report a bug](https://github.com/benzobak83/Yandaxi/issues/new/choose) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Press kit](https://benzobak83.github.io/Yandaxi/press/)
 
 Thanks to [Armaku](https://github.com/armaku-mods/OberDriver) for Ober Driver and [letilav0](https://github.com/letilav0/VISE) for VISE. Yandaxi Taxi’s code and original assets use the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md).
 
