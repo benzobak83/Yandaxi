@@ -8,7 +8,7 @@ Drive your own car or motorcycle as a taxi in GTA VI story mode. Open the yellow
 
 <a href="https://benzobak83.github.io/Yandaxi/"><img src="docs/img/en/home.png" width="24%" alt="Go online"> <img src="docs/img/en/offer.png" width="24%" alt="Trip from Key Lento Mini-Mart to The Rusty Anchor"> <img src="docs/img/en/drive.png" width="24%" alt="GPS distance to drop-off"> <img src="docs/img/en/receipt.png" width="24%" alt="Five stars and $34 including a tip"></a>
 
-**[Explore 0.4.6-beta.1](RELEASE.md#english)** · [Settings and controls](INSTALL.txt). The demo and screenshots show an earlier version.
+**[What’s new in 0.4.6-beta.2](RELEASE.md)** · [Settings and controls](INSTALL.txt). The demo and screenshots show an earlier version.
 
 - **Choose your fare.** Routes draw from 362 stops. Compare pickup and passenger distances and see the price including local demand.
 - **Earn your stars.** Stop on time and complete a rush order for five stars and a chance at a larger tip.
@@ -16,7 +16,7 @@ Drive your own car or motorcycle as a taxi in GTA VI story mode. Open the yellow
 
 ## Installation
 
-Version 0.4.6-beta.1 requires Windows x64, GTA VI 1.0.2.1, VODKA and [VISE 0.9.0 with Luau](https://github.com/letilav0/VISE/releases/tag/v0.9.0).
+Version 0.4.6-beta.2 requires Windows x64, GTA VI 1.0.2.1, VODKA and [VISE 0.9.0 with Luau](https://github.com/letilav0/VISE/releases/tag/v0.9.0).
 
 Yandaxi Taxi now appears on your character’s in-game phone. If the screen is unavailable, the app switches to a compact view. With the phone stowed, press **Enter / A** to accept a new offer or **Delete / X** to skip it.
 

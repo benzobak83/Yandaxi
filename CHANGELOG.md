@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.6-beta.2 · Passengers Come to Life
+
+- Passengers can wait at the pickup up to 280 metres ahead. The roster grows from 8 to 24, with local outfit choices, fewer repeats and varied waiting behaviour.
+- Passengers may hurry in the rain, walk away after drop-off and react to impacts or a driver stepping out. Added fallback greetings.
+- Return to the same vehicle within 30 seconds to keep the trip. Rush deadlines keep running.
+- Two separate severe impacts can trigger an early drop-off for a partial fare and one star. Quick changes of direction are less likely to trigger a complaint.
+- Added a trip search indicator, driver return countdown and early drop-off details in both languages.
+
 ## 0.4.6-city.12 · Local test build
 
 - Split routing, vehicle checks, passenger preparation, payments and ride quality into dedicated modules. Gameplay rules and save formats remain unchanged.
