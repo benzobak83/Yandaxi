@@ -67,11 +67,11 @@ local function corner()
         end,
     })
     assert(not Quality.motion(ride,0.2))
-    return function(delta,slip,velocity,dt)
+    return function(delta,slip,velocity,dt,deferRequest)
         angle+=delta or 0
         side=if delta==nil then nil else slip or 0
         speed=velocity or 20
-        return Quality.motion(ride,dt or 0.2)
+        return Quality.motion(ride,dt or 0.2,deferRequest)
     end,ride
 end
 for _,sign in {-1,1} do
@@ -108,6 +108,35 @@ for _,peak in {2,5,28} do
     end
 end
 print("PASS a peak above 12 or slide before or after a request counts once, even past cooldown")
+
+for _,mode in {"same turn","later turn","simultaneous complaint"} do
+    local steer,ride = corner()
+    local earlier = mode~="same turn"
+    if earlier then
+        for _=1,4 do assert(not steer(0.11,0,20,0.2,true)) end
+        for _=1,21 do assert(not steer(0,0,20,0.2,true)) end
+    end
+    if mode=="simultaneous complaint" then
+        for _=1,3 do assert(not steer(0.11,7,20,0.2,true)) end
+        assert(steer(0.11,7)=="turn")
+        for _=1,30 do assert(not steer(0),"duplicate turn complaint") end
+        assert(ride.motion.strikes==1)
+        continue
+    end
+    for _=1,4 do assert(not steer(0.11,0,20,0.2,true)) end
+    assert(ride.motion.strikes==0)
+    assert(not steer(0.11,7,20,0.2,true))
+    assert(ride.motion.strikes==1)
+    -- Upgrading this turn cancels only its own request. A completed
+    -- borderline turn still needs its warning, even between samples.
+    assert(steer(0,0,20,0.05)==(if earlier then "turn" else nil))
+    for _=1,30 do assert(not steer(0)) end
+    for _=1,3 do assert(not steer(0.11)) end
+    assert(steer(0.11)=="turn")
+    assert(Quality.score(ride,false)==(if earlier then 3 else 4))
+    assert(Quality.score(ride,true)==5 and not Quality.unhappy(ride,true))
+end
+print("PASS a slide during deferred speech costs once and preserves any earlier request and rush rules")
 
 do
     local steer,ride = corner()

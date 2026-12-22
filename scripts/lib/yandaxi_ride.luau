@@ -646,11 +646,12 @@ local function update(r, player, dt, command)
             r.samples.damageTimer = 0
             return
         end
-        local complaint = r.quality.motion(r.samples,dt)
         r.distance = w.range(true)
         local arrived = r.distance <= w.radius and w.stopped()
         local line = "grumble"
         local hit,major = r.quality.damage(r.samples,dt,arrived)
+        local canComplain = r.complaintTimer<=EPSILON
+        local complaint = r.quality.motion(r.samples,dt,hit or not canComplain or arrived or r.earlyStop)
         if hit then
             complaint = "damage"
             if major and not arrived and not r.earlyStop then
@@ -693,7 +694,7 @@ local function update(r, player, dt, command)
             local unhappy = not r.rushWon and r.quality.unhappy(r.samples,r.urgent)
             r.farewell = if unhappy then "curt" else "bye"
             r.saidBye = speak(r,r.farewell,if r.thanked and not unhappy then "goodbye" else r.farewell)
-        elseif complaint and r.complaintTimer<=0 then
+        elseif complaint and canComplain then
             speak(r,complaint,line)
             r.complaintTimer = 6
         elseif not arrived and r.thanked==nil and r.distance>w.radius and r.distance<=45

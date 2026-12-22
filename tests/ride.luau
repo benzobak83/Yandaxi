@@ -1547,6 +1547,64 @@ for _,mode in {"speed","slide","brief","combined","missing","turn","repeat"} do
 end
 print("PASS 16 m boundary, greeting once, unsupported voice/velocity, speed, slide, hard turn, combined and repeated penalties")
 
+for _,mode in {"repeat while waiting","impact","speed","late slide","arrival"} do
+    local s,r=rig()
+    s.drive()
+    local function straight(n)
+        for _=1,n do s.tick(0.2) end
+    end
+    -- Four samples at ~11 m/s². Keep sideways speed below the slide threshold.
+    local function arc(i)
+        s.vx,s.speed=20*math.sin(i*0.11),20*math.cos(i*0.11)
+        s.tick(0.2)
+    end
+    local speeding=mode=="speed"
+    if speeding then
+        s.speed=36
+        straight(15)
+    end
+    arc(-2)
+    -- Include the initial heading so sample 7 coincides with a damage
+    -- check, or sample 25 lands five seconds after the speed complaint.
+    straight(if speeding then 20 else 2)
+    for i=-1,1 do arc(i) end
+    if not speeding then s.body=0.92 end
+    arc(2)
+    local first=if speeding then "speed" else "damage"
+    assert(r.caption==first and #s.lines==1 and s.lines[1]==(if speeding then 0x26EE6CFC else 0xE49E566B))
+    assert(r.samples.motion.strikes==(if speeding then 1 else 0))
+    if mode=="arrival" then
+        s.vx,s.speed=0,0
+        complete(s)
+        assert(#s.lines==2 and r.caption=="curt" and r.receipt.why=="damage")
+        continue
+    elseif mode=="late slide" then
+        s.vx,s.speed=7,20
+        straight(35)
+        assert(r.samples.motion.strikes==1 and #s.lines==1)
+    else
+        if mode=="repeat while waiting" then
+            straight(21)
+            for i=1,-2,-1 do arc(i) end
+            assert(r.samples.motion.strikes==0,"penalty before the first turn request")
+        end
+        -- Wait until one sample before the six-second speech window opens.
+        straight(if mode=="impact" then 29 else 4)
+        assert(#s.lines==1 and r.caption==first)
+        s.tick(0.2)
+        assert(r.caption=="turn" and #s.lines==2 and s.lines[2]==0x26EE6CFC,mode)
+        straight(31)
+        assert(#s.lines==2,"replayed turn request")
+        local sign=if mode=="repeat while waiting" then 1 else -1
+        for i=-1,2 do arc(sign*i) end
+        assert(r.samples.motion.strikes==(if speeding then 2 else 1))
+    end
+    s.vx,s.speed=0,0
+    complete(s)
+    assert(r.receipt.stars==(if speeding then 3 else 2) and r.receipt.why==(if speeding then "turn" else "damage_turn"))
+end
+print("PASS one turn request after impact or speed, no early repeat penalty, late slide and arrival")
+
 for _,mode in {"recover","off","blank","timeout"} do
     local s=create()
     if mode=="recover" then detour(s,3) end

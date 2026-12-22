@@ -14,7 +14,7 @@ type Telemetry = {
 }
 type Motion = {time:number, fast:number, turn:number, cooldown:number, strikes:number,
     x:number?, y:number?, direction:number, reason:string?,
-    warned:boolean, turnState:("hard"|"requested"|"penalized")?}
+    warning:("current"|"pending"|"given")?, turnState:("hard"|"requested"|"penalized")?}
 export type Samples = {
     world:Telemetry, motion:Motion, health:Health?, damageLoss:number, takingDamage:boolean,
     missedSamples:number, engineWear:boolean, damageTimer:number,
@@ -22,7 +22,7 @@ export type Samples = {
 
 function Quality.new(world: Telemetry): Samples
     return {world=world, health=world.health(),
-        motion={time=0,fast=0,turn=0,direction=0,cooldown=0,strikes=0,warned=false},
+        motion={time=0,fast=0,turn=0,direction=0,cooldown=0,strikes=0},
         damageLoss=0,takingDamage=false,missedSamples=0,engineWear=false,damageTimer=0}
 end
 
@@ -36,7 +36,7 @@ local quality = {
 -- Motion samples at ~5 Hz. Require sustained lateral force or a slide,
 -- not one noisy frame. Straight-line braking never counts as a turn.
 -- The returned key drives speech. Only a strike changes the receipt reason.
-function Quality.motion(r: Samples,dt: number): string?
+local function sampleMotion(r: Samples,dt: number): string?
     local m = r.motion
     m.time += dt
     if m.time+EPSILON<0.2 or m.strikes>=2 then return nil end
@@ -60,6 +60,8 @@ function Quality.motion(r: Samples,dt: number): string?
         elseif sliding then direction=math.sign(side) end
     end
     if direction==0 or direction~=m.direction or m.turn==0 then
+        -- A later slide can only upgrade its own turn.
+        if m.warning=="current" then m.warning="pending" end
         m.turn,m.turnState=0,nil
     end
     m.direction=direction
@@ -68,6 +70,7 @@ function Quality.motion(r: Samples,dt: number): string?
     local hard = math.abs(lateral)>REQUEST_LIMIT+EPSILON or sliding
     if m.turnState=="requested" and hard then
         m.reason,m.turnState="turn","penalized"
+        if m.warning=="current" then m.warning=nil end
         m.strikes+=1
     end
     if m.cooldown>0 or m.strikes>=2 then return nil end
@@ -80,16 +83,28 @@ function Quality.motion(r: Samples,dt: number): string?
         m.turn+=t
         if hard then m.turnState="hard" end
         if m.turn+EPSILON<TURN_DURATION then return nil end
-        if not m.warned and m.turnState~="hard" then
-            m.warned,m.turnState=true,"requested"
+        if m.warning~="given" and m.turnState~="hard" then
+            m.warning,m.turnState=m.warning or "current","requested"
             m.fast,m.cooldown=0,4
-            return "turn"
+            return nil
         end
         m.reason,m.turnState="turn","penalized"
     end
     m.strikes+=1
     m.fast,m.cooldown=0,4
     return m.reason
+end
+
+-- Ride can reserve speech for an impact or a previous complaint. Coalesce
+-- borderline turns until the first request can actually be presented.
+function Quality.motion(r: Samples,dt: number, deferRequest: boolean?): string?
+    local event = sampleMotion(r,dt)
+    local warning = r.motion.warning
+    if not deferRequest and event~="speed" and (warning=="current" or warning=="pending") then
+        r.motion.warning="given"
+        return "turn"
+    end
+    return event
 end
 
 -- Health channels are fractions. Track new lows from boarding so a rebound
