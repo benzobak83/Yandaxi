@@ -235,7 +235,7 @@ function UI.timer(ui:any,ride:Timer,w:number,h:number,language:string?)
     local k=math.min(w*0.9/300,h/1080)
     local panel=cityPanel(ui,(w-300*k)/2,h*0.05,k,language)
     panel.tile(if ride.seconds>0 then "timer" else "timeout",0,0)
-    panel.timer(ride.seconds,241,29,30,true)
+    panel.timer(ride.seconds,241,29,30,false)
 end
 
 local dialogue: {[string]:string} = {
@@ -502,8 +502,10 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
         local terms=ride.preview or ride
         panel.center(if terms.blocked then "closed" else tier(terms),303,415)
         local reasons=terms.reasons or {}
-        if ride.phase=="home" and ride.preview and not ride.reason and #reasons>0 then
-            panel.center(limitation(reasons[1]),205,488)
+        if ride.phase=="home" and ride.preview and not ride.reason then
+            for i=1,math.min(4,#reasons) do
+                panel.center(limitation(reasons[i]),205,476+(i-1)*29)
+            end
         end
     end
     local phase = ride.phase
@@ -644,6 +646,17 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
         place(receipt.from,73,600,290)
         dropoff(receipt,73,633,290)
         rating(receipt.rating,321,702)
+        if paid and receipt.tariff and receipt.fareType then
+            local row=if receipt.fareType=="curve" then 0 elseif receipt.fareType=="fallback" then 1
+                elseif receipt.tariff=="economy" then 2 else 3
+            ui.push_clip_rect(x+30*k,y+742*k,350*k,32*k)
+            local ok=image("r_rates",30,742-row*32,350,128)
+            ui.pop_clip_rect()
+            if not ok then return false end
+            if row<2 then
+                panel.fit(decimal(string.format("%.1f",receipt.tariffFactor or 1),language),323,757,20,56)
+            end
+        end
         if page=="record" then
             prompt,base = "v2_back",215
         else

@@ -63,6 +63,32 @@ async function preview(page, lang) {
             }
             output[key] = canvas.toDataURL().split(',')[1];
         }
+        // Contact sheets sample the same frames, without recreating the UI.
+        const views = {};
+        for (const [key,data] of Object.entries(output)) {
+            const img = new Image();
+            img.src = 'data:image/png;base64,'+data;
+            await img.decode();
+            views[key]=img;
+        }
+        function sheet(name,width,height,parts) {
+            const c=document.createElement('canvas');
+            c.width=width;c.height=height;
+            const ctx=c.getContext('2d');
+            ctx.fillStyle='#364252'; ctx.fillRect(0,0,width,height);
+            for (const [key,x,y,sx=0,sy=0,w=386,h=739] of parts)
+                ctx.drawImage(views[key],sx,sy,w,h,x,y,w,h);
+            output[name]=c.toDataURL().split(',')[1];
+        }
+        sheet('order-41',1240,779,[['offer',20,20],['offer-hud',418,115,1425,502,422,477],['receipt',834,20]]);
+        sheet('alerts',866,736,[
+            ['search-hud',20,20,1640,65,215,90],['tariff',20,109,1425,62,422,140],
+            ...['approach','cancel','offline','late'].map((key,i)=>[key,20,252+i*118,1425,70,422,116]),
+            ['board-hud',439,20,750,110,420,100],['drive-hud',439,115,750,40,420,180],
+            ['large-hud',439,300,1425,65,422,330],
+        ]);
+        sheet('handoff',913,956,[['next',14,8,1420,46,440,936],['compact',445,10,60,55,458,326],
+            ['compact',445,349,1410,467,470,604]]);
         return output;
     }, {images, frames});
     for (const [name,data] of Object.entries(result))

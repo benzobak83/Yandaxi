@@ -15,7 +15,7 @@ export type Receipt = {
     income:number, base:number, tip:number, stars:number?, amount:number, rating:number?,
     tripMeters:number?, tripEstimate:boolean?, demand:number?, multiplier:number?,
     tripSource:string?, fareType:string?, quotedBase:number?, ratingBefore:number?,
-    tariff:string?, vehicleStatus:{[string]:any}?, level:string?, reasons:{string}?, blocked:boolean?,
+    tariff:string?, tariffFactor:number?, vehicleStatus:{[string]:any}?, level:string?, reasons:{string}?, blocked:boolean?,
     economy:boolean?, locked:boolean?, client:number?, earlyStop:boolean?,
     urgent:boolean?, seconds:number?, rushWon:boolean?, review:string?,
 }
@@ -79,7 +79,7 @@ local function clearOrder(r)
     if r.city then r.economy = false end
     r.locked = false
     r.tariff, r.vehicleStatus, r.level, r.reasons, r.blocked = nil,nil,nil,nil,nil
-    r.quotedBase, r.ratingBefore, r.fareType = nil,nil,nil
+    r.quotedBase, r.ratingBefore, r.fareType, r.tariffFactor = nil,nil,nil,nil
     r.tripMeters, r.tripEstimate, r.tripSource, r.client, r.options = nil, nil, nil, nil, nil
     r.demand, r.multiplier = 1, 1
     r.samples = nil
@@ -188,7 +188,7 @@ local function quote(r,player)
     if not city.usable(r.tripMeters) then r.tripMeters, r.tripEstimate = nil,nil end
     -- The estimate flag describes display precision, not the measurement source.
     local meters = if r.tripSource=="curve" then r.tripMeters else nil
-    r.quotedBase, r.multiplier, r.fareType, r.demand =
+    r.quotedBase, r.multiplier, r.fareType, r.demand, r.tariffFactor =
         city.quote(r.tariff,r.ratingBefore,meters,options.demand or w.demand(),options.experimental)
     r.amount = r.quotedBase
     if r.fareType=="curve" then
@@ -213,6 +213,7 @@ local function settle(r,player)
     local receipt: Receipt = {id=r.id, from=r.from, to=r.to, why=why, result="unknown", income=r.income,
         base=base, tip=tip, stars=stars, amount=base+tip, earlyStop=r.earlyStop}
     if r.city then
+        receipt.tariffFactor = r.tariffFactor
         receipt.tariff, receipt.vehicleStatus, receipt.level = r.tariff, r.vehicleStatus, r.level
         receipt.reasons, receipt.blocked = r.reasons, r.blocked
         receipt.quotedBase, receipt.ratingBefore, receipt.fareType = r.quotedBase, r.ratingBefore, r.fareType
@@ -559,6 +560,7 @@ local function update(r, player, dt, command)
                 local reason = quote(r,player)
                 if reason then return finish(r,reason) end
             end
+            r.id += 1
             r.phase, r.remaining, r.receipt = "offer", r.offerDuration, nil
             r.from,r.to = w.from,w.to
             w.remember(false)
@@ -573,7 +575,6 @@ local function update(r, player, dt, command)
             clearRush(r)
         elseif command == "accept" then
             if not w.route(false) then return cancel(r,"road") end
-            r.id += 1
             r.phase, r.scan, r.signalled = "pickup", 0, false
             r.waiting = nil
             r.stageTime, r.replacements, r.boardTime, r.failedSeat = 0, 0, nil, nil

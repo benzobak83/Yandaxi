@@ -517,10 +517,12 @@ for _,trips in {24,49} do
     assert(#s.vehicleInfo.reasons==2 and r.phase=="checking" and not r.tariff)
     s.offer()
     assert(r.level==old and r.tariff==old and not r.blocked and r.ratingBefore==4.2)
+    local order=r.id
     assert(r.quotedBase==(if trips==24 then 165 else 206))
     s.vehicleInfo.class,s.vehicleInfo.reasons[1] = "economy","unknown"
     s.drive()
     local row = s.drop(1)
+    assert(row.id==order and row.tariffFactor==(if trips==24 then 1.2 else 1.5))
     assert(row.vehicleStatus.baseClass=="business" and row.vehicleStatus.class=="comfort_plus")
     assert(row.tariff==old and row.level==old and row.ratingBefore==4.2 and not row.blocked)
     assert(row.reasons[1]=="dirty" and row.vehicleStatus.reasons[2]=="body")
@@ -530,6 +532,7 @@ for _,trips in {24,49} do
     assert(r.receipt==row and s.models==3 and s.records==1 and s.credits==1 and s.writes==1)
     s.vehicleInfo.class,s.vehicleInfo.reasons = "business",{}
     s.offer()
+    assert(r.id==order+1 and row.id==order)
     assert(r.level==new and r.tariff==new and r.amount==(if trips==24 then 206 else 275))
     assert(s.models==4 and r.ratingBefore==26/6 and r.history[1]==row and row.level==old)
     assert(not s.settled and s.records==1 and s.credits==1)

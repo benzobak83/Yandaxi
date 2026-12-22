@@ -5,10 +5,10 @@ local Atlas = require("../scripts/lib/yandaxi_atlas")
 local preview = ...
 local function fixture()
     local receipt = {from=147,to=268,base=256,tip=100,amount=356,stars=5,income=123456,
-        result="bank",tripMeters=12345,tripEstimate=true,demand=1.5,multiplier=1.1,
+        result="bank",tariff="business",tariffFactor=2,fareType="curve",ratingBefore=4.2,rating=4.9,tripMeters=12345,tripEstimate=true,demand=1.5,multiplier=1.1,
         economy=false,client=10,urgent=true,rushWon=true,review="rush"}
     local ride:any = table.clone(receipt)
-    ride.rushWon,ride.economy=nil,true
+    ride.rushWon,ride.economy,ride.tariff=nil,true,"economy"
     ride.amount,ride.meters,ride.estimate=receipt.base,532,true
     ride.phase,ride.seconds,ride.remaining="offer",83.2,12
     ride.radius,ride.offerDuration,ride.distance,ride.elapsed,ride.duration=16,15,53,76,128
@@ -60,6 +60,9 @@ local function render(ride,lang,page,pad)
             end
             if not clip then
                 bounds(x,y,width,height)
+            elseif name=="r_rates" then
+                local row=math.round((clip[2]-y)*4/height)
+                assert(row>=0 and row<=3 and (page=="receipt" or page=="record"))
             elseif name=="atlas_trip" then
                 local k=width/384
                 local u,v=(clip[1]-x)/k,(clip[2]-y)/k-(if lang=="ru" then 0 else 256)
@@ -289,8 +292,20 @@ for _,lang in {"ru","en"} do
         assert(render(ride,lang,"record","xbox")==bill)
     end
     ride.receipt.review,ride.receipt.stars,ride.receipt.result=nil,nil,"unknown"
-    local _,_,images=render(ride,lang,"receipt","xbox")
+    local _,uncertain,images=render(ride,lang,"receipt","xbox")
+    assert(not uncertain:find("$356",1,true) and not images.r_rates)
     assert(images.e04_unrated and not images.state_bank and not images.state_wallet)
+    ride=fixture()
+    local _,rate,paid=render(ride,lang,"record","xbox")
+    assert(paid.r_rates and rate:find("4"..dec.."20",1,true) and rate:sub(-3)=="2"..dec.."0")
+    for _,stage in {"wait","search","walk","enter","blocked","checking","stop"} do
+        ride.phase,ride.boardStage,ride.passengerDistance,ride.boardRemaining="board",stage,12,10
+        local _,last=render(ride,lang,"timer","none")
+        assert(last=="12m10s",last)
+        ride.boardRemaining=10.01
+        local _,before=render(ride,lang,"timer","none")
+        assert(before=="12m")
+    end
     ride=fixture()
     for _,payment in {"bank","wallet"} do
         ride.receipt.result=payment

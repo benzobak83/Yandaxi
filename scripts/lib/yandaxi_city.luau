@@ -24,7 +24,7 @@ local function quote(tariff: string, rating: number?, tripMeters: number?, deman
     if demand ~= 1.5 and demand ~= 2 and demand ~= 3 then demand = 1 end
     local class = CLASS[tariff] or 1
     if not experimental then
-        return (if class == 1 then 24 else 32) * demand, 1, "fixed", demand
+        return (if class == 1 then 24 else 32) * demand, 1, "fixed", demand, 1
     end
     -- No curve: reserve the equivalent of one km without applying reputation.
     local measured = tripMeters and usable(tripMeters)
@@ -35,7 +35,7 @@ local function quote(tariff: string, rating: number?, tripMeters: number?, deman
     end
     local raw = fare * class * multiplier * demand
     -- One rounding after all factors, compensating for binary error at $x.50.
-    return math.round(raw + 1e-12), multiplier, if measured then "curve" else "fallback", demand
+    return math.round(raw + 1e-12), multiplier, if measured then "curve" else "fallback", demand, class
 end
 
 local function review(stars: number?, why: string?, rushWon: boolean?): string?

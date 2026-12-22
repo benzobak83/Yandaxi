@@ -56,13 +56,13 @@ def build(ru):
         text(title, 105+182*i, 82, 21, 166, color)
     box(18, 210, 356, 1, "#e8e8ea")
 
-    for key, title, tint in [("timer", ("Срочная поездка", "Rush trip"), "#252528"),
-                             ("timeout", ("Время вышло", "Time is up"), RUST)]:
+    for key, title, tint in [("timer", ("Срочная поездка", "Rush trip"), "#fff4cf"),
+                             ("timeout", ("Время вышло", "Time is up"), "#ffe4de")]:
         tile(key, 300, 58)
         box(0, 0, 300, 58, tint, 18)
-        text(title, 100, 28, 22, 176, "white")
+        text(title, 100, 28, 22, 176, RUST)
         for top in (21, 33):
-            box(239, top, 4, 4, "white", 2)
+            box(239, top, 4, 4, INK, 2)
 
     tile("factors", 350, 44)
     box(0, 0, 350, 44, "#f2e5ff", 14)
@@ -159,7 +159,7 @@ def build(ru):
         ("tariffText", "Ваш тариф", "Your tier"),
         ("again", "К следующему заказу", "Next order"),
     ]:
-        width = 336 if len(ru_text)>21 or len(en_text)>21 else 228
+        width = 336 if max(len(ru_text), len(en_text))>21 else 228
         tile(key, width, 26)
         tone = GREEN if key.endswith("Open") or key in ("bank", "wallet") else INK
         if key in ("error", "unknownPay", "resetText"):

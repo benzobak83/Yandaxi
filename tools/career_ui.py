@@ -178,3 +178,43 @@ def screens(media, ru, check):
                 label((key, key), x+width/2, 23, 18)
             label(title, x+width+7, 23, 19, "white", "l")
         save("v2_"+device+"_profile")
+    # Keep the older filenames in upgrade packages without the old fare labels.
+    for key, title in (("economy", ("Эконом", "Economy")), ("comfort", ("Комфорт", "Comfort"))):
+        canvas = Image.new("RGBA", (644, 98))
+        draw = ImageDraw.Draw(canvas)
+        box(0, 0, 322, 49, GRAY, 15)
+        label(title, 161, 24)
+        save("v2_"+key)
+
+    for name, title, tint, bg in [
+        ("board", ("Пассажир садится", "Getting in"), BLUE, "#e6f2ff"),
+        ("pickup", ("До зоны подачи", "To pickup zone"), BLUE, "#e6f2ff"),
+        ("searching", ("Ищем пассажира", "Finding rider"), BLUE, "#e6f2ff"),
+        ("drive", ("До зоны высадки", "To drop-off zone"), GREEN, "#dcf6ec"),
+        ("exit", ("Пассажир выходит", "Getting out"), GREEN, "#dcf6ec"),
+        ("stop", ("Остановитесь", "Stop the car"), INK, "#fff4cf"),
+        ("full", ("Освободите место", "Free up a seat"), INK, "#fff4cf"),
+        ("move", ("Ближе к тротуару", "Pull closer to the curb"), INK, "#fff4cf"),
+    ]:
+        canvas = Image.new("RGBA", (708, 120))
+        draw = ImageDraw.Draw(canvas)
+        box(0, 0, 354, 60, bg, 18)
+        box(15, 17, 6, 26, tint, 3)
+        label(title, 132 if name in ("pickup", "drive") else 177, 29, 23, tint)
+        save("r_zone_"+name)
+    canvas = Image.new("RGBA", (1088, 96))
+    draw = ImageDraw.Draw(canvas)
+    for i, char in enumerate("0123456789$.,кмс~" if ru else "0123456789$.,kms~"):
+        label((char, char), i*32+16, 23, 38, "white", limit=32)
+    save("digits")
+
+    # Receipt-only formula key. Values come from the frozen quote.
+    canvas = Image.new("RGBA", (700, 256))
+    draw = ImageDraw.Draw(canvas)
+    for i, caption in enumerate([("($28,60 + $18,20 за км) ×", "($28.60 + $18.20 per km) ×"),
+                                 ("Фиксированно  $46,80 ×", "Flat fare  $46.80 ×"),
+                                 ("Фиксированно  $24", "Flat fare  $24"),
+                                 ("Фиксированно  $32", "Flat fare  $32")]):
+        box(0, i*32, 350, 31, GRAY, 11)
+        label(caption, 140 if i < 2 else 175, i*32+15, 18, MUTED)
+    save("r_rates")

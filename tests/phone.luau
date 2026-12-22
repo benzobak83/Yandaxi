@@ -205,7 +205,7 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
                     local index = math.round((r.clipLeft-x)/r.clipWidth)+1
                     local glyphs = if path:find("/en/",1,true) then "0123456789$.,kms~" else "0123456789$.,kmc~"
                     r.digits ..= glyphs:sub(index,index)
-                elseif r.clip==1 and (path:find("e04_profile") or path:find("dev_") or path:find("city_") or path:find("atlas_trip")) then
+                elseif r.clip==1 and (path:find("e04_profile") or path:find("r_rates") or path:find("dev_") or path:find("city_") or path:find("atlas_trip")) then
                     assert(x<=r.clipLeft+0.001 and y<=r.clipTop+0.001)
                 elseif path:match("/r_places%.png$") then
                     assert(r.clip==1 and math.abs(w/r.clipWidth-6)<0.001)
@@ -784,7 +784,7 @@ local function press(p, button)
 end
 -- Run the packaged adapter with City enabled. Hook the simulated graphics
 -- surface only to capture the view model the player actually sees.
-for _,fault in {"none","read","write","focus","finalFocus","pause","call","change","disconnect","release"} do
+for _,fault in {"none","wheel","keyboard","read","write","focus","finalFocus","pause","call","change","disconnect","release"} do
     local p=rig("ru")
     local data={driver_ratings_v1=string.rep("4",50)}
     p.host.storage={
@@ -821,7 +821,17 @@ for _,fault in {"none","read","write","focus","finalFocus","pause","call","chang
     press(p,"DPAD_DOWN")
     assert(ride.tab=="reset" and not ride.resetPrompt.confirm)
     press(p,"DPAD_RIGHT")
-    p.buttons.A=true
+    if fault=="wheel" then
+        local update=p.tick
+        p.tick=function(dt)
+            p.wheel(1)
+            update(dt)
+        end
+    elseif fault=="keyboard" then
+        p.keys.ENTER=true
+    else
+        p.buttons.A=true
+    end
     p.step(2300)
     assert(ride.resetPrompt.seconds>=2 and ride.profile.state==original)
     if fault=="finalFocus" then
@@ -837,7 +847,7 @@ for _,fault in {"none","read","write","focus","finalFocus","pause","call","chang
     elseif fault=="disconnect" then p.pad="none"
     elseif fault=="release" then p.buttons.A=false end
     p.step(1200)
-    if fault=="none" then
+    if fault=="none" or fault=="wheel" or fault=="keyboard" then
         assert(ride.tab=="profile" and not ride.rating and ride.profile.state.trips==0)
         assert(ride.count==0 and ride.income==0 and #ride.history==0)
         assert(require("../scripts/lib/yandaxi_profile").open(p.host.storage).state.trips==0)
@@ -1104,6 +1114,20 @@ for _,decline in {false,true} do
     assert(s.writes==0)
 end
 print("PASS gamepad access, folded urgency opt-out and timer far from destination")
+do
+    local p=rig("en")
+    p.init(nil,nil,true)
+    p.begin()
+    p.finish()
+    press(p,"A")
+    p.step(2200)
+    local ride=p.view
+    assert(ride.phase=="offer" and ride.remaining>14)
+    p.ms+=16000
+    p.tick(16)
+    assert(ride.phase=="home" and ride.reason=="expired" and p.sim.writes==0)
+end
+print("PASS one long active frame expires the offer without a second clock")
 
 local function launch()
     local p=rig()
@@ -1499,7 +1523,7 @@ for _,lang in {"ru","en"} do
 end
 print("PASS quiet drive, muted RU/EN turn complaint, pause, rating penalty and next offer")
 
-for _,result in {"bank","wallet","unknown","open","failedSearch"} do
+for _,result in {"bank","wallet","unknown","open","slowOpen","failedSearch","failedOpen"} do
     local p=rig()
     local s=p.sim
     s.rolls={1}
@@ -1517,15 +1541,17 @@ for _,result in {"bank","wallet","unknown","open","failedSearch"} do
     press(p,"A")
     s.at(1)
     p.step()
-    if result~="open" then press(p,"B") end
+    if result=="slowOpen" then s.delay=8 end
+    if result~="open" and result~="slowOpen" and result~="failedOpen" then press(p,"B") end
     s.inside,s.sitting,s.walking=true,2,false
     p.step()
     s.at(2)
     p.step()
     assert(not drawn.receipt and s.writes==0)
-    if result=="failedSearch" then
+    if result=="failedSearch" or result=="failedOpen" then
         local resolve=p.host.native.resolve
         p.host.native.resolve=function(name)
+            if s.writes==1 and result=="failedOpen" then return false end
             if s.writes==1 then error("search interrupted") end
             return resolve(name)
         end
@@ -1533,7 +1559,16 @@ for _,result in {"bank","wallet","unknown","open","failedSearch"} do
     s.inside,s.sitting,s.walking=false,nil,true
     p.step()
     assert(s.writes==1)
-    if result=="open" then
+    if result=="slowOpen" or result=="failedOpen" then
+        table.clear(drawn)
+        p.step(2200)
+        assert(drawn.compact and not drawn.offer and drawn.receipt and drawn.receipt.bill.amount==34,result)
+        assert(drawn.receipt.left>1.7 and drawn.receipt.left<1.9 and s.writes==1)
+        p.step(1900)
+        table.clear(drawn)
+        p.step()
+        assert(not drawn.receipt)
+    elseif result=="open" then
         assert(drawn.compact and not drawn.receipt)
         p.step(2100)
         local first=assert(drawn.receipt)
@@ -1779,6 +1814,10 @@ do
     s.spawnArrival(true)
     p.step(500)
     assert(p.lines==4 and shows(p,"atlas_city_ru"))
+    p.begin()
+    p.finish()
+    assert(p.lines==4 and shows(p,"r_board"))
+    press(p,"B")
     s.inside,s.sitting,s.walking=true,1,false
     p.step()
     assert(#s.routes==2 and p.lines==0)
