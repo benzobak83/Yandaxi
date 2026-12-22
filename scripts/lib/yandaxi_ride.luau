@@ -8,11 +8,14 @@ local EPSILON = 1e-6
 local TIP = 2
 -- The short NPC fixture without City uses the original fixed-price tip schedule.
 local LEGACY_CHANCE = {0,5,15,30,50}
+local RANK = {economy=1, comfort=2, comfort_plus=3, business=4}
 export type Phase = "home" | "checking" | "offer" | "pickup" | "board" | "drive" | "exit" | "cancel" | "receipt"
 export type Receipt = {
     id:number, from:number, to:number, why:string?, result:"unknown" | "bank" | "wallet",
     income:number, base:number, tip:number, stars:number?, amount:number,
     tripMeters:number?, tripEstimate:boolean?, demand:number?, multiplier:number?,
+    tripSource:string?, fareType:string?, quotedBase:number?, ratingBefore:number?,
+    tariff:string?, vehicleStatus:{[string]:any}?, level:string?, reasons:{string}?, blocked:boolean?,
     economy:boolean?, locked:boolean?, client:number?, earlyStop:boolean?,
     urgent:boolean?, seconds:number?, rushWon:boolean?, review:string?,
 }
@@ -50,11 +53,33 @@ local function clearRush(r)
     r.urgent, r.seconds, r.limit, r.rushWon = false, nil, nil, nil
 end
 
--- The profile owns the driver's choice. A car restriction lasts one order.
+-- Observe the current cab without preparing a search or touching the active fare.
+function Ride.preview(r,player)
+    local ok, observed = pcall(r.world.vehicleStatus,player)
+    if not ok or type(observed)~="table" then
+        observed = {baseClass="economy",class="economy",blocked=true,reasons={"unavailable"}}
+    end
+    local vehicle = table.clone(observed)
+    vehicle.reasons = table.freeze(table.clone(observed.reasons or {}))
+    local reasons = vehicle.reasons
+    local level = if r.profile and RANK[r.profile.state.level] then r.profile.state.level else "comfort"
+    local tariff = if RANK[vehicle.class] then vehicle.class else "economy"
+    if RANK[tariff] > RANK[level] then
+        tariff = level
+        reasons = table.clone(vehicle.reasons)
+        table.insert(reasons,"level")
+        table.freeze(reasons)
+    end
+    return {tariff=tariff, vehicleStatus=table.freeze(vehicle), level=level,
+        reasons=reasons, blocked=vehicle.blocked==true}
+end
+
 local function clearOrder(r)
     r.driverWait, r.earlyStop, r.kerb, r.partial = nil,nil,nil,nil
-    if r.locked then r.economy = r.preferredEconomy end
-    r.locked, r.preferredEconomy = false, nil
+    if r.city then r.economy = false end
+    r.locked = false
+    r.tariff, r.vehicleStatus, r.level, r.reasons, r.blocked = nil,nil,nil,nil,nil
+    r.quotedBase, r.ratingBefore, r.fareType = nil,nil,nil
     r.tripMeters, r.tripEstimate, r.tripSource, r.client, r.options = nil, nil, nil, nil, nil
     r.demand, r.multiplier = 1, 1
     r.samples = nil
@@ -143,34 +168,36 @@ local function search(r,player)
     -- after routing, including any replacement pickup.
     local why = w.prepare(player,if r.city then 0 else r.amount+TIP)
     if why then return finish(r,why) end
-    if r.city and r.options.experimental then
-        local ok, allowed = pcall(w.comfortAllowed)
-        if ok and allowed==false then
-            r.locked, r.preferredEconomy, r.economy = true, r.economy, true
-        end
-    end
     r.phase, r.elapsed, r.replanned = "checking", 0, false
     r.delay, r.probeStart = r.random(2,10), 0
     return nil
 end
 
-local function quote(r)
+local function quote(r,player)
     local w, city, options = r.world, r.city, r.options
-    local meters = r.tripMeters
-    if type(meters)~="number" or not (meters>0 and meters<math.huge) then
-        meters, r.tripMeters = nil, nil
+    local terms = Ride.preview(r,player)
+    if terms.blocked then
+        if terms.reasons[1]=="repair" then return "damage" end
+        if terms.reasons[1]=="unavailable" then return "offline" end
+        return "vehicle"
     end
+    r.tariff, r.vehicleStatus, r.level = terms.tariff, terms.vehicleStatus, terms.level
+    r.reasons, r.blocked = terms.reasons, terms.blocked
+    r.economy = r.tariff=="economy"
+    r.ratingBefore = if r.profile then r.profile.state.rating else r.rating
+    if not city.usable(r.tripMeters) then r.tripMeters, r.tripEstimate = nil,nil end
     -- The estimate flag describes display precision, not the measurement source.
-    if not options.experimental or r.tripSource~="curve" then meters = nil end
-    r.demand = options.demand or w.demand()
-    r.amount, r.multiplier = city.quote(r.economy,r.rating,meters,r.demand,options.experimental)
-    if meters then
+    local meters = if r.tripSource=="curve" then r.tripMeters else nil
+    r.quotedBase, r.multiplier, r.fareType, r.demand =
+        city.quote(r.tariff,r.ratingBefore,meters,options.demand or w.demand(),options.experimental)
+    r.amount = r.quotedBase
+    if r.fareType=="curve" then
         r.limit = city.rush(meters,options.urgent)
         r.seconds, r.urgent = r.limit, r.limit~=nil
     end
-    if not w.capacity(r.amount + city.maxTip(r.urgent)) then return false end
+    if not w.capacity(r.amount + city.maxTip(r.urgent)) then return "money" end
     r.client = city.customer()
-    return true
+    return nil
 end
 
 local function speak(r,caption,line)
@@ -182,11 +209,14 @@ end
 
 local function settle(r,player)
     local stars, tip, why = assess(r)
-    local base = r.partial or r.amount
+    local base = r.partial or r.quotedBase or r.amount
     local receipt: Receipt = {id=r.id, from=r.from, to=r.to, why=why, result="unknown", income=r.income,
         base=base, tip=tip, stars=stars, amount=base+tip, earlyStop=r.earlyStop}
     if r.city then
-        if not r.earlyStop then receipt.tripMeters, receipt.tripEstimate = r.tripMeters, r.tripEstimate end
+        receipt.tariff, receipt.vehicleStatus, receipt.level = r.tariff, r.vehicleStatus, r.level
+        receipt.reasons, receipt.blocked = r.reasons, r.blocked
+        receipt.quotedBase, receipt.ratingBefore, receipt.fareType = r.quotedBase, r.ratingBefore, r.fareType
+        receipt.tripMeters, receipt.tripEstimate, receipt.tripSource = r.tripMeters, r.tripEstimate, r.tripSource
         receipt.demand, receipt.multiplier = r.demand, r.multiplier
         receipt.economy, receipt.locked = r.economy, r.locked
         receipt.client = r.client
@@ -384,7 +414,7 @@ local function account(r, command)
             r.sound = not r.sound
         elseif command == "skip" then
             return "listen"
-        elseif command == "left" or command == "right" then
+        elseif not r.city and (command == "left" or command == "right") then
             r.economy = not r.economy
         end
     elseif r.tab == "record" and command == "accept" then
@@ -405,8 +435,10 @@ local function requestStop(r)
     r.urgent, r.rushWon, r.seconds = false, false, nil
     r.world.clearRoutes()
     local fraction = 1-r.distance/math.max(1,r.initialGap)
-    r.partial = math.clamp(math.floor(r.amount*fraction),1,math.floor(r.amount*0.9))
-    r.amount, r.tripMeters, r.tripEstimate = r.partial, nil, nil
+    local base = r.quotedBase or r.amount
+    r.partial = math.clamp(math.floor(base*fraction),1,math.floor(base*0.9))
+    r.amount = r.partial
+    if not r.city then r.tripMeters, r.tripEstimate = nil,nil end
     Ride.trace(r,"early_stop","reason=impacts amount="..r.partial)
 end
 
@@ -522,7 +554,10 @@ local function update(r, player, dt, command)
             end
         end
         if r.meters and r.elapsed+EPSILON >= r.delay then
-            if r.city and not quote(r) then return finish(r,"money") end
+            if r.city then
+                local reason = quote(r,player)
+                if reason then return finish(r,reason) end
+            end
             r.phase, r.remaining, r.receipt = "offer", r.offerDuration, nil
             r.from,r.to = w.from,w.to
             w.remember(false)
