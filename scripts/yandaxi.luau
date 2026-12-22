@@ -91,6 +91,7 @@ local function install(host, deps)
     local foldedArmed, foldedOffer, stow = false, false, false
     local devHeld, lastPreview = false, -math.huge
     local miniReceipt, notice, warnedOrder
+    local lastTariff
     local pose, handCamera, lastPose
     local menuControls = {}
     for _, key in {"ACCEPT","CANCEL","UP","DOWN","LEFT","RIGHT"} do
@@ -395,6 +396,7 @@ local function install(host, deps)
             -- same session, without repeatedly resetting the idle driver.
             if not unsafe and mission and notice and notice.reason=="mission" and not launch then return end
             notice, warnedOrder = nil,nil
+            lastTariff = nil
             if Ride.active(ride) then
                 if screen and not unsafe and mission and ride.phase~="cancel" then
                     notice={kind="offline",reason="mission",left=4}
@@ -493,6 +495,29 @@ local function install(host, deps)
             if command == "accept" and ride.tab == "profile" and not ride.sound then stopSound() end
             if event == "error" then log(err) end
         end
+        -- Only tick may sample a cab. A pending search can outlive a wash,
+        -- repair or vehicle change. Once offered, use the frozen terms.
+        if City and safe and Ride.preview then
+            local terms
+            if ride.phase=="checking" or (ride.phase=="home" and Phone.visible(state)) then
+                if not ride.preview or now-lastPreview>=500 or ride.preview.level~=ride.profile.state.level then
+                    ride.preview = Ride.preview(ride,ped)
+                    lastPreview = now
+                end
+                terms = ride.preview
+            elseif ride.phase=="offer" then
+                terms = ride
+                lastPreview = -math.huge
+            end
+            if terms and not terms.blocked then
+                local signature = terms.tariff.."/"..table.concat(terms.reasons,",")
+                if folded and lastTariff and signature~=lastTariff and (not notice or notice.kind=="tariff") then
+                    notice={kind="tariff",tariff=terms.tariff,reasons=terms.reasons,left=4}
+                end
+                lastTariff = signature
+            end
+        end
+        if notice and notice.kind=="tariff" and ride.phase~="offer" and ride.phase~="checking" then notice=nil end
         if ride.phase ~= "offer" and ride.tab ~= "profile" then stopSound() end
         if state.held and screen and not screen.draw(UI,ride,pad,language) then reset() end
         hint = safe and state.page == "idle" and UI.hint(ride)

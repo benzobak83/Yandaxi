@@ -823,7 +823,7 @@ for _,profile in {{lang="ru"},{lang="ru",legacy="LA"},{lang="en",legacy="corrupt
     assert(p.view.phase=="home" and not p.view.tab)
     press(p,"A")
     p.step(2100)
-    assert(p.view.phase=="offer" and p.view.amount==48 and p.view.demand==1.5)
+    assert(p.view.phase=="offer" and p.view.tariff=="economy" and p.view.amount==36 and p.view.demand==1.5)
     assert(p.view.client==1 and p.view.regular==nil)
     press(p,"A")
     s.at(1)
@@ -834,7 +834,7 @@ for _,profile in {{lang="ru"},{lang="ru",legacy="LA"},{lang="en",legacy="corrupt
     p.step()
     s.inside,s.walking,s.sitting=false,true,nil
     p.step()
-    assert(s.writes==1 and s.balance==149 and p.view.receipt.amount==49)
+    assert(s.writes==1 and s.balance==137 and p.view.receipt.amount==37)
     assert(p.view.receipt.client==1 and p.view.receipt.regular==nil)
     assert(p.view.receipt.review=="great" and p.view.receipt.tip==1)
     assert(p.view.history[1]==p.view.receipt and p.view.count==1)
@@ -866,13 +866,13 @@ local function sampledRide(mode,packaged)
     local ride=p.view
     assert(ride.phase=="offer" and ride.estimate and math.abs(ride.meters-397.2)<0.1,mode)
     if mode=="broken" then
-        assert(ride.amount==32 and not ride.urgent and not ride.tripMeters)
+        assert(ride.amount==47 and ride.fareType=="fallback" and not ride.urgent and not ride.tripMeters)
         press(p,"X")
         assert(s.writes==0)
         return
     end
     assert(ride.tripSource=="curve" and math.round(ride.tripMeters)==1144)
-    assert(ride.amount==30 and ride.urgent and math.ceil(ride.seconds)==85)
+    assert(ride.amount==49 and ride.urgent and math.ceil(ride.seconds)==85)
     press(p,"A")
     s.at(1)
     p.step(4300)
@@ -896,7 +896,8 @@ local function sampledRide(mode,packaged)
     s.inside,s.walking,s.sitting=false,true,nil
     p.step()
     local bill=ride.receipt
-    assert(bill and bill.base==30 and bill.rushWon==(mode~="late"),mode)
+    assert(bill and bill.base==49 and bill.rushWon==(mode~="late"),mode)
+    assert(ride.profile.state.trips==(if mode=="unknown" then 0 else 1))
     assert(bill.tip==(if mode=="late" then 1 else 3))
     if mode=="unknown" then
         assert(bill.result=="unknown" and not ride.history[1] and ride.income==0)

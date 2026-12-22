@@ -12,7 +12,7 @@ local RANK = {economy=1, comfort=2, comfort_plus=3, business=4}
 export type Phase = "home" | "checking" | "offer" | "pickup" | "board" | "drive" | "exit" | "cancel" | "receipt"
 export type Receipt = {
     id:number, from:number, to:number, why:string?, result:"unknown" | "bank" | "wallet",
-    income:number, base:number, tip:number, stars:number?, amount:number,
+    income:number, base:number, tip:number, stars:number?, amount:number, rating:number?,
     tripMeters:number?, tripEstimate:boolean?, demand:number?, multiplier:number?,
     tripSource:string?, fareType:string?, quotedBase:number?, ratingBefore:number?,
     tariff:string?, vehicleStatus:{[string]:any}?, level:string?, reasons:{string}?, blocked:boolean?,
@@ -244,6 +244,7 @@ local function settle(r,player)
         r.rating = average(r.ratings)
         if r.saveRatings then pcall(r.saveRatings,r.ratings) end
     end
+    receipt.rating = r.rating
     if r.world.departPassenger then pcall(r.world.departPassenger) end
     r.world.release()
     if receipt.result~="unknown" then search(r,player) end

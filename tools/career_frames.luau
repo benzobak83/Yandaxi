@@ -15,7 +15,7 @@ local frame = Display.new({
 assert(frame.acquire(1))
 local bill = {id=41,client=1,from=147,to=268,base=206,tip=3,amount=209,stars=5,income=209,
     result="bank",rating=4.2,review="great",tariff="comfort_plus",tripMeters=3000,
-    tripSource="curve",demand=1.5,multiplier=1.1,quotedBase=206,preRating=4.2}
+    tripSource="curve",fareType="curve",demand=1.5,multiplier=1.1,quotedBase=206,ratingBefore=4.2}
 local state = {level="business",trips=60,rating=4.2}
 local vehicle = {class="comfort_plus",baseClass="business",reasons={"dirty"}}
 local ride:any={phase="offer",id=41,from=147,to=268,meters=545,estimate=true,remaining=14,elapsed=76,
