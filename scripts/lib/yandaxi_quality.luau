@@ -5,6 +5,7 @@ local EPSILON = 1e-6
 local TURN_SPEED = 45/3.6
 local SLIDE_SPEED = 25/3.6
 local TURN_ACCELERATION = 10
+local REQUEST_LIMIT = 12
 local TURN_DURATION = 0.8
 type Health = {body:number, engine:number}
 type Telemetry = {
@@ -12,7 +13,8 @@ type Telemetry = {
     motion: () -> (number?,number?,number?),
 }
 type Motion = {time:number, fast:number, turn:number, cooldown:number, strikes:number,
-    x:number?, y:number?, direction:number, reason:string?}
+    x:number?, y:number?, direction:number, reason:string?,
+    warned:boolean, turnState:("hard"|"requested"|"penalized")?}
 export type Samples = {
     world:Telemetry, motion:Motion, health:Health?, damageLoss:number, takingDamage:boolean,
     missedSamples:number, engineWear:boolean, damageTimer:number,
@@ -20,7 +22,7 @@ export type Samples = {
 
 function Quality.new(world: Telemetry): Samples
     return {world=world, health=world.health(),
-        motion={time=0,fast=0,turn=0,direction=0,cooldown=0,strikes=0},
+        motion={time=0,fast=0,turn=0,direction=0,cooldown=0,strikes=0,warned=false},
         damageLoss=0,takingDamage=false,missedSamples=0,engineWear=false,damageTimer=0}
 end
 
@@ -33,38 +35,61 @@ local quality = {
 
 -- Motion samples at ~5 Hz. Require sustained lateral force or a slide,
 -- not one noisy frame. Straight-line braking never counts as a turn.
-local function comfort(r: Samples,dt: number)
+-- The returned key drives speech. Only a strike changes the receipt reason.
+function Quality.motion(r: Samples,dt: number): string?
     local m = r.motion
     m.time += dt
-    if m.time+EPSILON<0.2 or m.strikes>=2 then return end
+    if m.time+EPSILON<0.2 or m.strikes>=2 then return nil end
     local t = m.time
     m.time=0
     local ok,x,y,side = pcall(r.world.motion)
     if not ok or not x or not y or not side or t>0.5 then
         m.x,m.fast,m.turn=nil,0,0
-        return
+        return nil
     end
     local speed = math.sqrt(x*x+y*y)
     local lateral = if m.x and m.y and speed>0 then (x*m.y-y*m.x)/(speed*t) else 0
     m.x,m.y=x,y
     m.cooldown=math.max(0,m.cooldown-t)
-    if m.cooldown>0 then return end
-    m.fast = if speed>120/3.6 then m.fast+t else 0
     -- Prefer the actual change of course when both signals qualify.
     -- The first sample after reversing starts a new interval.
     local direction = 0
+    local sliding = math.abs(side)>=SLIDE_SPEED
     if speed>TURN_SPEED then
         if math.abs(lateral)>=TURN_ACCELERATION then direction=math.sign(lateral)
-        elseif math.abs(side)>=SLIDE_SPEED then direction=math.sign(side) end
+        elseif sliding then direction=math.sign(side) end
     end
-    if direction==0 or direction~=m.direction then m.turn=0 end
+    if direction==0 or direction~=m.direction or m.turn==0 then
+        m.turn,m.turnState=0,nil
+    end
     m.direction=direction
-    if direction~=0 then m.turn+=t end
-    if m.fast+EPSILON>=3 or m.turn+EPSILON>=TURN_DURATION then
-        m.reason = if m.fast+EPSILON>=3 then "speed" else "turn"
+    -- Keep watching the same turn through cooldown. A late peak upgrades
+    -- the request to one penalty without repeating the passenger's line.
+    local hard = math.abs(lateral)>REQUEST_LIMIT+EPSILON or sliding
+    if m.turnState=="requested" and hard then
+        m.reason,m.turnState="turn","penalized"
         m.strikes+=1
-        m.fast,m.turn,m.cooldown=0,0,4
     end
+    if m.cooldown>0 or m.strikes>=2 then return nil end
+    m.fast = if speed>120/3.6 then m.fast+t else 0
+    if m.fast+EPSILON>=3 then
+        m.reason="speed"
+        m.turn=0
+    else
+        if direction==0 or m.turnState=="requested" or m.turnState=="penalized" then return nil end
+        m.turn+=t
+        if hard then m.turnState="hard" end
+        if m.turn+EPSILON<TURN_DURATION then return nil end
+        if not m.warned and m.turnState~="hard" then
+            m.warned,m.turnState=true,"requested"
+            m.fast,m.cooldown=0,4
+            return "turn"
+        end
+        m.reason,m.turnState="turn","penalized"
+    end
+    m.strikes+=1
+    m.fast,m.cooldown=0,4
+    return m.reason
 end
 
 -- Health channels are fractions. Track new lows from boarding so a rebound
@@ -94,12 +119,6 @@ local function sampleDamage(r: Samples): (boolean?,boolean?)
     r.takingDamage = hit
     if hit then r.damageLoss += body+engine end
     return newHit, newHit and consecutive and body+EPSILON>=0.08
-end
-
-function Quality.motion(samples: Samples, dt: number): string?
-    local strikes = samples.motion.strikes
-    comfort(samples,dt)
-    return if strikes<samples.motion.strikes then samples.motion.reason else nil
 end
 
 function Quality.damage(samples: Samples, dt: number, arrived: boolean): (boolean,boolean)

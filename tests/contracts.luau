@@ -58,25 +58,92 @@ print("PASS fresh sampling baseline and one penalty per impact")
 
 -- Keep the vehicle aligned with the velocity to isolate changes of course.
 local function corner()
-    local angle = 0
+    local angle,side,speed = 0,0,20
     local ride = Quality.new({
         health=first.health,
-        motion=function() return 20*math.sin(angle),20*math.cos(angle),0 end,
+        motion=function()
+            if side==nil then return nil,nil,nil end
+            return speed*math.sin(angle),speed*math.cos(angle),side
+        end,
     })
     assert(not Quality.motion(ride,0.2))
-    return function(delta)
-        angle+=delta
-        return Quality.motion(ride,0.2)
-    end
+    return function(delta,slip,velocity,dt)
+        angle+=delta or 0
+        side=if delta==nil then nil else slip or 0
+        speed=velocity or 20
+        return Quality.motion(ride,dt or 0.2)
+    end,ride
 end
 for _,sign in {-1,1} do
-    local steer = corner()
+    local steer,ride = corner()
     for _=1,5 do assert(not steer(sign*0.09)) end -- ~9 m/s²
-    for _=1,3 do assert(not steer(sign*0.11)) end -- ~11 m/s²
-    for _=1,3 do assert(not steer(-sign*0.11)) end
+    for _=1,3 do assert(not steer(sign*0.14)) end -- brief peak before reversal
+    for _=1,3 do assert(not steer(-sign*math.asin(0.12))) end -- exactly 12 m/s²
     assert(steer(-sign*0.11)=="turn")
+    for _=1,30 do assert(not steer(-sign*0.11)) end
+    local rating,reason = Quality.score(ride,false)
+    assert(rating==5 and not reason and city.review(rating,reason,false)=="great")
+    assert(not Quality.unhappy(ride,false) and ride.motion.strikes==0)
+    for _=1,21 do assert(not steer(0)) end
+    for _=1,3 do assert(not steer(sign*0.11)) end
+    assert(steer(sign*0.11)=="turn")
+    for _=1,30 do assert(not steer(sign*0.11)) end
+    rating,reason = Quality.score(ride,false)
+    assert(rating==4 and reason=="turn" and city.review(rating,reason,false)=="turn")
+    assert(Quality.unhappy(ride,false) and not Quality.unhappy(ride,true))
+    rating,reason = Quality.score(ride,true)
+    assert(rating==5 and not reason and city.review(rating,reason,true)=="rush")
 end
-print("PASS opposite turns restart the 0.8 s window, gentle curves stay quiet")
+print("PASS reversal restarts the window, one request per ride, repeat costs one star unless urgent")
+
+for _,peak in {2,5,28} do
+    for _,slide in {false,true} do
+        local steer,ride = corner()
+        for i=1,55 do
+            local event = steer(if i==peak and not slide then 0.13 else 0.11,if i==peak and slide then 7 else 0)
+            assert(event==(if i==4 then "turn" else nil))
+            assert(ride.motion.strikes==(if i>=math.max(peak,4) then 1 else 0))
+        end
+        assert(Quality.score(ride,false)==4)
+    end
+end
+print("PASS a peak above 12 or slide before or after a request counts once, even past cooldown")
+
+do
+    local steer,ride = corner()
+    for _=1,14 do assert(not steer(0,0,35)) end
+    assert(steer(0,0,35)=="speed")
+    for _=1,19 do assert(not steer(0.11)) end -- still inside the four-second cooldown
+    assert(not steer(0))
+    for _=1,3 do assert(not steer(0.11)) end
+    assert(steer(0.11)=="turn")
+    local rating,reason = Quality.score(ride,false)
+    assert(rating==4 and reason=="speed" and city.review(rating,reason,false)=="speed")
+end
+print("PASS a request preserves an earlier speeding penalty and its review")
+
+do
+    local steer,ride = corner()
+    for _,gap in {"missing","long frame"} do
+        for _=1,3 do assert(not steer(0.13)) end
+        if gap=="missing" then assert(not steer(nil)) else assert(not steer(0,0,20,0.6)) end
+        assert(not steer(0))
+    end
+    for speed=20,13,-1 do assert(not steer(0,0,speed)) end
+    assert(not steer(0))
+    for _=1,3 do assert(not steer(0.11)) end
+    assert(steer(0.11)=="turn" and ride.motion.strikes==0)
+    local body = a.body
+    a.body-=0.04
+    assert(Quality.damage(ride,0,false))
+    a.body=body
+    local rating,reason = Quality.score(ride,false)
+    assert(rating==3 and reason=="damage" and city.review(rating,reason,false)=="damage")
+    ride.world.health=function() return nil end
+    rating,reason = Quality.score(ride,false)
+    assert(not rating and not reason and not city.review(rating,reason,false))
+end
+print("PASS interrupted motion and braking, independent damage and missing final health after request")
 
 -- Use the native adapter here to catch accidental loss of the slide sign.
 for _,sign in {-1,1} do
