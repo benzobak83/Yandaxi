@@ -476,9 +476,9 @@ local function install(host, deps)
             end
         end
         hudSafe = safe
-        if safe and ride.reaction then
+        if ride.reaction and (folded or (safe and hudLive and g.phone.is_open()==false)) then
             ride.reactionTime -= math.clamp(dt,0,0.25)
-            if ride.reactionTime<=0 then ride.reaction=nil end
+            if ride.reactionTime<=1e-6 then ride.reaction,ride.reactionTime=nil,nil end
         end
         -- A closed overlay, a ringing phone and the native home grid do not
         -- own the ride. Only the script-thread tick can advance it.

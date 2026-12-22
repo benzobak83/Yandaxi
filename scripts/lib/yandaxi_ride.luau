@@ -204,7 +204,9 @@ end
 
 -- Report the driving event even if this voice is busy or lacks the line.
 local function warnPassenger(r,key,line)
-    r.reaction, r.reactionTime, r.complaintTimer = key, 3, 6
+    r.reaction, r.reactionTime = key, 3
+    -- A priority impact can replace a warning without delaying turn scoring.
+    if r.complaintTimer<=EPSILON or key=="stop" then r.complaintTimer = 6 end
     pcall(r.world.say,line)
 end
 
@@ -295,7 +297,7 @@ local function confirmBoarding(r)
         r.complaintTimer = 0
         r.distance = w.range(true)
         r.initialGap, r.crashes, r.lastCrash = r.distance, 0, nil
-        r.waitVoice, r.thanked, r.brakeVoice = false,nil,false
+        r.waitVoice, r.thanked, r.brakeVoice, r.brakeAt = false,nil,false,nil
         r.phase, r.reason, r.unseated, r.seatMissing = "drive", nil, 0, false
         r.elapsed = 0
         return true
@@ -644,14 +646,19 @@ local function update(r, player, dt, command)
         if actual==nil and (not r.urgent or not w.riding()) then
             r.samples.missedSamples += 1
             r.samples.damageTimer = 0
+            r.samples.motion.brakeGap = true
             return
         end
+        local previousDistance = r.distance
         r.distance = w.range(true)
         local arrived = r.distance <= w.radius and w.stopped()
         local line = "grumble"
         local hit,major = r.quality.damage(r.samples,dt,arrived)
         local canComplain = r.complaintTimer<=EPSILON
         local complaint = r.quality.motion(r.samples,dt,hit or not canComplain or arrived or r.earlyStop)
+        local braking = r.samples.motion.braked
+        local newBrake = braking and (not r.brakeAt or r.elapsed-r.brakeAt>=6)
+        if braking then r.brakeAt = r.elapsed end
         if hit then
             complaint = "damage"
             if major and not arrived and not r.earlyStop then
@@ -697,15 +704,15 @@ local function update(r, player, dt, command)
             r.saidBye = ok and said==true
         elseif not r.earlyStop and complaint and (canComplain or major) then
             warnPassenger(r,complaint,line)
-        elseif not r.earlyStop and not arrived and actual~=nil and r.samples.motion.braked
-            and not r.brakeVoice and r.elapsed>=6 and canComplain and r.distance>45 then
-            -- Audio only. Never reserve a complaint slot or change the score.
-            r.brakeVoice = true
-            r.brakeAt = r.elapsed
-            pcall(w.say,"brake")
+        elseif not r.earlyStop and not arrived and actual~=nil and newBrake
+            and not r.brakeVoice and not r.thanked and r.elapsed>=6 and canComplain and r.distance>45 then
+            -- A busy voice can react to a later event. Never reserve a complaint slot.
+            local ok,said = pcall(w.say,"brake")
+            r.brakeVoice = ok and said==true
         elseif not r.earlyStop and not arrived and r.thanked==nil and r.distance>w.radius
             and r.distance<=math.clamp(r.initialGap*0.15,45,120)
-            and (not r.brakeVoice or r.elapsed-r.brakeAt>=6)
+            and r.distance<previousDistance and not r.samples.motion.braking
+            and (not r.brakeAt or r.elapsed-r.brakeAt>=6)
             and r.elapsed>=10 and r.samples.damageLoss==0 and r.samples.motion.strikes==0 and r.complaintTimer<=0
             and r.samples.health and actual~=nil and not w.stopped() then
             local ok,said = pcall(w.say,"thanks")

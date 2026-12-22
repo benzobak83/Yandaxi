@@ -464,6 +464,11 @@ for _,lang in {"ru","en"} do
         assert(#sprites==1 and sprites[1].name=="reaction_"..key..".png")
         assert(sprites[1].w==400 and sprites[1].h==58
             and sprites[1].x==234 and sprites[1].y==832 and sprites[1].alpha==255)
+        for _,left in {2.9,0.1} do
+            table.clear(sprites)
+            screen.hud(UI,{reaction=key,reactionTime=left},"none",lang,"reaction")
+            assert(#sprites==1 and math.abs(sprites[1].alpha-127.5)<=0.5 and math.abs(sprites[1].x-227)<0.001)
+        end
     end
     assert(#paths==4,"passenger reaction loaded outside the language atlas")
     print("PASS",lang,"passenger reaction in native HUD")

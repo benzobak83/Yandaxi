@@ -197,7 +197,7 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
             on_hud = function(cb) r.hud = cb end,
             available = function() return r.overlay end,
             viewport_size = function() return r.width, r.height end,
-            draw_image = function(path, x, y, w, h)
+            draw_image = function(path, x, y, w, h, _, _, _, alpha)
                 if path:match("/digits%.png$") then
                     assert(r.clip == 1 and math.abs(w/r.clipWidth - 17) < 0.001)
                     assert(x <= r.clipLeft+0.001 and x+w >= r.clipLeft+r.clipWidth-0.001)
@@ -218,6 +218,8 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
                 end
                 if path:find("/reaction_",1,true) then
                     r.reaction=path
+                    r.reactionAlpha=alpha
+                    assert(x>=20 and x<=34 and y==803 and w==400 and h==58)
                 else
                     table.insert(r.images, path)
                 end
@@ -1509,7 +1511,17 @@ for _,lang in {"ru","en"} do
         p.paused=false
         p.step(0)
         assert(p.reaction==complaint)
-        p.step(3000)
+        p.home=true
+        p.step(3500)
+        assert(not p.reaction)
+        p.home=false
+        p.step(250)
+        assert(p.reaction==complaint and p.reactionAlpha==1)
+        p.step(2250)
+        assert(p.reaction==complaint and p.reactionAlpha==1)
+        p.step(400)
+        assert(p.reaction==complaint and math.abs(p.reactionAlpha-0.5)<0.001)
+        p.step(100)
         assert(not p.reaction)
         s.at(2)
         p.step()
@@ -1655,6 +1667,12 @@ for _,lang in {"ru","en"} do
     p.step()
     s.inside,s.sitting,s.walking=true,2,false
     p.step()
+    p.overlay=false
+    s.vx,s.speed=7,13
+    frame(1200)
+    assert(drawn.reaction and p.view.reaction=="turn" and p.view.reactionTime>0)
+    p.overlay=true
+    s.vx,s.speed=0,0
     s.at(2)
     p.step()
     s.delay=8

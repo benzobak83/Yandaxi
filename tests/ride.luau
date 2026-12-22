@@ -2268,7 +2268,7 @@ for _,mode in {"normal","busy","gap","soft","noise","damage","muted"} do
     end
     assert(not r.reaction and r.complaintTimer<=0)
     if mode=="normal" or mode=="muted" then
-        assert(r.brakeVoice and s.lines[1]==0xE49E566B)
+        assert(r.brakeVoice==(mode=="normal") and s.lines[1]==0xE49E566B)
         local calls=#s.lines
         for _,speed in {24,21,18} do s.speed=speed; s.tick(0.2) end
         assert(#s.lines==calls)
@@ -2296,3 +2296,61 @@ do
     assert(#s.lines==2 and s.lines[2]==0x9AE2B3FC and r.receipt.stars==5 and not r.reaction)
 end
 print("PASS early approach thanks and separate voice-only goodbye")
+
+for _,mode in {"seat","velocity","frame","normal","busy"} do
+    local s,r=rig()
+    s.drive()
+    s.tick(10)
+    if mode=="busy" then s.playing=42 end
+    for i,speed in {24,21,18} do
+        s.speed=speed
+        if i==3 and mode~="normal" and mode~="busy" then
+            s.bump,s.noVelocity=mode=="seat",mode=="velocity"
+            s.tick(if mode=="frame" then 1 else 0.2)
+            s.bump,s.noVelocity=false,false
+        end
+        for _=1,12 do s.tick(1/60) end
+    end
+    if mode=="normal" then
+        assert(r.brakeVoice and #s.lines==1)
+        s.at(2)
+        s.y-=80
+        s.tick(5.8)
+        assert(r.thanked==nil)
+        s.y-=1
+        s.tick(0.3)
+        assert(r.thanked==nil,"thanked while moving away")
+        s.y+=2
+        s.tick(0.2)
+        assert(r.thanked and #s.lines==2 and not r.reaction)
+        for _,speed in {24,21,18} do s.speed=speed; s.tick(0.2) end
+        assert(#s.lines==2)
+    elseif mode=="busy" then
+        assert(not r.brakeVoice and #s.lines==0)
+        s.playing=nil
+        s.tick(7)
+        for _,speed in {24,21,18} do s.speed=speed; s.tick(0.2) end
+        assert(r.brakeVoice and #s.lines==1)
+    else
+        assert(not r.brakeVoice and #s.lines==0,mode)
+    end
+end
+print("PASS braking at 60 FPS, telemetry gaps, later retry, delayed thanks on approach only")
+
+do
+    local s,r=rig()
+    s.drive()
+    s.speed=36
+    for _=1,15 do s.tick(0.2) end
+    assert(r.reaction=="speed" and r.complaintTimer==6)
+    s.playing=42
+    s.body=0.9
+    s.tick(0.5)
+    assert(r.reaction=="damage" and r.reactionTime==3 and r.crashes==1)
+    assert(#s.lines==1 and r.complaintTimer==5.5 and r.samples.motion.strikes==1)
+    s.tick(3)
+    s.body=0.8
+    s.tick(0.5)
+    assert(r.earlyStop and r.reaction=="stop" and r.reactionTime==3 and #s.lines==1)
+end
+print("PASS priority impact preserves scoring window, busy early-stop warning replaces impact")

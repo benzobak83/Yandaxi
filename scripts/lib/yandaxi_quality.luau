@@ -13,7 +13,7 @@ type Telemetry = {
     motion: () -> (number?,number?,number?),
 }
 type Motion = {time:number, fast:number, turn:number, cooldown:number, strikes:number,
-    x:number?, y:number?, braking:number?, braked:boolean?, direction:number, reason:string?,
+    x:number?, y:number?, braking:boolean?, braked:boolean?, brakeGap:boolean?, direction:number, reason:string?,
     warning:("current"|"pending"|"given")?, turnState:("hard"|"requested"|"penalized")?}
 export type Samples = {
     world:Telemetry, motion:Motion, health:Health?, damageLoss:number, takingDamage:boolean,
@@ -44,19 +44,17 @@ local function sampleMotion(r: Samples,dt: number): string?
     m.time=0
     local ok,x,y,side = pcall(r.world.motion)
     if not ok or not x or not y or not side or t>0.5 then
-        m.x,m.fast,m.turn=nil,0,0
+        m.x,m.fast,m.turn,m.braking=nil,0,0,false
         return nil
     end
     local speed = math.sqrt(x*x+y*y)
     -- Two consecutive deceleration samples avoid a single noisy velocity change.
     -- This signal is only for passenger audio, independent of strikes.
     local previous = if m.x and m.y then math.sqrt(m.x*m.x+m.y*m.y) else 0
-    if previous>=12 and previous-speed>=8*t and math.abs(side)<SLIDE_SPEED then
-        m.braking = (m.braking or 0)+t
-        m.braked = m.braking>=0.4 and m.braking>t
-    else
-        m.braking = 0
-    end
+    local braking = not m.brakeGap and previous>=12 and previous-speed+EPSILON>=8*t
+        and math.abs(side)<SLIDE_SPEED
+    m.braked = braking and m.braking==true
+    m.braking, m.brakeGap = braking, false
     local lateral = if m.x and m.y and speed>0 then (x*m.y-y*m.x)/(speed*t) else 0
     m.x,m.y=x,y
     m.cooldown=math.max(0,m.cooldown-t)

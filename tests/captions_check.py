@@ -2,7 +2,7 @@
 from pathlib import Path
 import re
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageStat
 
 ROOT = Path(__file__).resolve().parents[1]
 MEDIA = ROOT / "scripts/media/yandaxi"
@@ -38,6 +38,13 @@ def check_language(lang):
                 ink = [(i % w, i // w) for i, rgba in enumerate(pixels) if min(rgba) > 200]
                 assert len(ink) > 150, (lang, name)
                 assert all(0 < x < w-1 and 0 < y < h-1 for x, y in ink), (lang, name)
+                folder = MEDIA if lang == "ru" else MEDIA / "en"
+                with Image.open(folder / name) as source:
+                    assert source.size == (800, 116)
+                    scaled = source.convert("RGBA").resize(tile.size)
+                    # Chrome and Pillow use different resampling kernels.
+                    delta = ImageChops.difference(scaled, tile)
+                    assert max(ImageStat.Stat(delta).mean) < 4, (lang, name)
                 images[key] = tile.tobytes()
     assert len(seen) == len(cells)
     assert images.keys() == REACTIONS and len(set(images.values())) == len(REACTIONS)
@@ -49,7 +56,3 @@ if __name__ == "__main__":
     ru, en = check_language("ru"), check_language("en")
     for key in REACTIONS:
         assert ru[key] != en[key], key
-        for folder in (MEDIA, MEDIA / "en"):
-            with Image.open(folder / f"reaction_{key}.png") as source:
-                assert source.size == (800, 116)
-                source.verify()
