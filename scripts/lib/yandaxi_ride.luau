@@ -571,8 +571,6 @@ local function update(r, player, dt, command)
         local expired = r.remaining < 1e-6
         if expired or command == "skip" then
             finish(r, if expired then "expired" else "skipped")
-        elseif command == "left" and r.urgent then
-            clearRush(r)
         elseif command == "accept" then
             if not w.route(false) then return cancel(r,"road") end
             r.phase, r.scan, r.signalled = "pickup", 0, false

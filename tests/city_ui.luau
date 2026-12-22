@@ -76,7 +76,7 @@ local function render(ride,lang,page,pad)
                 assert(path=="media/yandaxi/atlas_city_"..lang..".png")
                 local u,v=math.round((clip[1]-x)*1024/width),math.round((clip[2]-y)*1024/height)
                 assert(u>=0 and v>=0 and u+clip[3]*1024/width<=1024 and v+clip[4]*1024/height<=1024)
-                if u==2 and v==664 then
+                if u==356 and v==616 then
                     assert(clip[3]==350 and clip[4]==44)
                     rushReviews+=1
                 end
@@ -234,7 +234,7 @@ for _,lang in {"ru","en"} do
             return false
         end
         assert(hasBadge(badges,84,36) and hasBadge(badges,128,36))
-        assert(hasBadge(badges,350,48))
+        assert(not hasBadge(badges,350,48))
         local unique={}
         for _,name in {"economy","comfort","comfort_plus","business"} do
             ride.tariff=name

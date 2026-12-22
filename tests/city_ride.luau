@@ -225,20 +225,20 @@ do
     s.offer()
     assert(r.urgent and r.limit==10 and r.amount==78)
     s.tick(2,"left")
-    assert(r.phase=="offer" and r.remaining==13 and not r.urgent and not r.seconds and not r.limit)
+    assert(r.phase=="offer" and r.remaining==13 and r.urgent and r.seconds==10 and r.limit==10)
     s.tick(1,"left")
-    assert(r.phase=="offer" and r.remaining==12 and not r.urgent and r.amount==78)
+    assert(r.phase=="offer" and r.remaining==12 and r.urgent and r.amount==78)
     assert(s.quotes==1 and s.customers==1 and s.rushes==1 and #s.routes==0)
     s.drive()
     local row = s.drop(1)
-    assert(not row.urgent and not row.seconds and not row.rushWon and row.base==78 and row.tip==1)
+    assert(row.urgent and row.rushWon and row.base==78)
     s.offer()
     assert(r.urgent and r.seconds==10)
     s.drive()
     s.tick(1,"left")
     assert(r.urgent and r.seconds==9 and s.drop(1).rushWon)
 end
-print("PASS left declines urgency only during the offer, preserving the price, client and offer clock")
+print("PASS left leaves urgency unchanged, preserving the price, client and offer clock")
 
 for _,meters in {0,-1,math.huge,0/0,false,30000.01} do
     local s,r = rig()
@@ -325,10 +325,10 @@ for _,mode in {"late","moving","delay","no health","lost health","damage"} do
 end
 print("PASS on-time rush guarantees five stars even with missing health, damage or delayed exit")
 
-for _,mode in {"on time","late","late damage","declined"} do
+for _,mode in {"on time","late","late damage","ordinary"} do
     local s,r = rig()
+    if mode=="ordinary" then r.dev.urgent=false end
     s.offer()
-    if mode=="declined" then s.tick(0,"left") end
     s.drive()
     s.vx,s.speed=7,13
     for _=1,3 do s.tick(0.2) end
@@ -342,7 +342,7 @@ for _,mode in {"on time","late","late damage","declined"} do
     if mode=="late damage" then s.body=0.96 end
     local row=s.drop(if mode=="on time" then 2 else 2.001)
     assert(s.writes==1 and s.tipped==row.stars and row==r.history[1])
-    if mode=="declined" then
+    if mode=="ordinary" then
         assert(not row.urgent and row.stars==3 and row.review=="speed" and r.caption=="curt")
     elseif mode=="late damage" then
         assert(not row.rushWon and row.stars==3 and row.review=="damage" and r.caption=="curt")
@@ -351,7 +351,7 @@ for _,mode in {"on time","late","late damage","declined"} do
         assert(not row.why and r.caption=="bye" and row.review==(if row.rushWon then "rush" else "great"))
     end
 end
-print("PASS rush retains audible complaints without turn or speed penalties, refusal restores penalties")
+print("PASS rush retains audible complaints without turn or speed penalties, ordinary rides retain penalties")
 
 do
     local s,r = rig()

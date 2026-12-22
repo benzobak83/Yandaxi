@@ -1077,7 +1077,7 @@ for _,mode in {"long frame","pulse","sustained","session","loading","unknown","l
 end
 print("PASS immediate mission reset, interrupted ride diagnostics, stale cab and single settlement")
 
-for _,decline in {false,true} do
+for _,tryLeft in {false,true} do
     local p=rig()
     local s,drawn = p.sim,{}
     s.random=function(low) return low end
@@ -1100,9 +1100,9 @@ for _,decline in {false,true} do
     p.step(2200)
     assert(drawn.offer and p.view.urgent)
     local price=p.view.amount
-    if decline then
+    if tryLeft then
         press(p,"DPAD_LEFT")
-        assert(p.view.phase=="offer" and not p.view.urgent and p.view.amount==price)
+        assert(p.view.phase=="offer" and p.view.urgent and p.view.amount==price)
     end
     press(p,"A")
     s.at(1)
@@ -1110,10 +1110,10 @@ for _,decline in {false,true} do
     s.inside,s.walking,s.sitting=true,false,2
     p.step()
     assert(p.view.phase=="drive" and p.view.distance>100)
-    assert((drawn.timer==true)==not decline)
+    assert(drawn.timer==true)
     assert(s.writes==0)
 end
-print("PASS gamepad access, folded urgency opt-out and timer far from destination")
+print("PASS gamepad access, fixed folded urgency and timer far from destination")
 do
     local p=rig("en")
     p.init(nil,nil,true)

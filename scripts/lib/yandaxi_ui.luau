@@ -76,16 +76,15 @@ local cityCells: {[string]:{number}} = {
     stage_search={678,346,334,60},
     timer={2,410,300,58},
     timeout={306,410,300,58},
-    declineRush={610,410,350,48},
-    factors={2,472,350,44},
-    demand={356,472,350,44},
-    review_great={2,520,350,44},
-    review_damage={356,520,350,44},
-    review_speed={2,568,350,44},
-    review_turn={356,568,350,44},
-    review_damage_speed={2,616,350,44},
-    review_damage_turn={356,616,350,44},
-    review_rush={2,664,350,44},
+    factors={610,410,350,44},
+    demand={2,472,350,44},
+    review_great={356,472,350,44},
+    review_damage={2,520,350,44},
+    review_speed={356,520,350,44},
+    review_turn={2,568,350,44},
+    review_damage_speed={356,568,350,44},
+    review_damage_turn={2,616,350,44},
+    review_rush={356,616,350,44},
     acceptText={754,2,108,40},
     rush={866,2,154,38},
     rushOnly={710,472,154,38},
@@ -94,51 +93,51 @@ local cityCells: {[string]:{number}} = {
     late={710,568,304,36},
     economy={710,616,128,36},
     comfort={842,616,128,36},
-    comfort_plus={356,664,128,36},
-    business={488,664,128,36},
-    closed={620,664,128,36},
-    name1={752,664,84,36},
-    name2={840,664,84,36},
-    name3={928,664,84,36},
-    name4={2,712,84,36},
-    name5={90,712,84,36},
-    name6={178,712,84,36},
-    name7={266,712,84,36},
-    name8={354,712,84,36},
-    name9={442,712,84,36},
-    name10={530,712,84,36},
-    name11={618,712,84,36},
-    name12={706,712,84,36},
+    comfort_plus={2,664,128,36},
+    business={134,664,128,36},
+    closed={266,664,128,36},
+    name1={398,664,84,36},
+    name2={486,664,84,36},
+    name3={574,664,84,36},
+    name4={662,664,84,36},
+    name5={750,664,84,36},
+    name6={838,664,84,36},
+    name7={926,664,84,36},
+    name8={2,704,84,36},
+    name9={90,704,84,36},
+    name10={178,704,84,36},
+    name11={266,704,84,36},
+    name12={354,704,84,36},
     missing={964,410,42,36},
-    unknown={2,752,336,26},
-    model={342,752,336,26},
-    bike={682,752,336,26},
-    no_rear={2,782,336,26},
-    dirty={342,782,336,26},
-    dirt_hint={682,782,336,26},
-    body={2,812,336,26},
-    repair={342,812,336,26},
-    level={682,812,336,26},
-    vehicle={2,842,336,26},
-    unavailable={342,842,336,26},
-    ready={682,842,336,26},
-    error={2,872,336,26},
-    plusOpen={342,872,336,26},
-    plusLock={682,872,336,26},
-    bizOpen={2,902,336,26},
-    bizLock={342,902,336,26},
-    fallback={682,902,336,26},
-    unknownPay={2,932,336,26},
-    class={794,712,228,26},
-    curve={342,932,228,26},
-    fixed={574,932,228,26},
-    before={2,962,228,26},
-    bank={234,962,228,26},
-    wallet={466,962,228,26},
-    resetText={698,962,228,26},
-    backText={2,992,228,26},
-    tariffText={234,992,228,26},
-    again={466,992,228,26},
+    unknown={442,704,336,26},
+    model={2,744,336,26},
+    bike={342,744,336,26},
+    no_rear={682,744,336,26},
+    dirty={2,774,336,26},
+    dirt_hint={342,774,336,26},
+    body={682,774,336,26},
+    repair={2,804,336,26},
+    level={342,804,336,26},
+    vehicle={682,804,336,26},
+    unavailable={2,834,336,26},
+    ready={342,834,336,26},
+    error={682,834,336,26},
+    plusOpen={2,864,336,26},
+    plusLock={342,864,336,26},
+    bizOpen={682,864,336,26},
+    bizLock={2,894,336,26},
+    fallback={342,894,336,26},
+    unknownPay={682,894,336,26},
+    class={782,704,228,26},
+    curve={2,924,228,26},
+    fixed={234,924,228,26},
+    before={466,924,228,26},
+    bank={698,924,228,26},
+    wallet={2,954,228,26},
+    resetText={234,954,228,26},
+    backText={466,954,228,26},
+    tariffText={698,954,228,26},
+    again={2,984,228,26},
 }
 
 local function decimal(value:string,language:string?):string
@@ -215,7 +214,7 @@ local function cityPanel(ui:any,x:number,y:number,k:number,language:string?)
 end
 
 -- Shared with the compact phone and legacy orders. No pre-settlement money.
-local function cityOffer(ui:any,ride:Offer,x:number,y:number,k:number,actionTop:number,language:string?)
+local function cityOffer(ui:any,ride:Offer,x:number,y:number,k:number,language:string?)
     local panel=cityPanel(ui,x,y,k,language)
     panel.tile("summary",0,0)
     panel.passenger(ride,10,14)
@@ -225,7 +224,6 @@ local function cityOffer(ui:any,ride:Offer,x:number,y:number,k:number,actionTop:
     panel.distance(ride.tripMeters,ride.tripEstimate,287,117,30,158)
     panel.tile("demand",21,157)
     panel.fit(decimal(string.format("%.1f",ride.demand or 1),language),340,179,23,48)
-    if ride.urgent then panel.tile("declineRush",21,actionTop) end
 end
 
 -- Independent of UI.hint. Keep the 12%-height zone banner and captions clear.
@@ -428,7 +426,7 @@ function UI.offer(ui:any,ride:Offer,pad:string,language:string?)
     local x,y=1440,722
     local dir=assets(language)
     ui.draw_image(dir.."hud_card.png",x,y,392,236,1,1,1,1)
-    cityOffer(ui,ride,x,y-138,1,-54,language)
+    cityOffer(ui,ride,x,y-138,1,language)
     for i,id in {ride.from,ride.to} do
         local left,top=x+54,y+82+(i-1)*36
         ui.push_clip_rect(left,top,320,36)
@@ -667,7 +665,7 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
         if not image("r_offer",0,0,410,838) then return false end
         place(ride.from,70,389,303)
         place(ride.to,70,443,303)
-        cityOffer(ui,ride,x+12*k,y+145*k,k*386/392,415,language)
+        cityOffer(ui,ride,x+12*k,y+145*k,k*386/392,language)
         fill(177,722,209,70,math.clamp(ride.remaining/ride.offerDuration,0,1))
         panel.tile("acceptText",185,737)
         label(tostring(math.ceil(ride.remaining)).. (if language == "ru" then " c" else " s"),340,757,23)

@@ -1,4 +1,4 @@
-YANDAXI TAXI 0.5.0-career.1   |   Windows x64   |   GTA VI 1.0.2.1
+YANDAXI TAXI 0.5.0-career.2   |   Windows x64   |   GTA VI 1.0.2.1
 
 РУССКИЙ
 
@@ -63,8 +63,8 @@ Backspace / B возвращает в профиль. Настройки дей�
 Сброс включает дальние поездки, цену по пути и рейтингу,
 автоматический тариф и срочные заказы. Они влияют на
 игровые деньги. Расстояния пока приблизительные. Если путь неизвестен,
-действует ставка $46,80 × тариф × спрос без таймера. До принятия заказа
-нажмите Q / ←, чтобы снять срочность. Если успеете остановиться у цели
+действует ставка $46,80 × тариф × спрос без таймера. Срочность задана
+условиями заказа. Если успеете остановиться у цели
 до конца отсчёта, получите 5 звёзд, а выпавшие чаевые умножатся на 3–10.
 В срочной поездке манёвры и скорость не снижают оценку. При опоздании
 учитывается урон машине, цена заказа сохраняется.
@@ -135,8 +135,8 @@ change, Delete / X to reset and Backspace / B to return. Settings last
 for this session. Reset re-enables long trips, distance and rating
 pricing, automatic tariffs and rush trips. They affect
 in-game money. Distances are approximate. If no path is available, the
-fare is $46.80 × tariff × demand without a timer. Press Q / Left before
-accepting to remove urgency. Stopping at the destination on time earns
+fare is $46.80 × tariff × demand without a timer. Rush orders keep their
+deadline. Stopping at the destination on time earns
 five stars and multiplies any tips by 3 to 10. Speed and sharp turns do
 not lower rush ratings. If late, damage counts and the fare stays intact.
 

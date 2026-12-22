@@ -454,11 +454,10 @@ local function install(host, deps)
             local kind=input.pad_type()
             local yes=input.is_down("ENTER") or down("A",1)
             local no=input.is_down("DELETE") or down("X",4)
-            local ordinary=ride.urgent and (input.is_down("Q") or down("DPAD_LEFT",0x2000))
-            if foldedArmed and pad==kind and (yes or no or ordinary) then
-                command=if no then "skip" elseif ordinary then "left" else "accept"
+            if foldedArmed and pad==kind and (yes or no) then
+                command=if no then "skip" else "accept"
             end
-            foldedArmed=not (yes or no or ordinary)
+            foldedArmed=not (yes or no)
             pad=kind
         else
             foldedArmed=false

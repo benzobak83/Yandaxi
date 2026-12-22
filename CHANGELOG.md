@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0-career.2 · Local driver career build
+
+- Rush orders can be accepted or skipped. The deadline stays with the order.
+
 ## 0.5.0-career.1 · Local driver career build
 
 - Follow the assigned passenger beyond the pickup zone. The original 30-second deadline still applies.

@@ -115,17 +115,6 @@ def build(ru):
     tile("won", 154, 38)
     box(0, 0, 154, 38, "#e4f6ed", 14)
     text(("Успели", "On time"), 77, 18, 20, 140, GREEN)
-    tile("declineRush", 350, 48)
-    box(0, 0, 350, 48, "#fff4cf", 16)
-    for left in (18, 75):
-        box(left, 9, 36, 30, "#ffdc2c", 7)
-    text(("Q", "Q"), 36, 22, 21, 30)
-    text(("/", "/"), 64, 23, 21, 18, INK)
-    # PT Sans Bold has no left arrow glyph.
-    ox, oy, _, _ = cells["declineRush"]
-    for points in [[(85, 24), (102, 24)], [(92, 17), (85, 24), (92, 31)]]:
-        draw.line([((ox+px)*2, (oy+py)*2) for px, py in points], fill=INK, width=5, joint="curve")
-    text(("Снять срочность", "Decline rush only"), 227, 23, 23, 216, INK)
     tile("review_rush", 350, 44)
     box(0, 0, 350, 44, GRAY, 14)
     text(("Успели вовремя, спасибо!", "Right on time, thank you!"), 175, 21, 21, 336)
