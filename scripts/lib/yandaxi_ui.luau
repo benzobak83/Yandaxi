@@ -2,17 +2,375 @@
 -- Use an immutable PT Sans Bold strip, 64x96 per cell. Loading fonts during
 -- HUD drawing can rebuild the shared DX12 font atlas.
 local UI = {}
+-- Generated driver cells (tools/driver_ui.py)
+local driverCells: {[string]:{number}} = {
+    home={2,2,386,739},
+    bill={392,2,416,208},
+    top={812,2,314,160},
+    goal50={1130,2,314,99},
+    goal100={1448,2,314,99},
+    banner={392,214,416,92},
+    shift={812,214,350,88},
+    metrics={1166,214,356,88},
+    phoneOrder={1526,214,386,82},
+    buttonsphone0={392,310,356,70},
+    buttonsphone1={752,310,356,70},
+    keep_comfort={1766,2,278,56},
+    keep_comfort_plus={1112,310,278,56},
+    keep_business={1394,310,278,56},
+    shiftSmall={1676,310,350,54},
+    permit_comfort={392,384,242,52},
+    permit_comfort_plus={638,384,242,52},
+    permit_business={884,384,242,52},
+    surge={1130,384,356,52},
+    buttonskb0={1490,384,356,52},
+    buttonskb1={392,440,356,52},
+    buttonsxbox0={752,440,356,52},
+    buttonsxbox1={1112,440,356,52},
+    buttonsps0={1472,440,356,52},
+    buttonsps1={392,496,356,52},
+    icon_blue={1916,214,50,50},
+    icon_green={1970,214,50,50},
+    icon_red={1850,384,50,50},
+    icon_amber={1904,384,50,50},
+    icon_purple={1958,384,50,50},
+    online={752,496,320,48},
+    offline={1076,496,320,48},
+    factor15={1832,440,82,44},
+    factor20={1918,440,82,44},
+    factor30={1400,496,82,44},
+    remaining1={1486,496,250,42},
+    remaining2={1740,496,250,42},
+    remaining3={392,552,250,42},
+    remaining4={646,552,250,42},
+    remaining5={900,552,250,42},
+    remaining6={1154,552,250,42},
+    remaining7={1408,552,250,42},
+    remaining8={1662,552,250,42},
+    remaining9={392,598,250,42},
+    remaining10={646,598,250,42},
+    remaining11={900,598,250,42},
+    remaining12={1154,598,250,42},
+    remaining13={1408,598,250,42},
+    remaining14={1662,598,250,42},
+    remaining15={392,644,250,42},
+    remaining16={646,644,250,42},
+    remaining17={900,644,250,42},
+    remaining18={1154,644,250,42},
+    remaining19={1408,644,250,42},
+    remaining20={1662,644,250,42},
+    done={392,690,314,42},
+    verify={710,690,314,42},
+    large_economy={1028,690,218,40},
+    large_comfort={1250,690,218,40},
+    large_comfort_plus={1472,690,218,40},
+    large_business={1694,690,218,40},
+    day={392,736,214,40},
+    earned={610,736,214,40},
+    pending={828,736,214,40},
+    urgent={1046,736,356,39},
+    before={1406,736,213,36},
+    again={1623,736,213,36},
+    start={2,780,213,36},
+    rewind={219,780,213,36},
+    noClock={436,780,213,36},
+    orders={1916,552,96,36},
+    order={1916,598,96,36},
+    few={1916,644,96,36},
+    save={653,780,350,36},
+    reward={1007,780,350,36},
+    rewardWin={1361,780,350,36},
+    rewardLate={2,820,350,36},
+    off={1840,736,176,34},
+    search={1715,780,176,34},
+    badge_economy={1895,780,149,34},
+    badge_comfort={356,820,149,34},
+    badge_comfort_plus={509,820,149,34},
+    badge_business={662,820,149,34},
+    experience={815,820,312,34},
+    more={1994,496,46,34},
+    tripOne={1131,820,142,34},
+    tripFew={1277,820,142,34},
+    tripMany={1423,820,142,34},
+    noCar={1569,820,310,32},
+    other={2,860,310,32},
+    moto={316,860,310,32},
+    slash={2024,214,12,32},
+    colon={2030,310,12,32},
+    need50={630,860,267,30},
+    met50={901,860,267,30},
+    need100={1172,860,267,30},
+    met100={1443,860,267,30},
+    bill_fare={1916,690,105,30},
+    bill_tip={1883,820,105,30},
+    bill_rating={1714,860,105,30},
+    bill_bonus={1823,860,105,30},
+    addressA={2,896,220,28},
+    addressB={226,896,220,28},
+    car1={450,896,238,26},
+    car2={692,896,238,26},
+    car3={934,896,238,26},
+    car4={1176,896,238,26},
+    car5={1418,896,238,26},
+    car6={1660,896,238,26},
+    car7={2,928,238,26},
+    car8={244,928,238,26},
+    car9={486,928,238,26},
+    car10={728,928,238,26},
+    car11={970,928,238,26},
+    car12={1212,928,238,26},
+    car13={1454,928,238,26},
+    car14={1696,928,238,26},
+    car15={2,958,238,26},
+    car16={244,958,238,26},
+    car17={486,958,238,26},
+    car18={728,958,238,26},
+    car19={970,958,238,26},
+    car20={1212,958,238,26},
+    car21={1454,958,238,26},
+    car22={1696,958,238,26},
+    car23={2,988,238,26},
+    car24={244,988,238,26},
+    car25={486,988,238,26},
+    car26={728,988,238,26},
+    car27={970,988,238,26},
+    car28={1212,988,238,26},
+    car29={1454,988,238,26},
+    car30={1696,988,238,26},
+    car31={2,1018,238,26},
+    car32={244,1018,238,26},
+    car33={486,1018,238,26},
+    car34={728,1018,238,26},
+    car35={970,1018,238,26},
+    car36={1212,1018,238,26},
+    car37={1454,1018,238,26},
+    car38={1696,1018,238,26},
+    car39={2,1048,238,26},
+    car40={244,1048,238,26},
+    car41={486,1048,238,26},
+    car42={728,1048,238,26},
+    car43={970,1048,238,26},
+    car44={1212,1048,238,26},
+    car45={1454,1048,238,26},
+    car46={1696,1048,238,26},
+    car47={2,1078,238,26},
+    car48={244,1078,238,26},
+    car49={486,1078,238,26},
+    car50={728,1078,238,26},
+    car51={970,1078,238,26},
+    car52={1212,1078,238,26},
+    car53={1454,1078,238,26},
+    car54={1696,1078,238,26},
+    car55={2,1108,238,26},
+    car56={244,1108,238,26},
+    car57={486,1108,238,26},
+    car58={728,1108,238,26},
+    car59={970,1108,238,26},
+    car60={1212,1108,238,26},
+    car61={1454,1108,238,26},
+    car62={1696,1108,238,26},
+    car63={2,1138,238,26},
+    car64={244,1138,238,26},
+    car65={486,1138,238,26},
+    car66={728,1138,238,26},
+    car67={970,1138,238,26},
+    car68={1212,1138,238,26},
+    car69={1454,1138,238,26},
+    car70={1696,1138,238,26},
+    car71={2,1168,238,26},
+    car72={244,1168,238,26},
+    car73={486,1168,238,26},
+    car74={728,1168,238,26},
+    car75={970,1168,238,26},
+    car76={1212,1168,238,26},
+    car77={1454,1168,238,26},
+    car78={1696,1168,238,26},
+    car79={2,1198,238,26},
+    car80={244,1198,238,26},
+    car81={486,1198,238,26},
+    car82={728,1198,238,26},
+    car83={970,1198,238,26},
+    car84={1212,1198,238,26},
+    car85={1454,1198,238,26},
+    car86={1696,1198,238,26},
+    car87={2,1228,238,26},
+    car88={244,1228,238,26},
+    car89={486,1228,238,26},
+    car90={728,1228,238,26},
+    car91={970,1228,238,26},
+    car92={1212,1228,238,26},
+    car93={1454,1228,238,26},
+    car94={1696,1228,238,26},
+    car95={2,1258,238,26},
+    car96={244,1258,238,26},
+    car97={486,1258,238,26},
+    car98={728,1258,238,26},
+    car99={970,1258,238,26},
+    car100={1212,1258,238,26},
+    car101={1454,1258,238,26},
+    car102={1696,1258,238,26},
+    car103={2,1288,238,26},
+    car104={244,1288,238,26},
+    car105={486,1288,238,26},
+    car106={728,1288,238,26},
+    car107={970,1288,238,26},
+    car108={1212,1288,238,26},
+    car109={1454,1288,238,26},
+    car110={1696,1288,238,26},
+    car111={2,1318,238,26},
+    car112={244,1318,238,26},
+    car113={486,1318,238,26},
+    car114={728,1318,238,26},
+    car115={970,1318,238,26},
+    car116={1212,1318,238,26},
+    car117={1454,1318,238,26},
+    car118={1696,1318,238,26},
+    car119={2,1348,238,26},
+    car120={244,1348,238,26},
+    car121={486,1348,238,26},
+    car122={728,1348,238,26},
+    car123={970,1348,238,26},
+    car124={1212,1348,238,26},
+    car125={1454,1348,238,26},
+    car126={1696,1348,238,26},
+    car127={2,1378,238,26},
+    car128={244,1378,238,26},
+    car129={486,1378,238,26},
+    car130={728,1378,238,26},
+    car131={970,1378,238,26},
+    car132={1212,1378,238,26},
+    car133={1454,1378,238,26},
+    car134={1696,1378,238,26},
+    car135={2,1408,238,26},
+    car136={244,1408,238,26},
+    car137={486,1408,238,26},
+    car138={728,1408,238,26},
+    car139={970,1408,238,26},
+    car140={1212,1408,238,26},
+    car141={1454,1408,238,26},
+    car142={1696,1408,238,26},
+    car143={2,1438,238,26},
+    car144={244,1438,238,26},
+    car145={486,1438,238,26},
+    car146={728,1438,238,26},
+    car147={970,1438,238,26},
+    car148={1212,1438,238,26},
+    car149={1454,1438,238,26},
+    car150={1696,1438,238,26},
+    car151={2,1468,238,26},
+    car152={244,1468,238,26},
+    car153={486,1468,238,26},
+    car154={728,1468,238,26},
+    car155={970,1468,238,26},
+    car156={1212,1468,238,26},
+    car157={1454,1468,238,26},
+    car158={1696,1468,238,26},
+    car159={2,1498,238,26},
+    car160={244,1498,238,26},
+    pinA={2012,384,26,26},
+    pinB={2004,440,26,26},
+    msg_speed={486,1498,282,26},
+    sub_speed={772,1498,282,26},
+    msg_turn={1058,1498,282,26},
+    sub_turn={1344,1498,282,26},
+    msg_damage={1630,1498,282,26},
+    sub_damage={2,1528,282,26},
+    msg_earlyStop={288,1528,282,26},
+    sub_earlyStop={574,1528,282,26},
+    msg_orderSearch={860,1528,282,26},
+    sub_orderSearch={1146,1528,282,26},
+    msg_pickup={1432,1528,282,26},
+    sub_pickup={1718,1528,282,26},
+    msg_drive={2,1558,282,26},
+    sub_drive={288,1558,282,26},
+    msg_wait={574,1558,282,26},
+    sub_wait={860,1558,282,26},
+    msg_stop={1146,1558,282,26},
+    sub_stop={1432,1558,282,26},
+    msg_endStop={1718,1558,282,26},
+    sub_endStop={2,1588,282,26},
+    msg_searching={288,1588,282,26},
+    sub_searching={574,1588,282,26},
+    msg_checking={860,1588,282,26},
+    sub_checking={1146,1588,282,26},
+    msg_walk={1432,1588,282,26},
+    sub_walk={1718,1588,282,26},
+    msg_blocked={2,1618,282,26},
+    sub_blocked={288,1618,282,26},
+    msg_full={574,1618,282,26},
+    sub_full={860,1618,282,26},
+    msg_move={1146,1618,282,26},
+    sub_move={1432,1618,282,26},
+    msg_safe={1718,1618,282,26},
+    sub_safe={2,1648,282,26},
+    msg_enter={288,1648,282,26},
+    sub_enter={574,1648,282,26},
+    msg_exit={860,1648,282,26},
+    sub_exit={1146,1648,282,26},
+    msg_cancelstop={1432,1648,282,26},
+    sub_cancelstop={1718,1648,282,26},
+    msg_driverWait={2,1678,282,26},
+    sub_driverWait={288,1678,282,26},
+    msg_late={574,1678,282,26},
+    sub_late={860,1678,282,26},
+    msg_cancel={1146,1678,282,26},
+    msg_offline={1432,1678,282,26},
+    msg_why_blocked={1718,1678,282,26},
+    msg_why_lost={2,1708,282,26},
+    msg_why_exit={288,1708,282,26},
+    msg_why_road={574,1708,282,26},
+    msg_why_full={860,1708,282,26},
+    msg_why_driver={1146,1708,282,26},
+    msg_why_damage={1432,1708,282,26},
+    msg_why_wanted={1718,1708,282,26},
+    msg_why_mission={2,1738,282,26},
+    msg_why_unavailable={288,1738,282,26},
+    msg_why_money={574,1738,282,26},
+    msg_why_vehicle={860,1738,282,26},
+    msg_why_offline={1146,1738,282,26},
+    msg_leveldown={1432,1738,282,26},
+    msg_plus={1718,1738,282,26},
+    sub_plus={2,1768,282,26},
+    msg_business={288,1768,282,26},
+    sub_business={574,1768,282,26},
+    msg_retry={860,1768,282,26},
+    sub_retry={1146,1768,282,26},
+    msg_error={1432,1768,282,26},
+    sub_error={1718,1768,282,26},
+    msg_uncertain={2,1798,282,26},
+    sub_uncertain={288,1798,282,26},
+    msg_bank={574,1798,182,26},
+    sub_bank={760,1798,282,26},
+    msg_wallet={1046,1798,182,26},
+    sub_wallet={1232,1798,282,26},
+    msg_partial={1518,1798,182,26},
+    sub_partial={1704,1798,282,26},
+    msg_bonusWin={2,1828,282,26},
+    msg_bonusLate={288,1828,282,26},
+    msg_won={574,1828,282,26},
+    msg_missed={860,1828,282,26},
+    msg_bonus={1146,1828,282,26},
+    msg_unrated={1432,1828,282,26},
+    msg_level_economy={1718,1828,282,26},
+    msg_level_comfort={2,1858,282,26},
+    msg_level_comfort_plus={288,1858,282,26},
+    msg_level_business={574,1858,282,26},
+    edgeTop={860,1858,392,25},
+    edgeBottom={1256,1858,392,25},
+}
+-- End driver cells
+UI.driverCells = table.freeze(driverCells)
 
 -- Small projection types keep rendering independent of the native world.
 type Order = {
-    client:number?, earlyStop:boolean?, urgent:boolean?, rushWon:boolean?, seconds:number?,
+    client:number?, tariff:string?, earlyStop:boolean?, urgent:boolean?, rushWon:boolean?, seconds:number?,
     demand:number?, multiplier:number?, tripMeters:number?, tripEstimate:boolean?, economy:boolean?,
 }
 type Offer = Order & {
     from:number, to:number, amount:number, meters:number, estimate:boolean?, locked:boolean?,
     remaining:number, offerDuration:number,
 }
-type Hint = {phase:string, receipt:any?, driverWait:number?, earlyStop:boolean?, reason:string?, waiting:number?, radius:number, distance:number?}
+type Hint = {phase:string, receipt:any?, driverWait:number?, earlyStop:boolean?, reason:string?, waiting:number?, passengerDistance:number?, boardRemaining:number?, radius:number, distance:number?}
 type Timer = {phase:string, urgent:boolean?, rushWon:boolean?, seconds:number?}
 local root = "media/yandaxi/"
 local shared = {e04_star=true, r_places=true, v2_on=true, v2_off=true}
@@ -38,7 +396,7 @@ local function numberWidth(value:string, size:number):number
     return width
 end
 
-local function numberLabel(ui:any,x:number,y:number,k:number,value:string, cx:number, cy:number, size:number, white:boolean?, language:string?, strip:string?)
+local function numberLabel(ui:any,x:number,y:number,k:number,value:string, cx:number, cy:number, size:number, white:boolean?, language:string?, strip:string?, green:boolean?)
     local glyphs = if language == "ru" then "0123456789$.,kmc~" else "0123456789$.,kms~"
     local atlas = assets(language) .. (strip or "digits.png")
     local px = size*k
@@ -53,7 +411,7 @@ local function numberLabel(ui:any,x:number,y:number,k:number,value:string, cx:nu
         if index then
             local gx = left+(advance-cell)/2
             ui.push_clip_rect(gx,top,cell,1.5*cell)
-            local ok = ui.draw_image(atlas,gx-(index-1)*cell,top,#glyphs*cell,1.5*cell,c,c,c,1)
+            local ok = ui.draw_image(atlas,gx-(index-1)*cell,top,#glyphs*cell,1.5*cell,if green then 0 else c,if green then 0.47 else c,if green then 0.32 else c,1)
             ui.pop_clip_rect()
             if not ok then error("missing "..atlas) end
         end
@@ -64,48 +422,71 @@ end
 -- Generated by tools/city_ui.py. Logical 1024 x 1024, shared RU/EN layout.
 local cityCells: {[string]:{number}} = {
     summary={2,2,392,212},
-    bill={398,2,350,154},
-    passenger={2,218,354,115},
-    timer={360,218,300,58},
-    timeout={664,218,300,58},
-    economy={2,337,322,49},
-    comfort={328,337,322,49},
-    locked={654,337,322,49},
-    lockNote={2,390,322,65},
-    factors={328,390,350,44},
-    fare={2,459,392,78},
-    demand={398,459,74,54},
-    rush={476,459,154,38},
-    eco={634,459,116,34},
-    plus={754,459,116,34},
-    trip={874,459,98,36},
-    missing={976,459,42,36},
-    onTime={2,541,304,36},
-    late={310,541,304,36},
-    name1={618,541,84,36},
-    name2={706,541,84,36},
-    name3={794,541,84,36},
-    name4={882,541,84,36},
-    name5={2,581,84,36},
-    name6={90,581,84,36},
-    name7={178,581,84,36},
-    name8={266,581,84,36},
-    name9={354,581,84,36},
-    name10={442,581,84,36},
-    name11={530,581,84,36},
-    name12={618,581,84,36},
-    review_great={2,621,350,44},
-    review_damage={356,621,350,44},
-    review_speed={2,669,350,44},
-    review_turn={356,669,350,44},
-    review_damage_speed={2,717,350,44},
-    review_damage_turn={356,717,350,44},
-    history={2,765,352,96},
-    rushOnly={358,765,154,38},
-    won={516,765,154,38},
-    ecoOnly={674,765,128,34},
-    declineRush={2,865,350,48},
-    review_rush={356,865,350,44},
+    history={398,2,352,96},
+    stage_walk={2,218,334,60},
+    stage_enter={340,218,334,60},
+    stage_stop={678,218,334,60},
+    stage_checking={2,282,334,60},
+    stage_full={340,282,334,60},
+    stage_blocked={678,282,334,60},
+    stage_pickup={2,346,334,60},
+    stage_wait={340,346,334,60},
+    stage_search={678,346,334,60},
+    timer={2,410,300,58},
+    timeout={306,410,300,58},
+    factors={610,410,350,44},
+    demand={2,472,350,44},
+    review_great={356,472,350,44},
+    review_damage={2,520,350,44},
+    review_speed={356,520,350,44},
+    review_turn={2,568,350,44},
+    review_damage_speed={356,568,350,44},
+    review_damage_turn={2,616,350,44},
+    review_rush={356,616,350,44},
+    acceptText={754,2,108,40},
+    rush={866,2,154,38},
+    rushOnly={710,472,154,38},
+    won={868,472,154,38},
+    onTime={710,520,304,36},
+    late={710,568,304,36},
+    economy={710,616,128,36},
+    comfort={842,616,128,36},
+    comfort_plus={2,664,128,36},
+    business={134,664,128,36},
+    closed={266,664,128,36},
+    name1={398,664,84,36},
+    name2={486,664,84,36},
+    name3={574,664,84,36},
+    name4={662,664,84,36},
+    name5={750,664,84,36},
+    name6={838,664,84,36},
+    name7={926,664,84,36},
+    name8={2,704,84,36},
+    name9={90,704,84,36},
+    name10={178,704,84,36},
+    name11={266,704,84,36},
+    name12={354,704,84,36},
+    missing={964,410,42,36},
+    unknown={442,704,336,26},
+    model={2,744,336,26},
+    bike={342,744,336,26},
+    no_rear={682,744,336,26},
+    level={2,774,336,26},
+    vehicle={342,774,336,26},
+    unavailable={682,774,336,26},
+    fallback={2,804,336,26},
+    unknownPay={342,804,336,26},
+    class={782,704,228,26},
+    repair={682,804,228,26},
+    curve={2,834,228,26},
+    fixed={234,834,228,26},
+    before={466,834,228,26},
+    bank={698,834,228,26},
+    wallet={2,864,228,26},
+    resetText={234,864,228,26},
+    backText={466,864,228,26},
+    tariffText={698,864,228,26},
+    again={2,894,228,26},
 }
 
 local function decimal(value:string,language:string?):string
@@ -117,8 +498,12 @@ local function distanceText(meters:number,estimate:boolean?,language:string?):st
     return (if estimate then "~" else "")..decimal(shown,language)
 end
 
-local function cityOrder(order:Order):boolean
-    return order.client~=nil
+local function tier(order:Order):string
+    return order.tariff or (if order.economy then "economy" else "comfort")
+end
+
+local function limitation(code:string):string
+    return if cityCells[code] then code else "vehicle"
 end
 
 -- One extra VISE picture per language. Use the same clip API as the address
@@ -169,31 +554,84 @@ local function cityPanel(ui:any,x:number,y:number,k:number,language:string?)
         fit(decimal(string.format("%.1f",order.demand or 1),language),l+133,t+22,23,54)
         fit(decimal(string.format("%.2f",order.multiplier or 1),language),l+311,t+22,23,66)
     end
-    local function trip(order:Order,l:number,t:number)
-        tile(if order.economy then "eco" else "plus",l,t)
-        tile("trip",l+121,t)
-        distance(order.tripMeters,order.tripEstimate,l+283,t+18,24,124)
+    local function center(name:string,cx:number,cy:number,scale:number?)
+        local cell=cityCells[name]
+        local s=scale or 1
+        tile(name,cx-cell[3]*s/2,cy-cell[4]*s/2,s)
     end
-    return {tile=tile,fit=fit,timer=timer,passenger=passenger,rush=rush,distance=distance,factors=factors,trip=trip}
+    return {tile=tile,fit=fit,timer=timer,passenger=passenger,rush=rush,distance=distance,factors=factors,center=center}
 end
 
--- Both offers show the same pre-tip quote and the complete route breakdown.
-local function cityOffer(ui:any,ride:Offer,x:number,y:number,k:number,fareTop:number,language:string?)
-    local panel=cityPanel(ui,x,y,k,language)
-    if ride.urgent then panel.tile("declineRush",21,-56) end
-    panel.tile("summary",0,0)
-    panel.passenger(ride,15,14)
-    panel.rush(ride,220,13)
-    panel.distance(ride.meters,ride.estimate,105,117,30,158)
-    panel.distance(ride.tripMeters,ride.tripEstimate,287,117,30,158)
-    panel.factors(ride,21,158)
-    panel.tile("fare",0,fareTop)
-    panel.fit("$"..ride.amount,66,fareTop+39,36,102)
-    if ride.locked then
-        panel.tile("ecoOnly",248,fareTop+22)
-    else
-        panel.tile(if ride.economy then "eco" else "plus",258,fareTop+22)
+-- Logical positions in the bilingual driver sheet, also used on the phone.
+local function driver(ui:any,x:number,y:number,k:number,lang:string?)
+    local path=root.."atlas_driver_"..(if lang=="ru" then "ru" else "en")..".png"
+    return function(name:string,l:number,t:number,scale:number?)
+        local cell=assert(driverCells[name],"driver cell "..name)
+        local s=k*(scale or 1)
+        local a,b=x+l*k,y+t*k
+        ui.push_clip_rect(a,b,cell[3]*s,cell[4]*s)
+        local ok=ui.draw_image(path,a-cell[1]*s,b-cell[2]*s,2048*s,2048*s,1,1,1,1)
+        ui.pop_clip_rect()
+        if not ok then error("missing "..path) end
     end
+end
+
+local function offerCard(ui:any,r:Offer,x:number,y:number,k:number,lang:string?,device:string?)
+    local p=cityPanel(ui,x,y,k,lang)
+    local draw=driver(ui,x,y,k,lang)
+    local surge=(r.demand or 1)>1
+    local extra=(if surge then 60 else 0)+(if r.urgent then 46 else 0)
+    local phone=device==nil
+    if not phone then
+        draw("edgeTop",0,0)
+        ui.draw_rect(x,y+24*k,392*k,(250+extra)*k,1,1,1,1,0)
+        draw("edgeBottom",0,273+extra)
+    end
+    p.passenger(r,14,12,1.08)
+    p.tile(tier(r),244,12)
+    draw("metrics",18,60)
+    p.distance(r.meters,r.estimate,104,116,31,151)
+    p.distance(r.tripMeters,r.tripEstimate,288,116,31,151)
+    local top=if phone then 170 else 156
+    if surge then
+        draw("surge",18,top)
+        draw("factor"..math.round((r.demand or 1)*10),282,top+4)
+        top+=60
+    end
+    if r.urgent then
+        draw("urgent",18,top)
+        p.timer(r.seconds or 0,312,top+20,21,false)
+        top+=46
+    end
+    if phone then top+=(if extra==0 then 82 else 26) end
+    for i,id in {r.from,r.to} do
+        local key=if i==1 then "A" else "B"
+        local line=top+(i-1)*(if phone then 92 else 35)
+        if phone then
+            draw("address"..key,54,line)
+            line+=26
+        end
+        draw("pin"..key,18,line+5)
+        local left,ay=x+54*k,y+line*k
+        ui.push_clip_rect(left,ay,320*k,36*k)
+        ui.draw_image(root.."r_places.png",left-(id%6)*320*k,ay-math.floor(id/6)*36*k,1920*k,2016*k,1,1,1,1)
+        ui.pop_clip_rect()
+    end
+    local by=if phone then 564 else 232+extra
+    local bh=if phone then 70 else 52
+    draw("buttons"..(device or "phone")..(if surge then "1" else "0"),18,by)
+    local remaining=math.clamp(r.remaining,0,r.offerDuration)
+    if remaining>0 then
+        ui.draw_rect(x+185*k,y+(by+bh-8)*k,174*k*remaining/r.offerDuration,3*k,
+            if surge then 1 else 0.62,if surge then 1 else 0.36,if surge then 1 else 0,0.64,1*k)
+    end
+    p.fit(tostring(math.ceil(remaining))..(if lang=="ru" then " c" else " s"),342,by+bh/2,if phone then 22 else 19,54,surge)
+end
+
+function UI.offer(ui:any,ride:Offer,pad:string,language:string?)
+    local device=if pad=="dualshock" or pad=="dualsense" then "ps" elseif pad=="none" then "kb" else "xbox"
+    local extra=(if (ride.demand or 1)>1 then 60 else 0)+(if ride.urgent then 46 else 0)
+    offerCard(ui,ride,1440,660-extra,1,language,device)
 end
 
 -- Independent of UI.hint. Keep the 12%-height zone banner and captions clear.
@@ -203,31 +641,7 @@ function UI.timer(ui:any,ride:Timer,w:number,h:number,language:string?)
     local k=math.min(w*0.9/300,h/1080)
     local panel=cityPanel(ui,(w-300*k)/2,h*0.05,k,language)
     panel.tile(if ride.seconds>0 then "timer" else "timeout",0,0)
-    panel.timer(ride.seconds,241,29,30,true)
-end
-
-local dialogue: {[string]:string} = {
-    bye="Thanks, have a good one!",
-    curt="Well, thanks... Bye.",
-    speed="Could you slow down a little?",
-    turn="Easy on the turns, I get carsick!",
-    damage="Hey! Watch it!",
-}
-
-function UI.caption(ui:any,key:string,language:string?)
-    local w,h = ui.viewport_size()
-    if not dialogue[key] or w<=0 or h<=0 then return end
-    -- The default HUD font lacks Cyrillic. Match tools/captions.py at half resolution.
-    if language=="ru" then
-        local k = math.min(h/1080, w*0.94/720)
-        ui.draw_image(root.."caption_"..key..".png",(w-720*k)/2,h*0.81-22*k,720*k,44*k,1,1,1,1)
-        return
-    end
-    local text = "Passenger  " .. dialogue[key]
-    local tw,th = ui.measure_text(text)
-    local x,y = (w-tw)/2,h*0.81-th/2
-    ui.draw_rect(x-12,y-6,tw+24,th+12,0.03,0.03,0.04,0.85,7)
-    ui.draw_text(x,y,text,1,1,1,1)
+    panel.timer(ride.seconds,241,29,30,false)
 end
 
 function UI.passengerMarker(ui:any,pin:any)
@@ -236,11 +650,14 @@ function UI.passengerMarker(ui:any,pin:any)
     local k=math.clamp(h/1080,0.8,2)
     local r,g,b=1,0.84,0.04
     local x,y=pin.x*w,pin.y*h
-    for _,side in {-1,1} do
-        ui.draw_line(x+side*10*k,y-9*k,x,y,0.05,0.05,0.06,0.94,8*k)
-    end
-    for _,side in {-1,1} do
-        ui.draw_line(x+side*10*k,y-9*k,x,y,r,g,b,1,4*k)
+    local dx,dy=pin.dx or 0,pin.dy or 1
+    for _,outline in {true,false} do
+        for _,side in {-1,1} do
+            local left = x+(side*10*dy-9*dx)*k
+            local top = y-(side*10*dx+9*dy)*k
+            if outline then ui.draw_line(left,top,x,y,0.05,0.05,0.06,0.94,8*k)
+            else ui.draw_line(left,top,x,y,r,g,b,1,4*k) end
+        end
     end
 end
 
@@ -260,12 +677,14 @@ end
 
 function UI.hint(ride:Hint):string?
     local phase = ride.phase
+    if phase=="cancel" then return "cancelstop" end
     if phase=="checking" then return if ride.receipt then nil else "orderSearch" end
     if phase=="drive" then
         if ride.driverWait~=nil then return "driverWait" end
         if ride.earlyStop then return if ride.reason=="move" then "move" else "earlyStop" end
     end
     if ride.reason=="move" then return "move" end
+    if phase=="pickup" and (ride.passengerDistance or ride.boardRemaining) then return "pickup" end
     if phase=="pickup" and ride.waiting~=nil then return "searching" end
     if phase=="board" and ride.reason then return ride.reason end
     if phase=="board" or phase=="exit" then return phase end
@@ -276,6 +695,17 @@ function UI.hint(ride:Hint):string?
 end
 
 local function zone(ui:any,ride:any,hint:string,x:number,y:number,k:number,language:string?)
+    if (ride.phase=="board" or ride.phase=="pickup") and ride.boardStage
+        and (ride.phase=="board" or ride.passengerDistance or ride.boardRemaining) then
+        local stage=if ride.phase=="board" and ride.reason then ride.reason else ride.boardStage
+        local panel=cityPanel(ui,x,y,k,language)
+        panel.tile("stage_"..stage,10,0)
+        panel.distance(ride.passengerDistance,false,233,30,22,74)
+        if ride.boardRemaining and ride.boardRemaining<=10 then
+            panel.fit(tostring(math.ceil(ride.boardRemaining))..(if language=="ru" then " c" else " s"),310,30,22,58)
+        end
+        return true
+    end
     if hint=="driverWait" or hint=="earlyStop" then
         if not tripSprite(ui,hint,x,y,k,language) then return false end
         if hint=="driverWait" then
@@ -294,111 +724,121 @@ local function zone(ui:any,ride:any,hint:string,x:number,y:number,k:number,langu
     return drawn
 end
 
-function UI.banner(ui:any,ride:any,w:number,h:number,language:string?)
+-- One top-right slot. Only the owner selected by tick draws here.
+local function popup(ui:any,lang:string?,title:string,sub:string?,tone:string,progress:number?)
+    local w,h=ui.viewport_size()
+    local k=math.min(w/1920,h/1080)
+    local x,y=w-504*k,74*k
+    local draw=driver(ui,x,y,k,lang)
+    draw("banner",0,0)
+    draw("icon_"..tone,17,21)
+    draw("msg_"..title,83,17)
+    if sub then draw(sub,83,47) end
+    if progress and progress>0 then
+        local c=if tone=="green" then {0,0.65,0.46} elseif tone=="purple" then {0.5,0.21,0.86}
+            elseif tone=="amber" then {0.97,0.62,0.05} else {0.8,0.23,0.17}
+        ui.draw_rect(x+23*k,y+88*k,370*k*math.min(1,progress),4*k,c[1],c[2],c[3],0.8,1)
+    end
+    return cityPanel(ui,x,y,k,lang),draw
+end
+
+function UI.reaction(ui:any,key:string,left:number,language:string?)
+    if left<=0 then return end
+    local code=if key=="stop" then "earlyStop" else key
+    popup(ui,language,code,"sub_"..code,if key=="stop" then "red" else "amber",left/3)
+end
+
+function UI.banner(ui:any,ride:any,_w:number,_h:number,language:string?)
     local hint=UI.hint(ride)
-    if hint=="orderSearch" then
-        local k=math.min(w/1920,h/1080)
-        local x,y=w-264*k,86*k
-        tripSprite(ui,hint,x,y,k,language)
-        for i=0,2 do
-            local pulse=(1+math.cos((ride.elapsed/1.2-i/3)*2*math.pi))/2
-            tripSprite(ui,"dot",x+(131+10*i)*k,y+(21-3*pulse)*k,k,language,0.4+0.6*pulse)
+    if not hint then return end
+    local name:string=hint
+    if hint=="stop" and ride.phase=="drive" then name="endStop"
+    elseif hint=="move" and (ride.phase=="drive" or ride.phase=="exit") then name="safe"
+    elseif hint=="board" then name=ride.boardStage or "enter"
+    elseif hint=="pickup" and (ride.passengerDistance or ride.boardRemaining) then
+        name=ride.boardStage or "pickup"
+    end
+    if name=="search" then name="searching" end
+    if not driverCells["sub_"..name] then name="checking" end
+    local tone=if name=="driverWait" or name=="earlyStop" then "red"
+        elseif name=="safe" or name=="move" or name=="full" or name=="blocked" or name=="cancelstop" then "amber"
+        elseif name=="stop" or name=="endStop" or name=="enter" then "green" else "blue"
+    local countdown = (ride.phase=="board" or ride.phase=="pickup") and ride.boardRemaining and ride.boardRemaining<=10
+    local p,draw=popup(ui,language,name,if countdown then nil else "sub_"..name,tone,nil)
+    if countdown then
+        local small = name~="walk" and name~="wait"
+        draw("sub_"..name,83,if small then 50 else 47,if small then 0.79 else 1)
+        p.fit(tostring(math.ceil(ride.boardRemaining))..(if language=="ru" then " c" else " s"),350,60,19,64)
+    end
+    if name=="driverWait" then
+        draw("colon",307,44)
+        p.timer(ride.driverWait,313,60,21,false)
+    elseif name=="pickup" or name=="drive" then
+        p.distance(if ride.distance then math.max(0,ride.distance-ride.radius) else nil,false,285,60,20,127)
+    elseif name=="wait" or name=="walk" then
+        p.distance(ride.passengerDistance,false,254,60,20,99)
+
+    end
+end
+
+function UI.notice(ui:any,n:any,language:string?)
+    local kind=n.kind
+    local key,sub,tone=kind,"sub_"..kind,"amber"
+    if kind=="leveldown" then sub="msg_level_"..n.level
+    elseif kind=="business" or kind=="plus" then tone="purple"
+    elseif kind=="approach" then key,sub="blocked","sub_blocked"
+    elseif kind=="offline" or kind=="cancel" then
+        sub="msg_why_"..(n.reason or "unavailable")
+        if not driverCells[sub] then sub="msg_why_unavailable" end
+        tone="red"
+    elseif kind=="error" or kind=="retry" then tone="red" end
+    popup(ui,language,key,sub,tone,n.left/4)
+end
+
+function UI.miniReceipt(ui:any,n:any,lang:string?,_phoneVisible:boolean?)
+    local b=n.bill
+    if b.result~="bank" and b.result~="wallet" then
+        popup(ui,lang,"uncertain","sub_uncertain","red",n.left/4)
+        return
+    end
+    local x,y=1416,74
+    local draw=driver(ui,x,y,1,lang)
+    local p=cityPanel(ui,x,y,1,lang)
+    local key=if b.earlyStop then "partial" else b.result
+    draw("bill",0,0)
+    if b.bonus and b.review then draw("banner",0,153) end
+    draw(if b.earlyStop then "icon_amber" else "icon_green",17,21)
+    draw("msg_"..key,83,17)
+    local detail=if b.bonus then "msg_bonus" else "sub_"..key
+    if b.urgent and not b.earlyStop then
+        detail=if b.bonus then (if b.rushWon then "msg_bonusWin" else "msg_bonusLate")
+            elseif b.rushWon then "msg_won" else "msg_missed"
+    end
+    draw(detail,83,47)
+    p.fit("$"..b.amount,331,30,30,125)
+    draw("bill_fare",21,91)
+    p.fit("$"..b.base,144,106,20,79)
+    draw(if b.bonus then "bill_bonus" else "bill_tip",211,91)
+    p.fit("$"..(b.bonus or b.tip),353,106,20,84)
+    if b.bonus then
+        draw("bill_tip",21,120)
+        p.fit("$"..b.tip,144,135,20,79)
+    end
+    local row=if b.bonus then 155 else 128
+    if b.stars then
+        for i=1,5 do
+            ui.draw_image(assets(lang).."hud_bill_"..(if i<=b.stars then "star" else "empty")..".png",
+                x+20+(i-1)*26,y+row,26,26,1,1,1,1)
         end
-    elseif hint then
-        local k=math.min(w*0.9/354,h/1080)
-        zone(ui,ride,hint,(w-354*k)/2,h*0.12,k,language)
+    else draw("msg_unrated",21,row) end
+    if n.rating then
+        draw("bill_rating",211,row-2)
+        p.fit(decimal(string.format("%.2f",n.rating),lang),353,row+13,21,79)
     end
-end
-
-function UI.notice(ui:any,notice:any,language:string?)
-    local prefix=assets(language).."hud_notice_"
-    local alpha=math.clamp(math.min(notice.left,4-notice.left)/0.2,0,1)
-    local x=1440+24*(1-alpha)
-    ui.draw_image(prefix..notice.kind..".png",x,86,392,84,1,1,1,alpha)
-    ui.draw_image(prefix.."reason_"..notice.reason..".png",x+76,129,300,28,1,1,1,alpha)
-end
-
--- Same right edge as the offer, separate vertical space for simultaneous cards.
-function UI.miniReceipt(ui:any,notice:any,language:string?)
-    local bill,dir=notice.bill,assets(language)
-    local x,y=1440+24*math.max(0,1-math.min(notice.left,4-notice.left)/0.2),86
-    local function layer(name:string,left:number,top:number,w:number,h:number)
-        ui.draw_image(dir.."hud_bill_"..name..".png",x+left,y+top,w,h,1,1,1,1)
+    if b.review then
+        p.tile("review_"..b.review,33,if b.bonus then 187 else 158)
     end
-    layer("card",0,0,392,184)
-    if bill.earlyStop then tripSprite(ui,"partial",x+21,y+188,1,language) end
-    if bill.review then
-        local panel=cityPanel(ui,x,y,1,language)
-        panel.tile("review_"..bill.review,21,if bill.earlyStop then 228 else 188)
-    end
-    if bill.result=="bank" or bill.result=="wallet" then
-        local function money(amount:number,left:number,right:number,cy:number,size:number,paid:boolean)
-            local value="$"..amount
-            -- Include both half-cell overhangs so even the clips clear the plus sign.
-            local width=numberWidth(value,1)+64/76-0.55
-            local px=math.min(size,(right-left)/width)
-            numberLabel(ui,x,y,1,value,left+width*px/2,cy,px,paid,language,if paid then "hud_bill_paid.png" else nil)
-        end
-        layer(bill.result,202,19,170,36)
-        layer("plus",17,21,24,30)
-        -- Reuse the two baked captions, moving "+ tip" right to fit four-digit fares.
-        ui.push_clip_rect(x+20,y+55,80,34)
-        layer("fare",20,55,270,34)
-        ui.pop_clip_rect()
-        ui.push_clip_rect(x+180,y+55,104,34)
-        layer("fare",64,55,270,34)
-        ui.pop_clip_rect()
-        money(bill.amount,42,198,36,40,true)
-        money(bill.base,94,176,72,21,false)
-        money(bill.tip,286,372,72,21,false)
-    else
-        layer("uncertain",20,19,352,60)
-    end
-    if bill.stars then
-        for i=1,5 do layer(if i<=bill.stars then "star" else "empty",242+26*(i-1),101,26,26) end
-    else
-        layer("unrated",222,98,150,32)
-    end
-    if notice.rating then
-        local rating=string.format("%.2f",notice.rating)
-        numberLabel(ui,x,y,1,if language=="ru" then rating:gsub("%.",",") else rating,344,151,26,false,language)
-    else
-        layer("unrated",222,135,150,32)
-    end
-end
-
--- Short dispatch card for driving with the phone put away.
-function UI.offer(ui:any,ride:Offer,pad:string,language:string?)
-    -- Keep the bottom-right anchor. Rounded layers are baked by tools/offer-card.cjs.
-    local x,y=1440,722
-    local dir=assets(language)
-    ui.draw_image(dir.."hud_card.png",x,y,392,236,1,1,1,1)
-    if cityOrder(ride) then
-        cityOffer(ui,ride,x,y-219,1,212,language)
-    else
-        numberLabel(ui,x,y,1,"$"..ride.amount,50,37,37,false,language)
-        ui.draw_image(dir..(if ride.economy then "hud_eco.png" else "hud_comfort.png"),x+91,y+21,96,32,1,1,1,1)
-        local distance=distanceText(ride.meters,ride.estimate,language)
-        local size=math.min(21,80/numberWidth(distance,1))
-        local width=numberWidth(distance,size)
-        ui.draw_image(dir.."hud_pickup.png",x+374-width-99,y+22,94,30,1,1,1,1)
-        numberLabel(ui,x,y,1,distance,374-width/2,37,size,true,language,"hud_distance.png")
-    end
-    for i,id in {ride.from,ride.to} do
-        local left,top=x+54,y+82+(i-1)*36
-        ui.push_clip_rect(left,top,320,36)
-        ui.draw_image(root.."r_places.png",left-(id%6)*320,top-math.floor(id/6)*36,1920,2016,1,1,1,1)
-        ui.pop_clip_rect()
-    end
-    local device=if pad=="dualshock" or pad=="dualsense" then "ps" elseif pad=="none" then "kb" else "xbox"
-    local remaining=math.clamp(ride.remaining,0,ride.offerDuration)
-    if remaining>0 then
-        ui.push_clip_rect(x+176,y+168,198*remaining/ride.offerDuration,52)
-        ui.draw_image(dir.."hud_fill.png",x+176,y+168,198,52,1,1,1,1)
-        ui.pop_clip_rect()
-    end
-    ui.draw_image(dir.."hud_"..device..".png",x+18,y+168,356,52,1,1,1,1)
-    numberLabel(ui,x,y,1,tostring(math.ceil(remaining))..(if language=="ru" then " c" else " s"),346,194,19,true,language)
+    ui.draw_rect(x+23,y+(if b.bonus and b.review then 241 else 204),370*math.clamp(n.left/(if b.bonus then 5 else 4),0.001,1),4,0,0.62,0.43,0.8,1)
 end
 
 function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, language:string?): boolean?
@@ -429,18 +869,150 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
         end
     end
 
-    local function clock(seconds:number)
-        local total = math.clamp(math.floor(seconds+1e-6),0,5999)
-        label(string.format("%02d",math.floor(total/60)),128,394,37)
-        label(string.format("%02d",total%60),181,394,37)
-        for _,dy in {-6,6} do
-            ui.draw_rect(x+152*k,y+(392+dy)*k,5*k,5*k,0.11,0.11,0.12,1,2*k)
+    local panel=cityPanel(ui,x,y,k,language)
+    local function rating(value:number?,cx:number,cy:number)
+        if value then
+            panel.fit(decimal(string.format("%.2f",value),language),cx,cy,23,76)
+        else
+            panel.center("missing",cx,cy)
         end
     end
-
-    local function range(meters:number):string
-        if meters<100 then return tostring(math.round(meters)).." m" end
-        return string.format("%.1f km",meters/1000)
+    local function fill(left:number,top:number,width:number,height:number,fraction:number,danger:boolean?)
+        ui.draw_rect(x+left*k,y+top*k,width*k,height*k,0.94,0.95,0.96,1,18*k)
+        if fraction>0 then
+            ui.push_clip_rect(x+left*k,y+top*k,width*k*math.min(1,fraction),height*k)
+            ui.draw_rect(x+left*k,y+top*k,width*k,height*k,1,if danger then 0.65 else 0.85,
+                if danger then 0.59 else 0.14,1,18*k)
+            ui.pop_clip_rect()
+        end
+    end
+    local function profileScreen(confirm:boolean)
+        ui.push_clip_rect(x,y,410*k,838*k)
+        local ok=image("e04_profile",if confirm then -410 else 0,0,820,838)
+        ui.pop_clip_rect()
+        return ok
+    end
+    local draw=driver(ui,x,y,k,language)
+    local function counter(n:number,total:number,cy:number)
+        panel.fit(tostring(math.min(n,total)),299,cy,20,43)
+        draw("slash",319,cy-16)
+        panel.fit(tostring(total),353,cy,20,42)
+    end
+    local function progress(n:number,total:number,top:number,career:boolean)
+        local width=314*k*math.clamp(n/total,0,1)
+        if width>0 then
+            ui.draw_rect(x+48*k,y+top*k,width,10*k,if career then 0.84 else 0,
+                if career then 0.57 else 0.49,if career then 0 else 0.37,1,math.min(5*k,width/2))
+        end
+    end
+    local function plural(n:number,one:string,few:string,many:string):string
+        if n==1 or (language=="ru" and n%10==1 and n%100~=11) then return one end
+        if language=="ru" and n%10>=2 and n%10<=4 and (n%100<12 or n%100>14) then return few end
+        return many
+    end
+    local function dashboard(searching:boolean)
+        local terms=ride.preview or ride
+        local car=terms.vehicleStatus
+        draw("home",12,61)
+        draw(if searching then "search" else "off",198,80)
+        local key=if not car or not car.model then "noCar" elseif car.modelId then "car"..car.modelId
+            elseif car.source=="bike" then "moto" else "other"
+        draw(key,47,172)
+        if car and car.model then draw("badge_"..car.baseClass,46,211) end
+        if terms.blocked then panel.center("closed",99,330)
+        else draw("large_"..tier(terms),37,308) end
+        if ride.rating then
+            image("e04_star",297,308,21,22)
+            panel.fit(decimal(string.format("%.2f",ride.rating),language),343,319,19,49)
+        else
+            panel.center("missing",332,319)
+        end
+        local day,now=ride.profile and ride.profile.state.day,ride.gameMinute
+        if day and now and now>=day.start+1440 then day=nil end
+        local count=if day then day.count else 0
+        local pending=day and day.pending
+        draw(if pending then "pending" elseif count==20 then "earned" else "day",48,378)
+        draw(if pending then "verify" elseif count==20 then "done" else "remaining"..(20-count),48,421)
+        progress(count,20,470,false)
+        counter(count,20,498)
+        if not now then draw("noClock",48,480)
+        elseif day and now<day.start then draw("rewind",48,480)
+        elseif not day then draw("start",48,480)
+        else
+            draw(if count==20 then "again" else "before",48,480)
+            local cx=if count==20 then 150 elseif language=="ru" then 103 else 118
+            draw("colon",cx-6,482)
+            panel.timer(day.start%1440,cx,498,19,false)
+        end
+        -- Make room for a reason without hiding shift totals or the action.
+        local compact=(ride.reason and not searching) or (ride.profile and ride.profile.error~=nil) or terms.blocked
+        draw(if compact then "shiftSmall" else "shift",30,if compact then 524 else 539)
+        if ride.reason and not searching then
+            local name=if ride.reason=="cancelled" then "v2_cancelled" else "state_"..ride.reason
+            image(name,86,579,238,70)
+        elseif ride.profile and ride.profile.error then draw("save",30,596)
+        elseif terms.blocked then
+            panel.center(limitation((terms.reasons or {})[1] or "vehicle"),205,614)
+        end
+        local cy=if compact then 561 else 596
+        local size=if compact then 22 else 29
+        local amount=tostring(ride.count or 0)
+        local length=math.min(43,numberWidth(amount,size))
+        panel.fit(amount,225+length/2,cy,size,43)
+        local scale=if compact then 0.8 else 1
+        draw(plural(ride.count or 0,"order","few","orders"),232+length,cy-18*scale,scale)
+        local income="$"..ride.income
+        local font=if compact then 23 else 32
+        panel.fit(income,45+math.min(141,numberWidth(income,font))/2,cy,font,141)
+        draw(if searching then "offline" else "online",45,656)
+    end
+    local function career()
+        local state=if ride.profile then ride.profile.state else {level="comfort",trips=0}
+        local trips,level=state.trips,state.level
+        local score=if ride.rating then string.format("%.2f",ride.rating) else nil
+        draw("permit_"..level,47,163)
+        local total=tostring(trips)
+        panel.fit(total,43+math.min(156,numberWidth(total,32))/2,309,32,156)
+        if score then
+            image("e04_star",275,295,26,28)
+            panel.fit(decimal(score,language),336,309,32,70)
+        else
+            panel.center("missing",339,309)
+        end
+        if level=="business" then
+            draw("top",48,393)
+        else
+            local target=if level=="comfort" then 50 else 100
+            local remaining=target-trips
+            draw("goal"..target,48,388)
+            counter(trips,target,444)
+            progress(trips,target,470,true)
+            if remaining>0 then
+                local left=48
+                if language=="ru" then
+                    draw("more",left,490)
+                    left+=46
+                end
+                local width=numberWidth(tostring(remaining),22)
+                panel.fit(tostring(remaining),left+width/2,507,22,44)
+                draw(plural(remaining,"tripOne","tripFew","tripMany"),left+width+6,490)
+            else
+                draw("experience",48,490)
+            end
+            -- Match Profile.level: compare the displayed hundredths, strictly above.
+            local met=score~=nil and (tonumber(score) or 0)>(if target==50 then 3 else 3.5)
+            draw((if met then "met" else "need")..target,48,531)
+            if score then
+                numberLabel(ui,x,y,k,decimal(score,language),339,546,20,false,language,nil,met)
+            else
+                panel.center("missing",339,546)
+            end
+        end
+        if ride.resetFailed or (ride.profile and ride.profile.error) then
+            draw("save",89,606,0.8)
+        else
+            draw("keep_"..level,96,596)
+        end
     end
     local phase = ride.phase
     local page = ride.tab or phase
@@ -448,33 +1020,27 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
     local prompt,base = "",380
     if page=="home" or page=="checking" then
         local searching = page=="checking"
-        if not image(if searching then "v2_search" else "v2_home",0,0,410,838) then return false end
-        label("$"..ride.income,248,105,28)
-        if searching then
-            prompt,base = "v2_search",415
-            if not image(if ride.meters then "v2_waiting" else "state_checking",30,462,350,104) then return false end
-        else
-            prompt,base = "v2_home",660
-            if ride.reason then
-                local name = if ride.reason=="cancelled" then "v2_cancelled" else "state_"..ride.reason
-                if not image(name,30,395,350,104) then return false end
-            end
-            if not image("online",103,535,204,74) then return false end
+        dashboard(searching)
+        if searching then prompt,base = "v2_search",415 else prompt,base = "v2_home",660 end
+    elseif page=="reset" then
+        if not profileScreen(true) then return false end
+        local state,choice=ride.profile.state,ride.resetPrompt
+        rating(state.rating,325,377)
+        panel.fit(tostring(state.trips),325,417,21,91)
+        panel.center(state.level,304,457,0.9)
+        fill(30,648,350,55,if choice.confirm then 0 else 1)
+        panel.center("backText",205,675,1.22)
+        fill(30,718,350,56,choice.seconds/3,true)
+        if choice.confirm then
+            ui.draw_rect(x+33*k,y+730*k,5*k,32*k,0.8,0.17,0.12,1,2*k)
         end
+        panel.center("resetText",205,746,1.22)
+        prompt,base = "v2_back",215
     elseif page=="profile" then
-        if not image("e04_profile",0,0,410,838) then return false end
-        if ride.rating then
-            if not image("e04_rating",111,171,272,28) or not image("e04_star",246,171,26,28) then return false end
-            local rating = string.format("%.2f",ride.rating)
-            label(if language == "ru" then rating:gsub("%.",",") else rating,215,185,24)
-        elseif not image("e04_new",111,171,272,28) then return false end
-        if ride.city or ride.locked then
-            local panel=cityPanel(ui,x,y,k,language)
-            panel.tile(if ride.locked then "locked" elseif ride.economy then "economy" else "comfort",44,300)
-            if ride.locked then panel.tile("lockNote",44,357) end
-        elseif not image(if ride.economy then "v2_economy" else "v2_comfort",44,300,322,49) then return false end
-        if not image(if ride.sound then "v2_on" else "v2_off",306,517,54,32) then return false end
-        prompt,base = "v2_profile",680
+        if not profileScreen(false) then return false end
+        career()
+        if not image(if ride.sound then "v2_on" else "v2_off",324,689,50,30) then return false end
+        prompt,base = "v2_profile",520
     elseif page=="income" then
         if not image("v2_income",0,0,410,838) then return false end
         local total="$"..ride.income
@@ -489,7 +1055,7 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
             local last=math.min(first+2,#ride.history)
             local cityPage=false
             for i=first,last do
-                if cityOrder(ride.history[i]) then
+                if ride.history[i].client then
                     cityPage=true
                     break
                 end
@@ -499,7 +1065,6 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
                 if cityPage then
                     local top=380+(i-first)*106
                     if i==ride.cursor then ui.draw_rect(x+25*k,y+(top-4)*k,360*k,104*k,1,0.83,0.04,1,23*k) end
-                    local panel=cityPanel(ui,x,y,k,language)
                     panel.tile("history",29,top)
                     panel.passenger(row,34,4+top,0.9)
                     panel.fit("$"..row.amount,322,top+19,24,96)
@@ -520,52 +1085,58 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
     elseif page=="receipt" or page=="record" then
         local receipt = if page=="record" then ride.history[ride.cursor] else ride.receipt
         if not image("r_bill",0,0,410,838) then return false end
-        if cityOrder(receipt) then
-            -- A record must never inherit the next customer's quote or review.
-            local panel=cityPanel(ui,x,y,k,language)
-            ui.draw_rect(x+20*k,y+118*k,370*k,600*k,1,1,1,1,0)
-            panel.fit("$"..receipt.amount,205,142,46,300)
-            if not image("state_"..receipt.result,58,172,294,87) then return false end
-            panel.tile("bill",30,267)
-            panel.fit("$"..receipt.base,305,292,25,130)
-            panel.fit("$"..receipt.tip,305,343,25,130)
-            panel.fit("$"..receipt.income,305,394,25,130)
-            panel.factors(receipt,30,429)
-            panel.passenger(receipt,30,480)
-            if receipt.stars then
-                label(tostring(receipt.stars),329,498,25)
-                if not image("e04_star",338,484,26,28) then return false end
-            elseif not image("e04_unrated",266,484,107,28) then return false end
-            if receipt.review and cityCells["review_"..receipt.review] then
-                panel.tile("review_"..receipt.review,30,519)
-            elseif receipt.why and not image("r_"..receipt.why,137,525,136,32) then return false end
-            if receipt.earlyStop then
-                if not tripSprite(ui,"partial",x+30*k,y+565*k,k,language) then return false end
-            elseif receipt.urgent then
-                panel.tile(if receipt.rushWon then "onTime" else "late",53,565)
-            end
-            panel.trip(receipt,30,607)
+        local paid=receipt.result=="bank" or receipt.result=="wallet"
+        if paid then
+            numberLabel(ui,x,y,k,"$"..receipt.amount,205,161,53,false,language,nil,true)
+            panel.center(receipt.result,205,211,1.26)
+            panel.fit("$"..receipt.base,320,264,24,108)
+            panel.fit("$"..receipt.tip,320,303,23,108)
         else
-            if receipt.earlyStop then
-                ui.draw_rect(x+30*k,y+122*k,350*k,46*k,1,1,1,1,0)
-                if not tripSprite(ui,"partial",x+30*k,y+127*k,k,language) then return false end
-            end
-            if receipt.why and not image("r_"..receipt.why,153,526,136,32) then return false end
-            label("$"..receipt.amount,205,201,61)
-            if not image("state_"..receipt.result,30,252,350,104) then return false end
-            label("$"..receipt.base,341,410,25)
-            label("$"..receipt.tip,341,476,25)
-            if receipt.stars then
-                label(tostring(receipt.stars),329,542,25)
-                if not image("e04_star",338,528,26,28) then return false end
-            elseif not image("e04_unrated",266,528,107,28) then return false end
-            local income = "$"..receipt.income
-            local size = math.min(25,240/#income)
-            label(income,362-#income*size*0.275,608,size)
+            panel.center("unknownPay",205,177,1.08)
+            panel.center("missing",320,264)
+            panel.center("missing",320,303)
         end
-        if not image("r_ab",39,654,26,56) then return false end
-        place(receipt.from,73,652,259)
-        dropoff(receipt,73,681,259)
+        panel.center(tier(receipt),96,264,0.93)
+        panel.distance(receipt.tripMeters,receipt.tripEstimate,210,264,19,100)
+        panel.fit("$"..receipt.income,294,342,22,148)
+        panel.factors(receipt,30,372)
+        if receipt.fareType=="fallback" or receipt.fareType=="fixed" then
+            panel.center(receipt.fareType,205,438)
+        else
+            panel.center("before",130,438)
+            rating(receipt.ratingBefore,316,438)
+        end
+        if receipt.bonus then
+            draw(if not receipt.urgent then "reward" elseif receipt.rushWon then "rewardWin" else "rewardLate",30,456)
+        elseif receipt.earlyStop then
+            if not tripSprite(ui,"partial",x+30*k,y+456*k,k,language) then return false end
+        elseif receipt.urgent then
+            panel.tile(if receipt.rushWon then "onTime" else "late",53,456)
+        end
+        panel.passenger(receipt,30,497)
+        if receipt.stars then
+            for i=1,receipt.stars do
+                if not image("e04_star",374-28*i,501,26,28) then return false end
+            end
+        elseif not image("e04_unrated",266,501,107,28) then return false end
+        if receipt.client and receipt.review and cityCells["review_"..receipt.review] then
+            panel.tile("review_"..receipt.review,30,540)
+        elseif receipt.why and not image("r_"..receipt.why,137,546,136,32) then return false end
+        if not image("r_ab",39,602,26,56) then return false end
+        place(receipt.from,73,600,290)
+        dropoff(receipt,73,633,290)
+        rating(receipt.rating,321,702)
+        if paid and receipt.tariff and receipt.fareType then
+            local row=if receipt.fareType=="curve" then 0 elseif receipt.fareType=="fallback" then 1
+                elseif receipt.tariff=="economy" then 2 else 3
+            ui.push_clip_rect(x+30*k,y+742*k,350*k,32*k)
+            local ok=image("r_rates",30,742-row*32,350,128)
+            ui.pop_clip_rect()
+            if not ok then return false end
+            if row<2 then
+                panel.fit(decimal(string.format("%.1f",receipt.tariffFactor or 1),language),323,757,20,56)
+            end
+        end
         if page=="record" then
             prompt,base = "v2_back",215
         else
@@ -573,64 +1144,37 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
         end
     elseif page=="offer" then
         prompt,base = "offer",510
-        if not image("r_offer",0,0,410,838) then return false end
-        place(ride.from,33,460,332)
-        place(ride.to,33,561,332)
-        if cityOrder(ride) then
-            local scale=386/392
-            cityOffer(ui,ride,x+12*k,y+206*k,k*scale,418,language)
-        else
-            if ride.economy and not image("v2_eco",256,637,118,49) then return false end
-            local distance = range(ride.meters)
-            label(if ride.estimate then "~"..distance else distance,205,294,34)
-            label("$"..ride.amount,66,645,33)
-        end
-        local left, top, width, height = x+24*k, y+722*k, 362*k, 70*k
-        ui.draw_rect(left,top,width,height,0.125,0.125,0.125,1,19*k)
-        local fraction = math.clamp(ride.remaining/ride.offerDuration,0,1)
-        if fraction > 0 then
-            ui.push_clip_rect(left,top,width*fraction,height)
-            ui.draw_rect(left,top,width,height,0,0.537,0.33,1,19*k)
-            ui.pop_clip_rect()
-        end
-        label(tostring(math.ceil(ride.remaining)).. (if language == "ru" then " c" else " s"),346,757,23,true)
-        if not image("accept",115,722,180,70) then return false end
+        ui.draw_rect(x+12*k,y+61*k,386*k,739*k,1,1,1,1,0)
+        draw("phoneOrder",12,61)
+        offerCard(ui,ride,x+12*k,y+145*k,k*386/392,language,nil)
     elseif page=="cancel" then
         if not image("v2_search",0,0,410,838) then return false end
-        label("$"..ride.income,248,105,28)
         if not image("state_cancel",30,462,350,104) then return false end
         prompt,base = "trip",210
     else
         local sheet = if page=="pickup" then "pickup" elseif page=="board" then "board" else "drive"
         if not image("r_"..sheet,0,0,410,838) then return false end
-        place(ride.from,31,493,320)
-        dropoff(ride,31,565,320)
-        if cityOrder(ride) then
-            local panel=cityPanel(ui,x,y,k,language)
-            panel.tile("passenger",28,211)
-            panel.passenger(ride,29,223,0.9)
-            panel.rush(ride,217,221)
-            if not ride.earlyStop then panel.trip(ride,34,279) end
-            panel.tile("demand",311,384)
-            panel.fit(decimal(string.format("%.1f",ride.demand or 1),language),356,411,22,44)
-        end
-        if sheet=="pickup" then
-            if ride.distance<=ride.radius then
-                if not image("r_inside",90,383,192,69) then return false end
-            else
-                label(decimal(range(math.ceil(ride.distance-ride.radius)),language),178,394,31)
+        place(ride.from,70,484,303)
+        dropoff(ride,70,538,303)
+        panel.passenger(ride,30,152)
+        panel.tile(tier(ride),247,152)
+        panel.rush(ride,128,396)
+        if sheet=="drive" then
+            local total=math.clamp(math.floor((if page=="exit" then ride.duration else ride.elapsed) or 0),0,5999)
+            panel.timer(total,115,272,32,false)
+            for _,dy in {-5,5} do
+                ui.draw_rect(x+113*k,y+(270+dy)*k,4*k,4*k,0.11,0.11,0.12,1,2*k)
             end
-        elseif sheet=="drive" then
-            clock(if page=="exit" then ride.duration else ride.elapsed)
+        else
+            panel.distance(ride.passengerDistance or ride.distance,false,115,271,28,155)
         end
-        local fare="$"..ride.amount
-        label(fare,333,644,math.min(28,92/numberWidth(fare,1)))
-        local status = if ride.reason=="move" then "move"
-            elseif page=="board" or page=="exit" then page else nil
+        panel.distance(if ride.earlyStop then nil else ride.tripMeters,ride.tripEstimate,295,271,28,155)
+        if (ride.demand or 1)>1 then
+            draw("surge",27,326)
+            draw("factor"..math.round(ride.demand*10),291,330)
+        end
         local hint = UI.hint(ride)
-        if hint and hint~="move" and (hint~=page or page=="drive") then
-            if not zone(ui,ride,hint,x+28*k,y+683*k,k,language) then return false end
-        elseif status and not image("v2_"..status,28,683,354,60) then return false end
+        if hint and not zone(ui,ride,hint,x+28*k,y+683*k,k,language) then return false end
         prompt,base = "v2_trip",410
         if page=="exit" then
             ui.draw_rect(x+30*k,y+752*k,350*k,47*k,1,1,1,1,0)

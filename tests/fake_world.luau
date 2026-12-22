@@ -44,10 +44,10 @@ local function create()
     end
     function sim.call(name,sig,a:any,b,c,d,e,f,g,flags)
         if name=="VISE::_REQUEST_MODEL_OUTFIT" then
-            assert(sig=="u64,u32->h" and sim.loading==a and b>0 and not sim.outfit)
+            assert(sig=="u64,u32->h" and not sim.loading and b>0 and not sim.outfit)
             if sim.noOutfit then return string.rep(string.char(0),16) end
             sim.outfit="outfit request  "
-            sim.outfitId=b
+            sim.outfitId,sim.outfitModel=b,a
             return sim.outfit
         end
         if name=="MISC::_HAS_OUTFIT_REQUEST_LOADED" then
@@ -73,6 +73,8 @@ local function create()
         end
         if name=="STREAMING::REQUEST_MODEL" then
             assert(sig=="u64->" and not sim.loading)
+            -- The live-runner fixture also streams its test sedan.
+            if a~="0xBF0A70C52349C98F" then assert(sim.outfit and sim.outfitModel==a) end
             sim.loading=a
             return
         end
@@ -128,6 +130,7 @@ local function create()
             error("stale handle")
         end
         if name == "ENTITY::GET_ENTITY_MODEL" then
+            if a==cab and sim.cabModel then return sim.cabModel end
             if sim.zero and a==fare then return "0x0000000000000000" end
             if a==fare and not sim.arrival then return "0x1111111111111111" end
             if a=="twin" or (a==fare and sim.arrival) then return string.lower(sim.spawn.model) end

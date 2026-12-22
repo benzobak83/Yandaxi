@@ -55,7 +55,7 @@ local function replay(model, history, seed, meters, telemetry, urgency, accept)
     -- Both clocks advance together. Distances are synthetic, never read from pickup.
     for ms=250,meters*100-250,250 do
         step(nil,0.25)
-        assert(not r.caption)
+        assert(not r.reaction)
         assert(request.tick(250,false,r.distance,false)==nil)
     end
     s.at(2)

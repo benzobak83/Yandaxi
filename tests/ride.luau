@@ -20,9 +20,10 @@ local function detour(s,pathId)
     end
 end
 
-local function rig(curved)
+local function rig(curved,configure)
     local s = create()
     if curved then detour(s,1) end
+    if configure then configure(s) end
     local r = Ride.new(Game.new(s.host,s.dispatch),nil,nil,s.random)
     function s.tick(dt, command)
         local event, err = Ride.step(r,s.player,dt or 0.1,command)
@@ -124,7 +125,7 @@ do
     assert(s.spawns==1 and not r.boardTime and not s.facing and s.scans==2)
     s.x-=80
     s.tick()
-    assert(s.facing and not s.greeted and not r.caption and #s.entered==0)
+    assert(s.facing and not s.greeted and not r.reaction and #s.entered==0)
     s.at(1)
     s.tick()
     assert(r.phase=="board" and s.target and not r.reason)
@@ -218,6 +219,7 @@ print("PASS unresolved model blocks twin, late hash recovers, hidden mission spa
 do
     local s,r=rig()
     s.delayModel=true
+    s.realPosition=true -- The second probe starts from the confirmed pedestrian.
     s.accept()
     s.at(1)
     s.x+=10
@@ -243,9 +245,9 @@ do
     s.lookPending=true
     s.accept()
     s.at(1)
-    local model,outfit=s.loading,s.outfitId
+    local model=s.loading
     s.tick(5)
-    assert(s.spawns==0 and s.freed==1 and s.loading~=model and s.outfitId~=outfit)
+    assert(s.spawns==0 and s.freed==1 and s.loading~=model and s.outfitModel==s.loading and s.outfit)
     s.lookPending=false
     s.tick(0.25)
     assert(s.claims==1 and s.freed==2)
@@ -263,11 +265,12 @@ do
     assert(s.spawns==0 and s.loading~=first and s.outfit)
     s.tick(0.25)
     assert(s.claims==1 and s.spawns==1 and not s.outfit and s.freed==1)
-    local expected
+    local expected,authentic
     for _,entry in require("../scripts/lib/yandaxi_models") do
-        if entry.model==s.spawn.model then expected=entry.outfit end
+        if entry.model==s.spawn.model then expected=entry end
+        if entry.outfit==s.outfitId then authentic=true end
     end
-    assert(expected and s.scenario==0xA98783F1)
+    assert(expected and authentic and (not expected.outfit or expected.outfit==s.outfitId) and s.scenario==0xA98783F1)
 end
 do
     local s,r=rig()
@@ -335,7 +338,7 @@ do
     assert(s.spawns==0 and s.pavement)
     s.x-=1
     s.tick(0.25)
-    assert(s.claimed and s.scenario and math.abs(s.fx-p.wx)<0.01 and math.abs(s.fy-p.wy)<0.01)
+    assert(r.boardStage=="wait" and s.claimed and s.scenario and math.abs(s.fx-p.wx)<0.01 and math.abs(s.fy-p.wy)<0.01)
 end
 for _,mode in {"turn","move","leave","pendingReset","setup"} do
     local s,r=rig()
@@ -381,7 +384,7 @@ do
     s.tick()
     assert(s.spawns==0 and s.claims==0)
     s.tick(1.2)
-    assert(s.claims==1 and s.spawn.y<s.y)
+    assert(r.passenger and s.claims==1 and s.spawn.y<s.y)
 end
 for _,mode in {"missing","rejectSpawn","spawnError"} do
     local s,r=rig()
@@ -406,7 +409,7 @@ do
     s.dead=s.fare
     s.tick()
     assert(r.phase=="pickup" and not r.passenger and s.releases==1 and s.stopped==0)
-    assert(not s.greeted and not r.caption)
+    assert(not s.greeted and not r.reaction)
     s.dead,s.speed=nil,0
     s.spawnArrival(true)
     s.fx,s.fy=s.x+1.5,s.y
@@ -414,12 +417,12 @@ do
     assert(r.phase=="board" and s.claims==2 and s.spawns==2)
     s.inside,s.walking=true,false
     s.tick()
-    assert(r.phase=="board" and not s.greeted and not r.caption)
+    assert(r.phase=="board" and not s.greeted and not r.reaction)
     s.sitting=s.entered[1]
     s.tick()
-    assert(r.phase=="drive" and s.greeted==1 and not r.caption)
+    assert(r.phase=="drive" and s.greeted==1 and not r.reaction)
     s.tick(9)
-    assert(not r.caption and s.greeted==1)
+    assert(not r.reaction and s.greeted==1)
 end
 print("PASS preload, concealed spawn, no ambient fallback and lost reservation recovery")
 
@@ -436,6 +439,15 @@ for _, mode in {"normal","noBank","uncertain","throw"} do
     assert(s.writes == 1 and s.balance == 132 and r.phase == "home")
 end
 print("PASS confirmed exit, rear seat identity, BuckMe / wallet, uncertain result never retried")
+
+do
+    local s,r = rig()
+    s.balance = 0
+    s.drop()
+    assert(r.receipt.result=="wallet" and r.income==32 and s.balance==32)
+    assert(s.bucket==0x96F2DE61 and s.writes==1)
+end
+print("PASS passenger exit pays an empty wallet when BuckMe is empty")
 
 -- Van at pickup 131. A passenger on the driver's side must walk around
 -- to the free front seat, even when both rear seats report as accessible.
@@ -792,6 +804,235 @@ for _,seated in {true,false} do
     assert(s.writes==0)
 end
 print("PASS one 30s pickup deadline including search, movement, loss and replacement, confirmed seat at deadline")
+
+-- One passenger waits 24 m from the address, beyond the initial stop radius.
+local function rendezvous()
+    local s,r=rig()
+    s.accept()
+    s.at(1)
+    local address=s.x
+    s.fx,s.fy,s.fz=address+24,s.y,s.z
+    s.x=address+16.001
+    s.tick(2)
+    assert(r.phase=="pickup" and r.passenger and not r.boardRemaining and not s.target)
+    s.x=address+16
+    s.tick()
+    assert(r.phase=="board" and r.boardStage=="walk" and r.boardRemaining==30)
+    assert(r.passengerDistance==8 and s.target and not s.nav)
+    return s,r
+end
+
+do
+    local s,r=rendezvous()
+    local fare,oldTarget,clears=s.fare,s.target,s.clears
+    s.x,s.speed=s.fx-1.9,0.3
+    s.tick(5)
+    assert(r.boardStage=="stop" and s.clears==clears+1 and #s.entered==0)
+    s.tick(1)
+    assert(s.target==oldTarget and s.clears==clears+1)
+    s.x,s.speed=s.fx+12.001,0
+    s.tick(4)
+    assert(r.boardStage=="stop" and r.boardRemaining==20 and s.target==oldTarget)
+    s.x=s.fx+12
+    s.navPending=true
+    s.tick(1)
+    assert(r.boardStage=="checking" and s.nav and s.pathStart[1]==s.fx and s.pathEnd[1]>s.x)
+    s.speed=1
+    s.tick(1)
+    assert(not s.nav and #s.entered==0)
+    s.x,s.speed,s.navPending=s.fx-6,0,false
+    s.tick(8)
+    assert(r.boardStage=="walk" and r.boardRemaining==10 and s.target~=oldTarget)
+    s.fx,s.fy=s.target,s.targetY
+    s.tick(1)
+    assert(r.boardStage=="enter" and #s.entered==1 and s.claims==1 and s.fare==fare)
+    clears=s.clears
+    s.gettingIn,s.speed,s.x=true,2,s.x+3
+    s.tick(2)
+    s.speed=0
+    s.tick(2)
+    assert(s.clears==clears and #s.entered==1 and r.boardRemaining==5)
+    s.gettingIn,s.inside,s.sitting,s.walking=false,true,2,false
+    s.tick(5)
+    assert(r.phase=="drive" and r.seat==2 and #s.routes==2 and s.greeted==1 and s.writes==0)
+    assert(not r.passengerDistance and not r.boardStage and not r.boardRemaining)
+end
+print("PASS first stop at 16 m, same fare at 12 m outside, moving cab, reroute, entry and 30 s")
+
+for _,mode in {"fence","detour","bridge","otherLevel","pending","away"} do
+    local s,r=rendezvous()
+    s.speed,s.x=2,s.fx-1.9
+    s.tick(1)
+    s.speed=0
+    if mode=="otherLevel" then s.z+=4
+    elseif mode=="away" then s.x+=40
+    elseif mode=="pending" then s.navPending=true
+    else s[mode]=true end
+    s.tick(1)
+    assert(r.boardStage==(if mode=="away" then "stop" elseif mode=="pending" then "checking" else "blocked"),mode)
+    assert(#s.entered==0 and r.boardRemaining==28)
+    s.tick(18)
+    assert(r.phase=="board" and r.boardRemaining==10 and s.releases==0 and #s.entered==0,mode)
+    s.tick(10)
+    assert(r.phase=="home" and r.reason=="blocked" and not s.nav and not r.boardRemaining)
+    assert(s.writes==0 and s.spawns==1 and s.releases==1 and #s.routes==1 and s.stopped==1)
+end
+print("PASS inaccessible doors, other levels, pending route and driving away never extend boarding")
+
+do
+    local s,r=rendezvous()
+    -- One long frame can hide all movement between two stopped samples.
+    s.x,s.fence=s.fx-1.9,true
+    s.tick(2)
+    assert(r.boardStage=="blocked" and #s.entered==0 and not s.nav)
+    s.fence=false
+    s.tick(1)
+    assert(r.boardStage=="enter" and #s.entered==1)
+    s.x,s.navPending=s.x+4,true
+    s.tick(1)
+    assert(r.boardStage=="checking" and s.nav and #s.entered==1 and s.claims==1)
+    s.inside,s.walking=true,false
+    s.tick(0,"skip")
+    s.tick(0,"skip")
+    assert(not s.nav and r.phase=="cancel" and not r.boardStage and not r.boardRemaining)
+    s.inside,s.walking=false,true
+    s.tick()
+    assert(r.phase=="home" and s.writes==0 and s.releases==1)
+end
+print("PASS moved door between stopped samples, cleared barrier and cancellation during path query")
+
+for _,mode in {"seated","animation","transition","other","late"} do
+    local s,r=rendezvous()
+    s.speed=1
+    s.tick(4)
+    assert(not r.seat and r.boardRemaining==26)
+    s.inside,s.walking,s.sitting=true,false,2
+    s.bump=mode~="seated"
+    if mode=="transition" then s.gettingIn=true end
+    if mode=="other" then s.sitting,s.occupant=nil,2 end
+    s.tick(if mode=="late" then 26.001 else 26)
+    if mode=="seated" or mode=="animation" then
+        assert(r.phase=="drive" and r.seat==2 and #s.routes==2 and s.greeted==1,mode)
+    else
+        assert(r.phase=="cancel" and #s.routes==1 and not s.greeted,mode)
+        s.inside,s.walking,s.sitting,s.gettingIn=false,true,nil,false
+        s.tick()
+        assert(r.phase=="home" and r.reason=="blocked")
+    end
+    assert(s.writes==0 and #s.entered==0 and not r.boardRemaining)
+end
+local function immediateWarp(s)
+    function s.host.native.call(name,...)
+        if name=="TASK::TASK_WARP_PED_INTO_VEHICLE" then
+            s.call(name,...)
+            s.inside,s.sitting,s.walking=true,0,false
+            return
+        end
+        return s.call(name,...)
+    end
+end
+do
+    local s,r=rig(false,immediateWarp)
+    s.seats,s.warp[0]=1,true
+    s.accept()
+    s.at(1)
+    s.fx=s.x+7
+    s.tick()
+    s.fx,s.fy=s.target,s.targetY
+    s.tick(29.95)
+    assert(r.phase=="drive" and r.seat==0)
+    s.tick(2)
+    assert(s.greeted==1 and #s.entered==1 and #s.routes==2 and s.writes==0)
+end
+print("PASS proof before a long frame, no preferred seat, lagging animation, wrong rider and late evidence")
+
+local function markerHost(s)
+    s.blips,s.removed={},{}
+    function s.host.native.call(name,sig,a,b,...)
+        if name=="MAP::BLIP_ADD_FOR_ENTITY" then
+            local p2,p3,x,y,z,last=...
+            s.badBlip=s.hidden or not s.claimed or b~=s.fare or sig~="u32,h,u32,i32,v3,b->i32"
+                or a~=0x85C4987B or p2~=0 or p3~=0 or x~=0 or y~=0 or z~=0 or last~=false
+            table.insert(s.blips,b)
+            if s.badMap then error("failed map") end
+            return s.blipId or 80+#s.blips
+        elseif name=="MAP::REMOVE_BLIP" then
+            s.badRemove=s.badRemove or s.stale or sig~="buf->" or buffer.len(a)~=4
+            table.insert(s.removed,buffer.readi32(a,0))
+            buffer.writei32(a,0,0)
+            return
+        elseif name=="CAMERA::GET_GAMEPLAY_CAM_ROT" and s.yaw then
+            return 0,0,s.yaw
+        elseif name=="GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD" and s.noProjection then
+            error("projection unavailable")
+        end
+        return s.call(name,sig,a,b,...)
+    end
+end
+
+for _,mode in {"drive","cancel","mission","stale","replace","timeout"} do
+    local s,r=rig(false,markerHost)
+    s.renderPending=true
+    s.accept()
+    s.at(1)
+    s.x+=24
+    s.tick()
+    assert(s.hidden and #s.blips==0 and not r.world.passengerMarker())
+    s.renderPending=false
+    s.tick(0.25)
+    assert(r.phase=="pickup" and s.blips[1]==s.fare and not s.badBlip and r.world.passengerMarker())
+    s.at(1)
+    s.tick()
+    assert(r.phase=="board" and #s.blips==1 and #s.removed==0)
+    if mode=="replace" then
+        s.dead=s.fare
+        s.tick()
+        assert(s.blips[2]==s.fare and s.blips[1]~=s.fare and #s.removed==1 and s.removed[1]==81)
+        assert(r.passenger and not s.badBlip and r.boardRemaining<30)
+        Ride.reset(r,false)
+        assert(s.removed[2]==82)
+    elseif mode=="drive" then
+        s.inside,s.sitting,s.walking=true,0,false
+        s.tick()
+        assert(r.phase=="drive" and #s.removed==1 and not r.world.passengerMarker())
+        Ride.reset(r,false)
+    elseif mode=="cancel" or mode=="timeout" then
+        s.inside,s.walking=true,false
+        if mode=="cancel" then s.tick(0,"skip"); s.tick(0,"skip") else s.tick(30) end
+        assert(r.phase=="cancel" and #s.removed==1 and not r.world.passengerMarker())
+        s.inside,s.walking=false,true
+        s.tick()
+    else
+        s.stale=mode=="stale"
+        Ride.reset(r,s.stale)
+    end
+    assert(not s.badRemove and not s.invalid and not r.world.passengerMarker() and s.writes==0)
+    assert(#s.removed==(if s.stale then 0 else #s.blips) and (s.stale or s.removed[1]==81),mode)
+end
+for _,mode in {"missingAdd","missingRemove","refused","error"} do
+    local s,r=rig(false,markerHost)
+    if mode=="missingAdd" then s.missing="MAP::BLIP_ADD_FOR_ENTITY" end
+    if mode=="missingRemove" then s.missing="MAP::REMOVE_BLIP" end
+    s.blipId,s.badMap=0,mode=="error"
+    s.board()
+    s.x,s.y,s.speed=s.fx+24,s.fy,1
+    s.tick()
+    s.project=true
+    local pin=r.world.passengerMarker()
+    assert(not pin.edge and pin.x>0 and pin.x<1 and r.distance>16)
+    s.noProjection=true
+    pin=r.world.passengerMarker()
+    assert(pin.edge and pin.dx==-1 and pin.x<0.1 and pin.y==0.5)
+    s.yaw=math.pi/2
+    pin=r.world.passengerMarker()
+    assert(pin.edge and pin.dy< -0.99 and pin.y<0.1)
+    s.tick(0,"skip")
+    s.tick(0,"skip")
+    assert(r.phase=="home" and s.writes==0 and #s.removed==0)
+    assert(#s.blips==(if s.missing then 0 else 1))
+end
+print("PASS confirmed entity blips, replacement, cancellation, stale session and screen-edge fallback")
+
 for _,mode in {"train","wrongModel","known","walkIn","twin","tooHigh"} do
     local s,r=rig()
     s.manualSpawn=true
@@ -900,7 +1141,7 @@ for _, failure in {"gone","dead","vehicle","drivable","failRoute"} do
     local s,r = rig()
     if failure == "failRoute" then s.failRoute = 2 end
     s.drive()
-    if failure == "failRoute" then assert(not s.greeted and not r.caption) end
+    if failure == "failRoute" then assert(not s.greeted and not r.reaction) end
     if failure == "gone" then s.gone = s.fare
     elseif failure == "dead" then s.dead = s.player
     elseif failure == "vehicle" then s.vehicle = "other"
@@ -1137,13 +1378,13 @@ for _,hit in {"none","body","engine"} do
         s.engine-=0.001
         s.body=if i%2==0 then 0.5601 else 0.5599
         s.tick(0.5)
-        assert(r.caption~="damage" and #s.lines==0,"wear mistaken for a crash")
+        assert(r.reaction~="damage" and #s.lines==0,"wear mistaken for a crash")
     end
     if hit~="none" then
         for n=1,2 do
             s[hit]-=0.02
             s.tick(0.5)
-            assert(r.caption=="damage" and #s.lines==n)
+            assert(r.reaction=="damage" and #s.lines==n)
             for _=1,16 do
                 s.engine-=0.001
                 s.tick(0.5)
@@ -1153,9 +1394,9 @@ for _,hit in {"none","body","engine"} do
     end
     complete(s)
     if hit=="none" then
-        assert(r.caption=="bye" and r.receipt.stars==5 and not r.receipt.why)
+        assert(not r.reaction and r.farewell=="bye" and r.receipt.stars==5 and not r.receipt.why)
     else
-        assert(r.caption=="curt" and r.receipt.stars==3 and r.receipt.why=="damage")
+        assert(not r.reaction and r.farewell=="curt" and r.receipt.stars==3 and r.receipt.why=="damage")
     end
 end
 for _,case in {"uneven","wear","gap"} do
@@ -1174,7 +1415,7 @@ for _,case in {"uneven","wear","gap"} do
         s.engine,s.body=1,0.7
     end
     s.tick(0.5)
-    assert(r.caption=="damage" and #s.lines==1)
+    assert(r.reaction=="damage" and #s.lines==1)
     complete(s)
     assert(r.receipt.stars==(if case=="gap" then 1 else 4))
 end
@@ -1281,7 +1522,7 @@ do
     assert(r.phase=="pickup")
     s.x=s.routes[1].x+16
     s.tick(4)
-    assert(r.phase=="board" and not s.greeted and not r.caption)
+    assert(r.phase=="board" and not s.greeted and not r.reaction)
     s.inside,s.sitting,s.walking=true,2,false
     s.tick()
     assert(r.phase=="drive" and s.validGreeting)
@@ -1299,7 +1540,7 @@ for _,mode in {"speed","slide","brief","combined","missing","turn","repeat"} do
     s.mute=true
     s.noVelocity=mode=="missing"
     s.drive()
-    assert(s.validGreeting and s.greeted==1 and not r.caption) -- optional audio failed after seating
+    assert(s.validGreeting and s.greeted==1 and not r.reaction) -- optional audio failed after seating
     if mode=="combined" then s.body=0.99 end
     for i=1,(if mode=="brief" then 14 elseif mode=="repeat" then 60 else 16) do
         s.speed=36
@@ -1315,6 +1556,64 @@ for _,mode in {"speed","slide","brief","combined","missing","turn","repeat"} do
     assert(r.rating==expected and r.receipt.why==why and s.greeted==1 and s.writes==1,mode)
 end
 print("PASS 16 m boundary, greeting once, unsupported voice/velocity, speed, slide, hard turn, combined and repeated penalties")
+
+for _,mode in {"repeat while waiting","impact","speed","late slide","arrival"} do
+    local s,r=rig()
+    s.drive()
+    local function straight(n)
+        for _=1,n do s.tick(0.2) end
+    end
+    -- Four samples at ~11 m/s². Keep sideways speed below the slide threshold.
+    local function arc(i)
+        s.vx,s.speed=20*math.sin(i*0.11),20*math.cos(i*0.11)
+        s.tick(0.2)
+    end
+    local speeding=mode=="speed"
+    if speeding then
+        s.speed=36
+        straight(15)
+    end
+    arc(-2)
+    -- Include the initial heading so sample 7 coincides with a damage
+    -- check, or sample 25 lands five seconds after the speed complaint.
+    straight(if speeding then 20 else 2)
+    for i=-1,1 do arc(i) end
+    if not speeding then s.body=0.92 end
+    arc(2)
+    local first=if speeding then "speed" else "damage"
+    assert(r.reaction==first and #s.lines==1 and s.lines[1]==(if speeding then 0x26EE6CFC else 0xE49E566B))
+    assert(r.samples.motion.strikes==(if speeding then 1 else 0))
+    if mode=="arrival" then
+        s.vx,s.speed=0,0
+        complete(s)
+        assert(#s.lines==2 and not r.reaction and r.farewell=="curt" and r.receipt.why=="damage")
+        continue
+    elseif mode=="late slide" then
+        s.vx,s.speed=7,20
+        straight(35)
+        assert(r.samples.motion.strikes==1 and #s.lines==1)
+    else
+        if mode=="repeat while waiting" then
+            straight(21)
+            for i=1,-2,-1 do arc(i) end
+            assert(r.samples.motion.strikes==0,"penalty before the first turn request")
+        end
+        -- Wait until one sample before the six-second speech window opens.
+        straight(if mode=="impact" then 29 else 4)
+        assert(#s.lines==1 and r.reaction==first)
+        s.tick(0.2)
+        assert(r.reaction=="turn" and #s.lines==2 and s.lines[2]==0x26EE6CFC,mode)
+        straight(31)
+        assert(#s.lines==2,"replayed turn request")
+        local sign=if mode=="repeat while waiting" then 1 else -1
+        for i=-1,2 do arc(sign*i) end
+        assert(r.samples.motion.strikes==(if speeding then 2 else 1))
+    end
+    s.vx,s.speed=0,0
+    complete(s)
+    assert(r.receipt.stars==(if speeding then 3 else 2) and r.receipt.why==(if speeding then "turn" else "damage_turn"))
+end
+print("PASS one turn request after impact or speed, no early repeat penalty, late slide and arrival")
 
 for _,mode in {"recover","off","blank","timeout"} do
     local s=create()
@@ -1470,7 +1769,7 @@ for _,mode in {"wave","refuse","noTurn","late"} do
         assert(not s.facing and s.claimed and not s.greeted)
         s.x-=60
         for _=1,20 do s.tick() end
-        assert(not s.greeted and not r.caption and not s.target)
+        assert(not s.greeted and not r.reaction and not s.target)
         s.at(1)
     end
     s.tick(0)
@@ -1478,7 +1777,7 @@ for _,mode in {"wave","refuse","noTurn","late"} do
     s.inside,s.sitting,s.walking=true,2,false
     s.tick()
     assert(r.phase=="drive" and s.greeted==1 and s.validGreeting)
-    assert(not s.onFootGreeting and not r.caption)
+    assert(not s.onFootGreeting and not r.reaction)
     complete(s)
     assert(s.releases==1 and s.writes==1 and s.balance==132)
 end
@@ -1515,12 +1814,18 @@ for _,mode in {"two","coupe","rearFull","rearWarp","left","retry"} do
     complete(s)
     assert(r.phase=="checking" and s.writes==1 and s.releases==1 and s.leaves==1)
 end
-for _,mode in {"indexBusy","direct","bikeLeft","bikeRight","bikeDirect"} do
+-- VODKA reported five passenger slots for both sports cars. On some
+-- instances every probed slot was free but flagged for direct entry only.
+local sports = {banshee="0x4892BE1F9E76DE37",d10="0x96F79E5E3405B7E9"}
+for _,mode in {"indexBusy","direct","bikeLeft","bikeRight","bikeDirect","banshee","d10"} do
     local s,r=rig()
     s.seats,s.doors=1,2
     s.bike=mode:sub(1,4)=="bike"
     s.notCar,s.indexBusy=s.bike,mode=="indexBusy"
     s.warp[0]=mode=="direct" or mode=="bikeDirect"
+    if sports[mode] then
+        s.cabModel,s.seats,s.warp=sports[mode],5,{[0]=true,true,true}
+    end
     s.accept()
     s.at(1)
     local side=if mode=="bikeLeft" then -1 else 1
@@ -1553,6 +1858,35 @@ for _,mode in {"indexBusy","direct","bikeLeft","bikeRight","bikeDirect"} do
     complete(s)
     assert(s.writes==1 and s.leaves==1)
 end
+for _,mode in {"occupied","occupant","missingWarp","sedan","unknown","bike"} do
+    local s,r=rig()
+    s.seats,s.warp,s.cabModel=5,{[0]=true,true,true},sports.banshee
+    if mode=="occupied" then s.occupied[0]=true end
+    if mode=="occupant" then s.occupant=0 end
+    if mode=="missingWarp" then s.missing="TASK::TASK_WARP_PED_INTO_VEHICLE" end
+    if mode=="sedan" then s.cabModel="0xBF0A70C52349C98F" end
+    if mode=="unknown" then s.cabModel="0x1234567890ABCDEF" end
+    if mode=="bike" then s.bike,s.notCar=true,true end
+    s.tick(0,"accept")
+    assert(r.phase=="home" and r.reason=="full" and #s.routes==0 and #s.entered==0,mode)
+end
+do
+    local s,r=rig()
+    s.cabModel,s.seats,s.warp=sports.d10,5,{[0]=true,true,true}
+    s.accept()
+    s.at(1)
+    s.fx=s.x+5
+    s.tick()
+    assert(r.seat==0 and #s.entered==0)
+    s.fx,s.fy,s.occupant=s.target,s.targetY,0
+    s.tick()
+    assert(r.phase=="board" and #s.entered==0 and s.writes==0)
+    -- Re-read the current flags. Normal entry works even without the warp native.
+    s.occupant,s.warp[0],s.missing=nil,false,"TASK::TASK_WARP_PED_INTO_VEHICLE"
+    s.tick()
+    assert(#s.entered==1 and s.entered[1]==0 and s.writes==0)
+end
+print("PASS sports front entry, occupied seat, normal door recovery and no rear warp")
 for _,mode in {"occupied","occupant","bikeOccupied","solo","bicycle","missingWarp","bikeCount","noBike","noBicycle"} do
     local s,r=rig()
     s.seats,s.doors=1,2
@@ -1624,7 +1958,7 @@ do
     s.drive()
     s.delay=10
     complete(s)
-    assert(r.phase=="checking" and r.caption=="bye" and s.lines[1]==0x697B520F)
+    assert(r.phase=="checking" and not r.reaction and r.farewell=="bye" and s.lines[1]==0x697B520F)
     s.tick(2)
     assert(not r.receipt and r.history[1].amount==32)
     s.tick(7.99)
@@ -1676,17 +2010,17 @@ end
 do
     local s,r=rig()
     s.drive()
-    assert(not r.caption and s.greeted==1)
+    assert(not r.reaction and s.greeted==1)
     s.tick(9)
-    assert(not r.caption)
+    assert(not r.reaction)
     s.body=0.98
     s.tick(0.5)
-    assert(r.caption=="damage" and s.lines[1]==0x26EE6CFC)
+    assert(r.reaction=="damage" and s.lines[1]==0x26EE6CFC)
     s.body=0.97
     s.tick(0.5)
     assert(#s.lines==1)
     complete(s)
-    assert(r.caption=="curt" and s.lines[2]==0x3844C3A7)
+    assert(not r.reaction and r.farewell=="curt" and s.lines[2]==0x3844C3A7)
 end
 print("PASS ten-second searches, rural spawn retries, invisible arrivals, late boarding and complaints")
 
@@ -1695,11 +2029,11 @@ do
     s.drive()
     for _=1,1200 do
         s.tick(1/60)
-        assert(not r.caption and #s.lines==0)
+        assert(not r.reaction and #s.lines==0)
     end
     assert(s.greeted==1 and s.draws==0)
     complete(s)
-    assert(r.caption=="bye" and r.rating==5 and s.draws==1)
+    assert(not r.reaction and r.farewell=="bye" and r.rating==5 and s.draws==1)
 end
 print("PASS no small talk or additional random draw on a quiet drive")
 
@@ -1722,7 +2056,7 @@ for _,action in {"cancel","reset","lost"} do
         s.tick()
         assert(r.reason=="cancelled")
     end
-    assert(r.phase=="home" and not r.caption and s.writes==0)
+    assert(r.phase=="home" and not r.reaction and s.writes==0)
     if action=="cancel" then
         s.tick(0,"accept")
         assert(s.tick(2)=="alert")
@@ -1733,7 +2067,7 @@ for _,action in {"cancel","reset","lost"} do
         s.inside,s.walking,s.sitting=true,false,s.entered[2]
         s.tick()
         s.tick(9)
-        assert(r.phase=="drive" and s.greeted==2 and not r.caption)
+        assert(r.phase=="drive" and s.greeted==2 and not r.reaction)
     end
 end
 print("PASS no stray dialogue after cancellation, reset or passenger loss")
@@ -1749,12 +2083,13 @@ for _,key in {"damage","bye","curt"} do
         s.at(2)
         s.tick()
     end
-    assert(r.caption==key)
+    if key=="damage" then assert(r.reaction==key and r.reactionTime==3)
+    else assert(not r.reaction and r.farewell==key) end
     s.gone=s.fare
     s.tick()
-    assert(r.reason=="lost" and r.caption==key and r.captionTime==2.8)
+    assert(r.reason=="lost" and not r.reaction and not r.reactionTime)
 end
-print("PASS cancellation preserves complaints and both farewells")
+print("PASS cancellation clears warnings and farewells stay voice-only")
 
 do
     local s,r=rig()
@@ -1793,7 +2128,7 @@ for _,mode in {"return","expiry","boundary","long frame","cab","wanted","death",
     s.tick(0)
     assert(r.phase=="drive" and r.driverWait==30 and s.stopped==stopped and s.leaves==0)
     s.tick(3)
-    assert(r.driverWait==27 and #s.lines==1 and not r.caption)
+    assert(r.driverWait==27 and #s.lines==1 and not r.reaction)
     if mode=="return" then
         s.tick(25)
         s.driver,s.vehicle=s.player,s.cab
@@ -1841,6 +2176,7 @@ for _,mode in {"paid","bank","unsafe","opposite","retry","moving","manual","lost
         continue
     end
     assert(r.earlyStop and r.phase=="drive" and s.leaves==0 and s.writes==0)
+    assert(r.reaction=="stop" and r.reactionTime==3)
     local partial=r.partial
     assert(partial==15 and r.amount==partial and not r.urgent and not r.tripMeters)
     assert(s.lines[#s.lines]==0x26EE6CFC)
@@ -1902,7 +2238,7 @@ for _,mode in {"normal","muted","busy"} do
     if mode=="busy" then s.playing=42 end
     s.tick()
     s.tick()
-    assert(not r.seatMissing and not r.caption and #s.lines==(if mode=="busy" then 0 else 1))
+    assert(not r.seatMissing and not r.reaction and #s.lines==(if mode=="busy" then 0 else 1))
     assert(r.thanked==(mode=="normal"))
     s.speed=0
     complete(s)
@@ -1943,8 +2279,113 @@ for _,mode in {"confirmed","other","absent","muted","busy"} do
             assert(r.crashes==1 and not r.earlyStop and r.samples.motion.strikes==2)
             assert(r.samples.damageLoss>=loss and not r.driverWait)
         else
-            assert(not r.caption)
+            assert(r.reaction=="damage" and r.reactionTime==3)
         end
     end
 end
 print("PASS stale seat flag at arrival, other occupant, retained penalties, muted and busy impact")
+
+for _,mode in {"normal","busy","gap","soft","noise","damage","muted"} do
+    local s,r=rig()
+    s.drive()
+    s.tick(7)
+    if mode=="busy" then s.playing=42 end
+    s.mute=mode=="muted"
+    for i,speed in {24,21,18} do
+        s.speed=if mode=="soft" then 24-i elseif mode=="noise" and i==3 then 21 else speed
+        if mode=="damage" and i==1 then s.body=0.9; r.samples.damageTimer=0 end
+        s.tick(if mode=="gap" and i==2 then 1 else 0.2)
+    end
+    assert(r.samples.motion.strikes==0 and s.writes==0)
+    if mode=="damage" then
+        assert(r.reaction=="damage" and not r.brakeVoice and #s.lines==1)
+        continue
+    end
+    assert(not r.reaction and r.complaintTimer<=0)
+    if mode=="normal" or mode=="muted" then
+        assert(r.brakeVoice==(mode=="normal") and s.lines[1]==0xE49E566B)
+        local calls=#s.lines
+        for _,speed in {24,21,18} do s.speed=speed; s.tick(0.2) end
+        assert(#s.lines==calls)
+    else
+        assert(#s.lines==0)
+    end
+    s.speed=0
+    complete(s)
+    assert(r.receipt.stars==5 and not r.receipt.why)
+end
+print("PASS hard braking once, no text or score change, muted, busy, noisy and interrupted motion")
+
+do
+    local s,r=rig()
+    s.drive()
+    s.tick(10)
+    s.at(2)
+    s.speed=13
+    s.y-=80
+    s.tick(0.2)
+    s.tick(0.2)
+    assert(r.thanked and #s.lines==1 and not r.reaction and s.lines[1]==0x697B520F)
+    s.speed=0
+    complete(s)
+    assert(#s.lines==2 and s.lines[2]==0x9AE2B3FC and r.receipt.stars==5 and not r.reaction)
+end
+print("PASS early approach thanks and separate voice-only goodbye")
+
+for _,mode in {"seat","velocity","frame","normal","busy"} do
+    local s,r=rig()
+    s.drive()
+    s.tick(10)
+    if mode=="busy" then s.playing=42 end
+    for i,speed in {24,21,18} do
+        s.speed=speed
+        if i==3 and mode~="normal" and mode~="busy" then
+            s.bump,s.noVelocity=mode=="seat",mode=="velocity"
+            s.tick(if mode=="frame" then 1 else 0.2)
+            s.bump,s.noVelocity=false,false
+        end
+        for _=1,12 do s.tick(1/60) end
+    end
+    if mode=="normal" then
+        assert(r.brakeVoice and #s.lines==1)
+        s.at(2)
+        s.y-=80
+        s.tick(5.8)
+        assert(r.thanked==nil)
+        s.y-=1
+        s.tick(0.3)
+        assert(r.thanked==nil,"thanked while moving away")
+        s.y+=2
+        s.tick(0.2)
+        assert(r.thanked and #s.lines==2 and not r.reaction)
+        for _,speed in {24,21,18} do s.speed=speed; s.tick(0.2) end
+        assert(#s.lines==2)
+    elseif mode=="busy" then
+        assert(not r.brakeVoice and #s.lines==0)
+        s.playing=nil
+        s.tick(7)
+        for _,speed in {24,21,18} do s.speed=speed; s.tick(0.2) end
+        assert(r.brakeVoice and #s.lines==1)
+    else
+        assert(not r.brakeVoice and #s.lines==0,mode)
+    end
+end
+print("PASS braking at 60 FPS, telemetry gaps, later retry, delayed thanks on approach only")
+
+do
+    local s,r=rig()
+    s.drive()
+    s.speed=36
+    for _=1,15 do s.tick(0.2) end
+    assert(r.reaction=="speed" and r.complaintTimer==6)
+    s.playing=42
+    s.body=0.9
+    s.tick(0.5)
+    assert(r.reaction=="damage" and r.reactionTime==3 and r.crashes==1)
+    assert(#s.lines==1 and r.complaintTimer==5.5 and r.samples.motion.strikes==1)
+    s.tick(3)
+    s.body=0.8
+    s.tick(0.5)
+    assert(r.earlyStop and r.reaction=="stop" and r.reactionTime==3 and #s.lines==1)
+end
+print("PASS priority impact preserves scoring window, busy early-stop warning replaces impact")

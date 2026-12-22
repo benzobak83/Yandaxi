@@ -18,18 +18,6 @@ local function check(api, names)
     end
 end
 
-local RATING_KEY = "driver_ratings_v1"
-
-local function loadRatings(storage)
-    if not storage or type(storage.get) ~= "function" then return nil end
-    local ok, value = pcall(storage.get,RATING_KEY)
-    if not ok then return nil end -- Never overwrite a profile we couldn't read.
-    if type(value) == "string" and #value <= 100 and not value:find("[^1-5]") then
-        return value
-    end
-    return ""
-end
-
 -- Observe transitions once, including cancellations that still need to unload
 -- a passenger. Never advance the order or repeat the reason on return home.
 local function noticeEvent(ride, phase, timedOut, warned, settled)
@@ -43,6 +31,7 @@ local function noticeEvent(ride, phase, timedOut, warned, settled)
             if settled or phase=="checking" or (phase=="offer" and why~="road") then return "offline",why end
             return "cancel",why
         end
+        if why=="money" or why=="vehicle" then return "offline",why end
         return "offline","unavailable"
     end
     -- Let the ten-second seat recheck distinguish a blocked path from a full cab.
@@ -74,9 +63,15 @@ local function install(host, deps)
 
     -- VISE polls one pad. Merge the wheel's SDL buttons for this tick only.
     local pendingButtons, wheelButtons = 0, 0
+    local focusRequest, focusReply, resetHeld = 0, nil, false
     local language = "en"
     local requestLanguage = host.events and host.events.emit
     if host.events and host.events.on then
+        if deps.profile and host.events.emit then
+            host.events.on("Yandaxi.focus.response.v1", function(token)
+                focusReply = token
+            end)
+        end
         if requestLanguage then
             host.events.on("Yandaxi.locale.response.v1", function(value)
                 if value == "ru" or value == "en" then language = value end
@@ -95,28 +90,25 @@ local function install(host, deps)
     local state = Phone.new()
     local screen = Display and Display.new(host,Atlas)
     local foldedArmed, foldedOffer, stow = false, false, false
-    local previousFare, devHeld
+    local devHeld, lastPreview = false, -math.huge
     local miniReceipt, notice, warnedOrder
+    local careerNotice, saveNotice
+    local nextClock, hadError = 0,false
     local pose, handCamera, lastPose
     local menuControls = {}
     for _, key in {"ACCEPT","CANCEL","UP","DOWN","LEFT","RIGHT"} do
         table.insert(menuControls,host.joaat("INPUT_GAME_MENU_"..key))
     end
-    local function saveRatings(value)
-        if host.storage and host.storage.set then
-            host.storage.set(RATING_KEY,value)
-        end
-    end
-    local ratings = loadRatings(host.storage)
-    local ride = Ride.new(Game.new(host,dispatch),ratings,if ratings ~= nil then saveRatings else nil,random,
-        if City then City.new(random) else nil)
+    local profile = deps.profile.open(host.storage)
+    local ride = Ride.new(Game.new(host,dispatch),profile.state.ratings,nil,random,
+        if City then City.new(random) else nil,profile)
     local generation, pad = nil, "none"
     local tile, icon, character, sound
     local failed, launch, muted = false, false, false
     local started, now = nil, 0
     local lastHud, viewportValid = -math.huge, false
     local interrupted, drawFailed, exiting = false, false, false
-    local pendingCleanup, hint, showCaption = false, false, false
+    local pendingCleanup, hint, hudSafe = false, false, false
     local passengerMarker
     local message = buffer.create(128)
     local call = native.call
@@ -152,7 +144,8 @@ local function install(host, deps)
     end
 
     local function reset()
-        previousFare, devHeld = nil, false
+        ride.resetPrompt, focusReply, resetHeld = nil, nil, false
+        devHeld, lastPreview = false, -math.huge
         foldedArmed, foldedOffer, stow = false, false, false
         if screen then screen.detach() end
         pose = nil
@@ -299,7 +292,9 @@ local function install(host, deps)
                 call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, action, false)
             end
         end
-        if not Phone.visible(state) then ride.confirm, ride.tab = nil,nil end
+        if not Phone.visible(state) then
+            ride.confirm, ride.tab, ride.resetPrompt, focusReply, resetHeld = nil,nil,nil,nil,false
+        end
         if command == "requestClose" then
             if call("PAD::SET_CONTROL_VALUE_NEXT_FRAME", "i32,u32,f32->b", 0, cancel, 1) ~= true then
                 reset()
@@ -314,26 +309,65 @@ local function install(host, deps)
                 call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, action, false)
             end
         end
+        if Phone.visible(state) and ride.phase=="home" and ride.profile then
+            local openReset = input.is_down("DOWN") or down("DPAD_DOWN",0x1000)
+            local fresh = openReset and not resetHeld and not changed and not back
+            resetHeld = openReset
+            if ride.tab=="reset" then
+                -- A deferred reply proves focus for the preceding input sample.
+                -- Missing bridge, stale replies and long frames all fail closed.
+                local focused = focusReply==focusRequest and focusRequest>0
+                focusReply = nil
+                focusRequest += 1
+                if host.events and host.events.emit then
+                    pcall(host.events.emit,"Yandaxi.focus.request.v1",focusRequest)
+                end
+                local source = if input.is_down("ENTER") then "key"
+                    elseif bit32.band(wheelButtons,1)~=0 then "wheel"
+                    elseif input.pad_is_down("A") then "pad" elseif ok then "native" else nil
+                -- The final held sample must receive its own foreground reply.
+                -- Do not commit using the token from the penultimate sample.
+                local choice = ride.resetPrompt
+                local safeHold = focused and not changed and not openReset and not skip
+                    and not (left and right) and dt>=0 and dt<=0.25
+                local action
+                if choice.pending and safeHold and source==choice.pending and not command then
+                    action = "reset"
+                else
+                    choice.pending = nil
+                    action = Phone.resetStep(choice,command,source,safeHold,dt)
+                    if action=="reset" then
+                        choice.pending,choice.seconds = source,3
+                        return nil
+                    end
+                end
+                if action then
+                    ride.tab, ride.resetPrompt, focusReply = "profile",nil,nil
+                    if action=="reset" then
+                        if Ride.resetProfile(ride) then
+                            miniReceipt,notice,warnedOrder=nil,nil,nil
+                            careerNotice,saveNotice=nil,nil
+                        end
+                    end
+                end
+                return nil
+            elseif ride.tab=="profile" and fresh and not command and not ok then
+                ride.tab, ride.resetPrompt, focusReply = "reset",Phone.newReset(),nil
+                return nil
+            end
+        end
         if Controls and Phone.visible(state) then
             local chord = (left and right) or (ride.tab=="profile" and down("DPAD_UP",0x0800))
             local open = chord and not devHeld and not back and not skip and not ok
-            -- Keyboard chords often span two frames. Restore the preference
-            -- changed by the first key only while it is still being held.
-            if ride.tab~="profile" or not (left or right) then
-                previousFare = nil
-            elseif open and previousFare~=nil then
-                ride.economy, previousFare = previousFare, nil
-            elseif command=="left" or command=="right" then
-                previousFare = ride.economy
-            end
             devHeld = chord
             command = Controls.input(ride,command,open)
+            if ride.tab=="profile" and (command=="left" or command=="right") then return nil end
         end
         return command
     end
 
     local function tick(dt)
-        showCaption = false
+        hudSafe = false
         passengerMarker = nil
         wheelButtons, pendingButtons = pendingButtons, 0
         hint = false
@@ -358,7 +392,8 @@ local function install(host, deps)
         end
         GameUI.update()
         if not launch and not exiting and not stow and state.page == "idle" and not Ride.active(ride)
-            and not ride.caption and not miniReceipt and not notice then return end
+            and not ride.reaction and (not screen or (not miniReceipt and not notice and not careerNotice
+            and not saveNotice)) then return end
         now = host.stats().uptime_ms
         local loading = call("DLC::GET_IS_LOADING_SCREEN_ACTIVE", "->b") ~= false
             or call("STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS", "->b") ~= false
@@ -381,6 +416,8 @@ local function install(host, deps)
             -- same session, without repeatedly resetting the idle driver.
             if not unsafe and mission and notice and notice.reason=="mission" and not launch then return end
             notice, warnedOrder = nil,nil
+            careerNotice, saveNotice = nil,nil
+            lastPreview,nextClock=-math.huge,0
             if Ride.active(ride) then
                 if screen and not unsafe and mission and ride.phase~="cancel" then
                     notice={kind="offline",reason="mission",left=4}
@@ -424,32 +461,33 @@ local function install(host, deps)
             local kind=input.pad_type()
             local yes=input.is_down("ENTER") or down("A",1)
             local no=input.is_down("DELETE") or down("X",4)
-            local ordinary=ride.urgent and (input.is_down("Q") or down("DPAD_LEFT",0x2000))
-            if foldedArmed and pad==kind and (yes or no or ordinary) then
-                command=if no then "skip" elseif ordinary then "left" else "accept"
+            if foldedArmed and pad==kind and (yes or no) then
+                command=if no then "skip" else "accept"
             end
-            foldedArmed=not (yes or no or ordinary)
+            foldedArmed=not (yes or no)
             pad=kind
         else
             foldedArmed=false
         end
         if paused then return end
         if miniReceipt then
-            miniReceipt.left -= math.clamp(dt,0,0.25)
-            if miniReceipt.left <= 0 or Phone.visible(state) then miniReceipt = nil end
+            if safe then miniReceipt.left -= math.max(dt,0) end
+            if miniReceipt.left <= 0 then miniReceipt = nil end
         end
         if notice then
             if Phone.visible(state) then
                 notice=nil
-            elseif folded and not miniReceipt then
+            elseif folded and not miniReceipt and not ride.reaction and not ride.driverWait
+                and not (ride.earlyStop and ride.phase=="drive") and ride.reason~="move" then
                 notice.left -= math.clamp(dt,0,0.25)
                 if notice.left<=0 then notice=nil end
             end
         end
-        showCaption = safe
-        if safe and ride.caption then
-            ride.captionTime -= math.clamp(dt,0,0.25)
-            if ride.captionTime<=0 then ride.caption=nil end
+        hudSafe = safe
+        if ride.reaction and not miniReceipt and (folded or (safe and screen and Phone.visible(state))
+            or (not screen and safe and hudLive and g.phone.is_open()==false)) then
+            ride.reactionTime -= math.clamp(dt,0,0.25)
+            if ride.reactionTime<=1e-6 then ride.reaction,ride.reactionTime=nil,nil end
         end
         -- A closed overlay, a ringing phone and the native home grid do not
         -- own the ride. Only the script-thread tick can advance it.
@@ -457,14 +495,20 @@ local function install(host, deps)
             ride.reason = "offline"
         elseif Ride.active(ride) or (Phone.visible(state) and command) then
             local phase, timedOut = ride.phase, ride.rushWon==false
+            local priorLevel=profile.state.level
             -- Active-game deadlines must also account for a slow frame.
-            local timed = ride.phase=="pickup" or ride.phase=="board" or ride.phase=="drive"
+            local timed = ride.phase=="offer" or ride.phase=="pickup" or ride.phase=="board" or ride.phase=="drive"
             local event, err, settled = Ride.step(ride,ped,if timed then math.max(dt,0) else math.clamp(dt,0,0.25),command)
             -- Search clears the phone receipt after 2 s. Keep the completed fare
             -- independent of the next offer, even if its tariff changes.
             if settled then
                 notice=nil
-                if folded then miniReceipt = {bill=settled, rating=ride.rating, left=4} end
+                miniReceipt = {bill=settled, rating=ride.rating, left=if settled.bonus then 5 else 4}
+                local level=profile.state.level
+                if priorLevel~=level then
+                    local kind=if level=="business" then "business" elseif level=="comfort_plus" and priorLevel=="comfort" then "plus" else "leveldown"
+                    careerNotice={kind=kind,level=level,left=4}
+                end
             end
             if screen and not Phone.visible(state) then
                 local kind, reason = noticeEvent(ride,phase,timedOut,warnedOrder==ride.id,settled)
@@ -475,11 +519,27 @@ local function install(host, deps)
                     notice=nil
                 end
             end
-            if safe and (event == "listen" or (event == "alert" and ride.sound)) then alert() end
-            if command == "accept" and ride.tab == "profile" and not ride.sound then stopSound() end
+            if safe and event == "alert" and ride.sound then alert() end
             if event == "error" then log(err) end
         end
-        if ride.phase ~= "offer" and ride.tab ~= "profile" then stopSound() end
+        -- Poll the next fare independently from the quote frozen at offer time.
+        if City and safe and Ride.preview then
+            if now>=nextClock and ride.world.gameMinute then
+                ride.gameMinute=ride.world.gameMinute()
+                nextClock=now+500
+            end
+            if not ride.preview or now-lastPreview>=500 or ride.preview.level~=profile.state.level then
+                ride.preview,lastPreview=Ride.preview(ride,ped),now
+            end
+        end
+        if screen and profile.error and not hadError then saveNotice={kind="error",left=4} end
+        if not profile.error and saveNotice and saveNotice.kind=="error" then saveNotice=nil end
+        if screen and miniReceipt and miniReceipt.bill.bonusDeferred and not miniReceipt.warned then
+            miniReceipt.warned=true
+            saveNotice={kind="retry",left=4}
+        end
+        hadError=profile.error~=nil
+        if ride.phase ~= "offer" then stopSound() end
         if state.held and screen and not screen.draw(UI,ride,pad,language) then reset() end
         hint = safe and state.page == "idle" and UI.hint(ride)
             and (ride.phase~="checking" or (not exiting and not miniReceipt and not notice))
@@ -488,28 +548,41 @@ local function install(host, deps)
             if folded and ride.urgent and ride.phase=="drive" then
                 screen.hud(UI,ride,pad,language,"timer")
             end
-            if folded and miniReceipt then
-                screen.hud(UI,ride,pad,language,"receipt",miniReceipt)
+            local fullReceipt = ride.receipt and (ride.phase=="checking" or ride.phase=="receipt")
+            local urgentHint=ride.driverWait~=nil or (ride.earlyStop and ride.phase=="drive") or ride.reason=="move"
+            local visible=Phone.visible(state)
+            -- At most one upper-right card. The timer and order have their own anchors.
+            if miniReceipt and (folded or (visible and not fullReceipt)) then
+                screen.hud(UI,ride,pad,language,"receipt",miniReceipt,visible)
+            elseif (folded or visible) and ride.reaction and not miniReceipt then
+                screen.hud(UI,ride,pad,language,"reaction")
+            elseif folded and urgentHint and hint then
+                screen.hud(UI,ride,pad,language,"banner")
             elseif folded and notice then
                 screen.hud(UI,ride,pad,language,"notice",notice)
-            end
-            foldedOffer=folded and ride.phase=="offer"
-            if Phone.visible(state) then
-                screen.hud(UI,ride,pad,language,if state.held then "controls" else "compact")
-            elseif foldedOffer then
-                screen.hud(UI,ride,pad,language,"offer")
+            elseif (folded or visible) and not miniReceipt and (saveNotice or careerNotice) then
+                local n=saveNotice or careerNotice
+                screen.hud(UI,ride,pad,language,"notice",n)
+                n.left-=math.clamp(dt,0,0.25)
+                if n.left<=0 then
+                    if n==saveNotice then saveNotice=nil
+                    else careerNotice=nil end
+                end
             elseif folded and hint then
                 screen.hud(UI,ride,pad,language,"banner")
             end
-            if folded and not hudLive and ride.caption then
-                screen.hud(UI,ride,pad,language,"caption")
+            foldedOffer=folded and ride.phase=="offer"
+            if visible then
+                screen.hud(UI,ride,pad,language,if state.held then "controls" else "compact")
+            elseif foldedOffer then
+                screen.hud(UI,ride,pad,language,"offer")
             end
         end
-        if ui.draw_line and ride.phase=="board" and ride.distance and not ride.confirm
-            and (hint or (safe and Phone.visible(state))) then
-            local ok,pin = pcall(ride.world.passengerMarker,ride.distance)
+        if (screen or ui.draw_line) and ride.passenger and (ride.phase=="pickup" or ride.phase=="board") and not ride.confirm
+            and (folded or hint or (safe and Phone.visible(state))) then
+            local ok,pin = pcall(ride.world.passengerMarker)
             if ok then passengerMarker=pin end
-            if screen and not hudLive and passengerMarker and folded then
+            if screen and (not hudLive or not ui.draw_line) and passengerMarker and (folded or Phone.visible(state)) then
                 screen.hud(UI,ride,pad,language,"marker",passengerMarker)
             end
         end
@@ -529,22 +602,22 @@ local function install(host, deps)
     ui.on_hud(function()
         if failed or interrupted or drawFailed then return end
         lastHud = host.stats().uptime_ms
-        if passengerMarker and lastHud-now<=HEARTBEAT_MS and noCall() and g.phone.is_open()==false then
+        if passengerMarker and lastHud-now<=HEARTBEAT_MS and noCall() and (Phone.visible(state) or g.phone.is_open()==false) then
             pcall(UI.passengerMarker,ui,passengerMarker)
         end
-        if showCaption and ride.caption and lastHud-now<=HEARTBEAT_MS and noCall() and g.phone.is_open()==false then
-            pcall(UI.caption,ui,ride.caption,language)
+        if not screen and hudSafe and ride.reaction and not miniReceipt and lastHud-now<=HEARTBEAT_MS and noCall() and g.phone.is_open()==false then
+            pcall(UI.reaction,ui,ride.reaction,ride.reactionTime,language)
         end
         if screen then return end
         if not Phone.visible(state) then
             local w, h = ui.viewport_size()
             viewportValid = w > 0 and h > 0
             handCamera = Glass and Glass.supported(w,h)
-            if showCaption and ride.urgent and viewportValid and lastHud-now<=HEARTBEAT_MS
+            if hudSafe and ride.urgent and viewportValid and lastHud-now<=HEARTBEAT_MS
                 and g.phone.is_open()==false and noCall() then
                 pcall(UI.timer,ui,ride,w,h,language)
             end
-            if hint and viewportValid and lastHud - now <= HEARTBEAT_MS
+            if hint and not ride.reaction and viewportValid and lastHud - now <= HEARTBEAT_MS
                 and g.phone.is_open() == false and noCall() then
                 pcall(UI.banner,ui,ride,w,h,language)
             end
@@ -590,7 +663,7 @@ if vise then
             game=Game, dispatch=Game.dispatch(require("yandaxi_places")),
             ride=require("yandaxi_ride")(require("yandaxi_quality")), city=require("yandaxi_city"),
             display=require("yandaxi_display"), atlas=require("yandaxi_atlas"),
-            controls=require("yandaxi_controls"),
+            controls=require("yandaxi_controls"), profile=require("yandaxi_profile"),
         })
     end)
     if not ok then vise.log("[Yandaxi] " .. tostring(reason)) end

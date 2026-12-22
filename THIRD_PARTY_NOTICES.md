@@ -18,7 +18,7 @@ References to GTA VI, Rockstar Games, Take-Two Interactive, and Yandex identify 
 
 ## Pedestrian model identifiers
 
-Eight model identifiers are from the [VISE 0.9.0 catalog](https://github.com/letilav0/VISE/blob/v0.9.0/plugins/vise-menu/src/ped_catalog_data.hpp), derived from [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene). The game supplies the models and outfits.
+The 269 passenger model identifiers come from the [VISE 0.9.1 catalog](https://github.com/letilav0/VISE/blob/v0.9.1/plugins/vise-menu/src/ped_catalog_data.hpp), derived from [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene). The game supplies the models and outfits.
 
 MIT License
 

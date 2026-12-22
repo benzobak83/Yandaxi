@@ -5,7 +5,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 MEDIA = Path(__file__).resolve().parents[1] / "scripts/media/yandaxi"
-INK, YELLOW = "#1c1c1e", "#ffdc2c"
+INK = "#1c1c1e"
 
 
 def build():
@@ -25,22 +25,22 @@ def build():
             assert right-left <= 2*width, value
             draw.text(center, value, fill=color, font=font, anchor="mm")
 
-        box(2, 2, 354, 60, 18, YELLOW)
+        box(2, 2, 354, 60, 18, "#fff3c9")
         label("До отмены поездки", "Trip cancels in", 132, 31, 24, 232)
-        box(260, 11, 84, 42, 12, INK)
+        box(260, 11, 84, 42, 12, "#90340d")
         for y in (24, 36):
             box(292, y, 4, 4, 2, "white")
 
-        box(2, 66, 354, 60, 18, YELLOW)
+        box(2, 66, 354, 60, 18, "#fff3c9")
         label("Остановитесь в безопасном месте", "Pull over somewhere safe", 179, 95, 21, 332)
 
         box(2, 130, 350, 36, 12, "#ffebdc")
         label("Досрочная высадка · Частичная оплата", "Early drop-off · Partial fare",
               177, 147, 18, 334, "#943113")
 
-        box(2, 170, 176, 44, 22, "#1c1c1ef0")
-        label("Ищем заказ", "Finding a trip", 71, 191, 19, 118, "white")
-        box(194, 170, 6, 6, 3, YELLOW)
+        box(2, 170, 176, 44, 16, "white")
+        label("Ищем заказ", "Finding a trip", 71, 191, 19, 118, INK)
+        box(194, 170, 6, 6, 3, "#e39c00")
         box(2, 218, 216, 30, 10, "#ffebdc")
         label("Досрочная высадка", "Early drop-off", 110, 233, 18, 211, "#943113")
     return sheet

@@ -39,22 +39,9 @@ module.exports = function offerCard(language) {
             text(label, 30.5, 100+36*i, 16, i ? 'white' : ink, 19);
         }
         box(18, 168, 149, 52, 16, gray);
-        box(176, 168, 198, 52, 16, '#096c49');
+        box(176, 168, 198, 52, 16, '#fff1ac');
     });
-    layer('fill', 198, 52, box => box(0, 0, 198, 52, 16, '#008957'));
-    layer('pickup', 94, 30, (_, text) =>
-        text(ru ? 'До подачи' : 'Pickup', ru ? 47 : 64, 15, 19, '#1268b5', 92));
-    // Same slots and cell aspect ratio as digits.png, with localized units.
-    layer('distance', 17*32, 48, (_, text) => {
-        const glyphs = ru ? '0123456789$.,кмс~' : '0123456789$.,kms~';
-        [...glyphs].forEach((ch, i) => text(ch, i*32+16, 24, 36, '#1268b5', 29));
-    });
-    for (const [id, label] of [['comfort', ru ? 'Комфорт' : 'Comfort'], ['eco', ru ? 'Эконом' : 'Economy']]) {
-        layer(id, 96, 32, (box, text) => {
-            box(0, 0, 96, 32, 16, gray);
-            text(label, 48, 16, 16, ink, 82);
-        });
-    }
+    layer('fill', 198, 52, box => box(0, 0, 198, 52, 16, '#ffda26'));
     for (const [id, skip, accept] of [['kb','Del','Enter'], ['xbox','X','A'], ['ps','□','×']]) {
         layer(id, 356, 52, (box, text) => {
             function action(x, width, key, label, size, color) {
@@ -66,19 +53,19 @@ module.exports = function offerCard(language) {
                 text(label, left+keyWidth+7+labelWidth/2, 26, size, color, labelWidth);
             }
             action(5, 139, skip, ru ? 'Пропустить' : 'Skip', 17, ink);
-            action(164, 140, accept, ru ? 'Принять' : 'Accept', 20, 'white');
+            action(164, 140, accept, ru ? 'Принять' : 'Accept', 20, ink);
         });
     }
     function receipt(id,w,h,draw) { layer('bill_'+id,w,h,draw); }
     receipt('card',392,184,(box,text,ctx)=>{
         box(0,0,392,184,26,'white');
-        box(20,91,352,1,0,'#dedee0');
+        box(16,93,360,76,15,'#f1f3f5');
         ctx.textAlign='left';
         ctx.textBaseline='middle';
         ctx.font='600 20px "Segoe UI"';
         ctx.fillStyle=ink;
-        ctx.fillText(ru?'За поездку':'Trip rating',20,114);
-        ctx.fillText(ru?'Рейтинг водителя':'Driver rating',20,151);
+        ctx.fillText(ru?'Оценка поездки':'Trip rating',29,114);
+        ctx.fillText(ru?'Рейтинг водителя':'Driver rating',29,151);
     });
     receipt('paid',17*32,48,(_,text)=>{
         [...'0123456789$'].forEach((ch,i)=>text(ch,i*32+16,24,38,'#087149',31));
@@ -86,7 +73,7 @@ module.exports = function offerCard(language) {
     for(const [id,label] of [['bank',ru?'На карту BuckMe':'To BuckMe'],['wallet',ru?'Наличными':'Cash']]){
         receipt(id,170,36,(_,text,ctx)=>{
             ctx.textAlign='right'; ctx.textBaseline='middle'; ctx.font='600 19px "Segoe UI"';
-            ctx.fillStyle=ink; ctx.fillText(label,169,18,168);
+            ctx.fillStyle='#007854'; ctx.fillText(label,169,18,168);
         });
     }
     receipt('plus',24,30,(_,text)=>text('+',12,15,31,'#087149',23));
@@ -110,14 +97,14 @@ module.exports = function offerCard(language) {
         layer('notice_'+id,392,84,(box,_,ctx)=>{
             const red = id==='cancel' || id==='offline';
             box(0,0,392,84,22,'white');
-            box(16,19,46,46,23,red?'#ffe9e8':'#ffda00');
+            box(16,19,46,46,15,red?'#ffe9e8':id==='approach'?'#e6f2ff':'#fff3c9');
             ctx.font='700 22px "Segoe UI"';
             ctx.fillStyle=ink;
             ctx.fillText(ru?title:english,76,37,300);
             ctx.translate(25,28);
             ctx.scale(28/24,28/24);
             ctx.lineCap=ctx.lineJoin='round';
-            ctx.strokeStyle=red?'#cf302c':ink;
+            ctx.strokeStyle=red?'#b52e21':id==='approach'?'#1067ae':'#9f3c11';
             ctx.lineWidth=id==='cancel'?2.8:2.1;
             ctx.stroke(new Path2D(path));
         });
@@ -129,7 +116,7 @@ module.exports = function offerCard(language) {
         ['road','Маршрут недоступен','Route unavailable'],
         ['full','Нет свободных мест','No free seats'],
         ['driver','Вы больше не за рулём',"You're no longer driving"],
-        ['damage','Транспорт повреждён','Vehicle damaged'],
+        ['damage','Машина не на ходу','Vehicle disabled'],
         ['wanted','Вас разыскивает полиция','You’re wanted by the police'],
         ['mission','Началась миссия','Mission started'],
         ['unavailable','Заказы недоступны','Orders unavailable'],

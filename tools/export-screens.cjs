@@ -139,7 +139,7 @@ for(const stage of ["r_offer","r_pickup","r_board","r_drive","r_bill","home","se
      if(dynamic) for(const row of add.querySelectorAll(".items div"))row.style.height="66px";
    }else if(account){
      add.innerHTML='<div class="account">'+(kind==="profile"?
-       '<h1>Профиль</h1><div class="row">'+avatar+'<div><b style="font-size:22px">Водитель Yandaxi Taxi</b><small>&nbsp;</small></div></div><h2 style="margin-top:34px">Тариф</h2><div class="panel" style="height:154px;padding-top:78px"><small>Цена фиксируется при принятии заказа.</small></div><h2 style="margin-top:29px">Уведомления</h2><div class="panel" style="height:155px"><div style="line-height:34px">Звук заказов</div><div style="margin-top:22px;border-radius:16px;background:white;display:flex;align-items:center;justify-content:center;gap:7px;height:54px;font-size:19px">'+ic("sound",21)+'Прослушать сигнал</div></div>':
+       '<h1>Профиль</h1><div class="row">'+avatar+'<div><b style="font-size:22px">Водитель Yandaxi Taxi</b><small>&nbsp;</small></div></div><h2 style="margin-top:34px">Тариф</h2><div class="panel" style="height:154px;padding-top:78px"><small>Цена фиксируется при принятии заказа.</small></div><h2 style="margin-top:29px">Уведомления</h2><div class="panel" style="height:155px"><div style="line-height:34px">Звук нового заказа</div></div>':
        '<h1>Доход</h1><div class="panel" style="height:175px;background:#ffdc2f"><div>За эту сессию</div><div style="margin-top:74px;font-size:18px">Завершено поездок</div></div><h2 style="margin-top:25px">История поездок</h2>')+'</div>';
      if(kind==="profile"){
        add.querySelector(".account").insertAdjacentHTML("beforeend",'<small style="margin-top:9px;text-align:center">Локальный рейтинг общий для всех сохранений и персонажей</small>');
@@ -214,7 +214,7 @@ for(const [id,from,to] of [["city","Burger Shot","Lombank"],["key","Fleeca Bank"
 }
 for(const [id,txt] of [["on",""],["off",""]])await make(id,'<div style="background:white;width:26px;height:26px;border-radius:50%;box-shadow:0 1px 3px #1112"></div>',"background:"+(id==="on"?"#ffcd00":"#dedee2")+";padding:3px;justify-content:"+(id==="on"?"flex-end":"flex-start")+";border-radius:19px;width:54px;height:32px");
 for(let i=0;i<2;i++){
- await make(i?"economy":"comfort",["Эконом · $24","Комфорт · $32"].map((t,j)=>'<div style="width:50%;height:100%;display:grid;place-items:center;border-radius:15px;background:'+(i!==j?"#ffdc2c":"#fff")+'">'+t+'</div>').join(""),"width:322px;height:49px;gap:5px;font-weight:600;font-size:18px;color:#222");
+ await make(i?"economy":"comfort",["Эконом","Комфорт"].map((t,j)=>'<div style="width:50%;height:100%;display:grid;place-items:center;border-radius:15px;background:'+(i!==j?"#ffdc2c":"#fff")+'">'+t+'</div>').join(""),"width:322px;height:49px;gap:5px;font-weight:600;font-size:18px;color:#222");
 }
 await make("eco","Эконом","width:118px;height:49px;background:#f2f1f0;border-radius:27px;font-size:21px;color:#1c1c1e;font-weight:600");
 for(const [kind,[ok,back,skip,lr]] of Object.entries({kb:["Enter","Backspace","Del","Q / E"],ps:["×","○","□","← →"],xbox:["A","B","X","← →"]})){
@@ -230,7 +230,7 @@ for(const [kind,[ok,back,skip,lr]] of Object.entries({kb:["Enter","Backspace","D
  for(const [phase,w,html] of [
   ["home",660,hint(kind==="kb"?"Q":"←","Доход")+hint(kind==="kb"?"E":"→","Профиль")+hint(ok,"На линию")+fold],
   ["trip",410,hint(skip,"Отменить")+fold],
-  ["profile",680,hint(lr,"Тариф")+hint(ok,"Звук")+hint(skip,"Сигнал")+home],
+  ["profile",520,hint(kind==="kb"?"Down":"↓","Сброс")+hint(ok,"Звук")+home],
   ["income",565,hint(lr,"История")+hint(ok,"Чек")+home],
   ["back",215,home],["confirm",420,hint(skip,"Да, отменить")+hint(ok,"Продолжить")],
   ["again",610,hint(ok,"На главную")+hint(skip,"Ещё заказ")+fold],
@@ -272,5 +272,8 @@ if (english && !process.argv.includes("--e04")) {
  await digits.evaluate(()=>document.fonts.ready);
  await digits.screenshot({path:dest+"digits.png",omitBackground:true});
 }
-}finally{await browser.close()}
+ }finally{await browser.close()}
+// Legacy exports also write some handset backgrounds and controls. Restore
+// the authoritative career artwork before atlas.cjs packs those filenames.
+require('node:child_process').execFileSync('python',['tools/city_ui.py']);
 })().catch(err=>{console.error(err);process.exitCode=1});

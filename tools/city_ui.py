@@ -1,5 +1,6 @@
 """Build the two UX-01 sprite sheets with the bundled font. Run with --check for QA."""
 import argparse
+from career_ui import screens
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -12,7 +13,7 @@ BLUE, GREEN, VIOLET, RUST = "#175d9f", "#006544", "#702598", "#a53715"
 
 
 def build(ru):
-    sheet = Image.new("RGBA", (SIZE*2, SIZE*2))
+    sheet = Image.new("RGBA", (SIZE*2, SIZE*6))
     cells = {}
     x = y = 2
     next_y = 2
@@ -21,7 +22,7 @@ def build(ru):
         nonlocal x, y, next_y, draw, width, height
         if x+w+2 > SIZE:
             x, y = 2, next_y
-        assert y+h+2 <= SIZE and name not in cells, name
+        assert y+h+2 <= SIZE*3 and name not in cells, name
         width, height = w, h
         cells[name] = (x, y, w, h)
         next_y = max(next_y, y+h+4)
@@ -55,59 +56,35 @@ def build(ru):
         text(title, 105+182*i, 82, 21, 166, color)
     box(18, 210, 356, 1, "#e8e8ea")
 
-    tile("bill", 350, 154)
-    box(0, 0, 350, 154, GRAY, 20)
-    for i, title in enumerate([("За поездку", "Fare"), ("Чаевые", "Tip"), ("Доход за смену", "Shift earnings")]):
-        text(title, 88, 25+51*i, 21, 160)
-        if i:
-            box(16, 51*i, 318, 1, "#dedee3")
-
-    tile("passenger", 354, 115)
-    box(0, 0, 354, 115, "white", 20)
-    box(14, 57, 326, 1, "#e8e8ea")
-    for key, title, tint in [("timer", ("Срочная поездка", "Rush trip"), "#252528"),
-                             ("timeout", ("Время вышло", "Time is up"), RUST)]:
+    for key, title, tint in [("timer", ("Срочная поездка", "Rush trip"), "#fff4cf"),
+                             ("timeout", ("Время вышло", "Time is up"), "#ffe4de")]:
         tile(key, 300, 58)
         box(0, 0, 300, 58, tint, 18)
-        text(title, 100, 28, 22, 176, "white")
+        text(title, 100, 28, 22, 176, RUST)
         for top in (21, 33):
-            box(239, top, 4, 4, "white", 2)
-
-    for option in ("economy", "comfort", "locked"):
-        tile(option, 322, 49)
-        for i, title in enumerate([("Эконом", "Economy"), ("Комфорт", "Comfort")]):
-            active = (option == "comfort") == bool(i)
-            box(i*164, 0, 158, 49, "#ffdc2c" if active else "white", 15)
-            text(title, 79+i*164, 24, 21, 140, "#88888d" if option == "locked" and i else INK)
-    tile("lockNote", 322, 65)
-    box(0, 0, 322, 65, GRAY)
-    text(("Для этой машины доступен", "This car is only eligible"), 161, 17, 20, 316, MUTED)
-    text(("только Эконом", "for Economy"), 161, 42, 20, 316, MUTED)
+            box(239, top, 4, 4, INK, 2)
 
     tile("factors", 350, 44)
     box(0, 0, 350, 44, "#f2e5ff", 14)
     text(("Спрос ×", "Demand ×"), 60, 21, 20, 104, VIOLET)
     box(174, 9, 1, 26, "#d5b9ef")
     text(("Рейтинг ×", "Rating ×"), 231, 21, 20, 101, VIOLET)
-    tile("fare", 392, 78)
-    box(0, 0, 392, 78, "white")
-    text(("Гарантия", "Guaranteed"), 186, 38, 21, 132, MUTED)
-    tile("demand", 74, 54)
-    box(0, 0, 74, 54, "white")
-    box(3, 5, 68, 44, "#f2e5ff", 14)
-    text(("×", "×"), 16, 26, 22, 18, VIOLET)
+    tile("demand", 350, 44)
+    box(0, 0, 350, 44, "#f2e5ff", 14)
+    text(("Спрос", "Demand"), 58, 21, 21, 102, VIOLET)
+    text(("×", "×"), 277, 21, 21, 20, VIOLET)
     tile("rush", 154, 38)
     box(0, 0, 154, 38, "#ffebdc", 14)
     text(("Срочно", "Rush"), 43, 18, 20, 75, RUST)
     for top in (13, 21):
         box(114, top, 3, 3, INK, 1)
 
-    for key, title in [("eco", ("Эконом", "Economy")), ("plus", ("Комфорт", "Comfort"))]:
-        tile(key, 116, 34)
-        box(0, 0, 116, 34, GRAY, 15)
-        text(title, 58, 16, 20, 106)
-    tile("trip", 98, 36)
-    text(("Поездка", "Trip"), 49, 17, 20, 92, GREEN)
+    for key, title in [("economy", ("Эконом", "Economy")), ("comfort", ("Комфорт", "Comfort")),
+                       ("comfort_plus", ("Комфорт+", "Comfort+")), ("business", ("Бизнес", "Business")),
+                       ("closed", ("Нет заказов", "Unavailable"))]:
+        tile(key, 128, 36)
+        box(0, 0, 128, 36, GRAY, 15)
+        text(title, 64, 17, 20, 122)
     tile("missing", 42, 36)
     text(("—", "—"), 21, 17, 24, 40, MUTED)
     for key, title, color in [
@@ -138,29 +115,75 @@ def build(ru):
     tile("won", 154, 38)
     box(0, 0, 154, 38, "#e4f6ed", 14)
     text(("Успели", "On time"), 77, 18, 20, 140, GREEN)
-    tile("ecoOnly", 128, 34)
-    box(0, 0, 128, 34, GRAY, 15)
-    text(("Только Эконом", "Economy only"), 64, 16, 17, 120)
-    tile("declineRush", 350, 48)
-    box(0, 0, 350, 48, "#252528", 16)
-    for left in (18, 75):
-        box(left, 9, 36, 30, "#ffdc2c", 7)
-    text(("Q", "Q"), 36, 22, 21, 30)
-    text(("/", "/"), 64, 23, 21, 18, "white")
-    # PT Sans Bold has no left arrow glyph.
-    ox, oy, _, _ = cells["declineRush"]
-    for points in [[(85, 24), (102, 24)], [(92, 17), (85, 24), (92, 31)]]:
-        draw.line([((ox+px)*2, (oy+py)*2) for px, py in points], fill=INK, width=5, joint="curve")
-    text(("Снять срочность", "Decline rush only"), 227, 23, 23, 216, "white")
     tile("review_rush", 350, 44)
     box(0, 0, 350, 44, GRAY, 14)
     text(("Успели вовремя, спасибо!", "Right on time, thank you!"), 175, 21, 21, 336)
-    return sheet, cells
+    for key, ru_text, en_text in [
+        ("unknown", "Модель не определена · Эконом", "Unknown model · Economy"),
+        ("model", "Эта модель доступна в Экономе", "Economy vehicle model"),
+        ("class", "Класс машины · Эконом", "Economy vehicle class"),
+        ("bike", "Мотоцикл · только Эконом", "Motorcycle · Economy only"),
+        ("no_rear", "Нужен доступный задний ряд", "An accessible rear row is required"),
+        ("repair", "Машина не на ходу", "Vehicle disabled"),
+        ("level", "Повысьте стаж и рейтинг", "Build experience and rating"),
+        ("vehicle", "Сядьте за руль подходящей машины", "Drive an eligible vehicle"),
+        ("unavailable", "Проверка машины недоступна", "Vehicle check unavailable"),
+        ("curve", "Путь пассажира", "Passenger route"),
+        ("fixed", "Фиксированная ставка", "Fixed rate"),
+        ("fallback", "Нет длины · фиксированная ставка", "No distance · fixed rate"),
+        ("before", "Рейтинг до поездки", "Previous rating"),
+        ("bank", "На карту BuckMe", "To BuckMe"), ("wallet", "Наличными", "Cash"),
+        ("unknownPay", "Выплата не подтверждена", "Payment unconfirmed"),
+        ("resetText", "Удерживайте 3 секунды", "Hold for 3 seconds"),
+        ("backText", "Назад", "Back"),
+        ("tariffText", "Ваш тариф", "Your tier"),
+        ("again", "К следующему заказу", "Next order"),
+    ]:
+        width = 336 if max(len(ru_text), len(en_text))>21 else 228
+        tile(key, width, 26)
+        tone = GREEN if key in ("bank", "wallet") else INK
+        if key in ("unknownPay", "resetText"):
+            tone = RUST
+        text((ru_text, en_text), width//2, 12, 17, width-4, tone)
+
+    for key, ru_text, en_text in [
+        ("walk", "Пассажир идёт", "Walking to you"),
+        ("enter", "Пассажир садится", "Getting in"),
+        ("stop", "Остановитесь", "Stop the car"),
+        ("checking", "Проверяем путь", "Checking path"),
+        ("full", "Освободите место", "Free a seat"),
+        ("blocked", "Смените место", "Move closer"),
+        ("pickup", "Ближе к клиенту", "Move closer"),
+        ("wait", "Ждёт вас", "Waiting for you"),
+        ("search", "Ищем пассажира", "Finding rider"),
+    ]:
+        tile("stage_"+key, 334, 60)
+        box(0, 0, 334, 60, "#fff4cf", 17)
+        text((ru_text, en_text), 94, 29, 20, 182)
+        box(264, 13, 1, 34, "#e5d6a5")
+    tile("acceptText", 108, 40)
+    text(("Принять", "Accept"), 54, 19, 23, 105)
+
+    # Pack by height, allowing shorter cells in spare row ends.
+    result = Image.new("RGBA", (SIZE*2, SIZE*2))
+    rows, layout = [], {}
+    for key, (x, y, w, h) in sorted(cells.items(), key=lambda entry: entry[1][3:1:-1], reverse=True):
+        row = next((r for r in rows if r[0]+w+2 <= SIZE and r[2] >= h), None)
+        if not row:
+            row = [2, rows[-1][1]+rows[-1][2]+4 if rows else 2, h]
+            rows.append(row)
+        left, top = row[:2]
+        row[0] += w+4
+        layout[key] = (left, top, w, h)
+        result.paste(sheet.crop((2*x, 2*y, 2*(x+w), 2*(y+h))), (2*left, 2*top))
+    assert rows[-1][1]+rows[-1][2]+2 <= SIZE, rows
+    return result, layout
 
 
 def main(check):
     layout = None
     for lang in ("ru", "en"):
+        screens(MEDIA, lang == "ru", check)
         sheet, cells = build(lang == "ru")
         assert layout is None or layout == cells
         layout = cells

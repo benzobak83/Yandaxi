@@ -5,8 +5,11 @@ type Stage = {
     distant:boolean, early:boolean?, collision:number, seated:boolean?, departing:boolean?, screenChecked:boolean?,
     offset:number, replacing:boolean, retry:number, reported:{[string]:boolean},
     model:string?, requested:number?, loaded:boolean?, outfit:string?, dressed:string?,
+    outfitId:number?, probeErrors:number?,
     hint:Point?, wait:Point?, opposite:boolean?, point:Point?, target:Point?, car:Point?,
     path:number?, pathSeat:number?, blockedDoor:number?, since:number?, toCab:boolean?,
+    blip:number?, marked:boolean?, doorTarget:Point?, doorRetry:number?, approaching:boolean?,
+    doorRoute:{Point}?, recheckAfter:number?,
     walking:boolean?, activity:("idle" | "face" | "walk")?, reason:string?, logged:boolean?,
 }
 
@@ -19,6 +22,7 @@ return function(world, api, vehicle, routes, models)
     local occupantAt, free = vehicle.occupantAt, vehicle.free
     local sideOf, choose, door = vehicle.sideOf, vehicle.choose, vehicle.door
     local fare, pendingSpawn, pickup
+    local stage: Stage?
     local seenWalkers = {}
 
     function world.takenByOther(seat)
@@ -36,6 +40,7 @@ return function(world, api, vehicle, routes, models)
         grumble={0x26EE6CFC,0xE49E566B,0xD24FF087},
         -- Use only existing ambient contexts. A voice may lack any of these.
         impact={0xE49E566B,0x26EE6CFC},
+        brake={0xE49E566B,0x26EE6CFC},
         waiting={0xD24FF087},
         protest={0x26EE6CFC,0xE49E566B},
         thanks={0x697B520F},
@@ -69,12 +74,40 @@ return function(world, api, vehicle, routes, models)
         return false
     end
 
-    function world.passengerMarker(range)
-        if fare and range<=world.radius then
-            local p = position(fare)
-            return project(p.x,p.y,p.z+2.2)
+    -- VISE 0.9 world_nav entity style. This creates a separate blip, never a GPS route.
+    local function markPassenger()
+        stage.marked=true
+        if not native.resolve("MAP::REMOVE_BLIP") then return end
+        local id=optional("MAP::BLIP_ADD_FOR_ENTITY","u32,h,u32,i32,v3,b->i32",
+            0x85C4987B,fare,0,0,0,0,0,false)
+        if id and id~=0 and id%1==0 and id>=-2147483648 and id<=2147483647 then stage.blip=id end
+    end
+
+    function world.passengerDistance()
+        return distance(position(fare),position(vehicle.handle()))
+    end
+
+    function world.passengerMarker()
+        if not fare or not stage or not stage.marked then return nil end
+        local p=position(fare)
+        local shown,pin=pcall(project,p.x,p.y,p.z+2.2)
+        if shown and pin then return pin end
+        -- Camera yaw is in radians. Fall back to the cab's heading on older hosts.
+        local cab=vehicle.handle()
+        local c=position(cab)
+        local ok,_,_,yaw=pcall(call,"CAMERA::GET_GAMEPLAY_CAM_ROT","i32->v3",2)
+        local fx,fy
+        if ok and type(yaw)=="number" and math.abs(yaw)<math.huge then
+            fx,fy=-math.sin(yaw),math.cos(yaw)
+        else
+            fx,fy=call("ENTITY::GET_ENTITY_FORWARD_VECTOR","h->v3",cab)
         end
-        return nil
+        local x,y=p.x-c.x,p.y-c.y
+        local dx,dy=x*fy-y*fx,-x*fx-y*fy
+        local length=math.sqrt(dx*dx+dy*dy)
+        if not (length>0 and length<math.huge) then return nil end
+        local scale=0.44/math.max(math.abs(dx),math.abs(dy))
+        return {x=0.5+dx*scale,y=0.5+dy*scale,edge=true,dx=dx/length,dy=dy/length}
     end
 
     local function safePoint(p, sidewalk)
@@ -117,39 +150,139 @@ return function(world, api, vehicle, routes, models)
         call("TASK::TASK_FOLLOW_NAV_MESH_TO_COORD", "h,sbuf->", fare,b)
     end
 
-    -- Pickup labels from yandaxi_places. Prefer tourist/active wear by
-    -- the water, casual daywear at offices and workwear around warehouses.
-    local pickupStyle = {
-        [2]="coast", [39]="coast", [123]="coast", [230]="coast", [244]="coast", [307]="coast",
-        [18]="office", [22]="office", [91]="office", [152]="office", [164]="office",
-        [246]="office", [262]="office",
-        [4]="industrial", [69]="industrial", [74]="industrial", [212]="industrial", [304]="industrial",
-    }
-    local cast, rotation = 0, 0
-    local recentCast = {}
-    local castOrder, preferred, choice
-    local stage: Stage?
-
-    local function startCast()
-        castOrder,choice={},0
-        local last, matches = {}, {}
-        for i,index in recentCast do last[index]=i end
-        local style = pickupStyle[pickup.label]
-        for offset=1,#models do
-            local index=(rotation+offset-1)%#models+1
-            if last[index] then continue end
-            local matching=style and models[index].style==style
-            table.insert(if matching then matches else castOrder,index)
+    -- Numeric keys are the zero-based IDs from yandaxi_places. Ordinary
+    -- stores, gas stations and residences inherit the surrounding district.
+    local function byId(groups)
+        local result = {}
+        for style,ids in groups do
+            for _,id in ids do result[id]=style end
         end
-        -- Give one matching look first try, then use the regular rotation.
-        -- Further matches still outrank everyone who boarded recently.
-        preferred=matches[1]
-        if preferred then table.insert(castOrder,1,preferred) end
-        for i=2,#matches do table.insert(castOrder,matches[i]) end
-        -- If the pool shrinks, relax oldest first, using the last occurrence
-        -- of a face that already had to repeat.
+        return result
+    end
+    local district = byId({
+        office={1,19,24,28,58}, street={10,11,20,31,41,42},
+        tourist={5,13,15,55,57}, beach={3,33,54,63,64},
+        rural={6,8,9,12,16,21,22,23,26,36,39,40,45,60,61,67},
+        industrial={4,37,38,48,50}, port={25,49}, airport={18,43},
+        luxury={17,30,46,51,62}, sport={56,59}, ["local"]={7,14,47,53},
+    })
+    local venue = byId({
+        office={10,11,15,18,21,22,50,56,70,78,88,91,92,99,104,110,117,133,145,152,153,
+            161,164,201,208,240,246,261,262,283},
+        sport={8,14,83,146,218,247,281,298},
+        street={34,42,73,75,77,81,113,157,162,166,172,200,214,222,250,266,273,299,310},
+        beach={2,36,39,64,123,170,173,230,244,245,296,307},
+        tourist={6,12,24,29,32,37,80,129,150,168,195,210,224,253,258,267,279,285,302},
+        club={31,67,126,136,163,179,180,189,234,268},
+        luxury={57,96,109,130,140,167,178,192,204,223,311},
+        rural={41,44,53,106,125,128,131,229,271,294},
+        industrial={3,4,13,30,38,43,61,69,71,72,85,95,108,111,112,115,122,134,138,143,
+            144,148,149,158,159,185,188,191,226,231,233,235,238,248,255,256,257,290,291,297,301,304},
+        airport={135,276,277,300}, port={48,66,74,118,212,232,269}, ["local"]={241},
+    })
+    -- Secondary looks for daytime (06-19) and nightlife. With no clock
+    -- keep the base mix. General draws also include every civilian family.
+    local secondary = {
+        office={"luxury","local"}, street={"local","club"}, beach={"sport","club"},
+        tourist={"beach","club"}, sport={"local","street"}, luxury={"office","club"},
+        port={"industrial","local"}, airport={"tourist","office"}, club={"street","luxury"},
+        rural={"local","street"}, industrial={"local","street"}, ["local"]={"office","club"},
+    }
+    local outfits = {}
+    for _,entry in models do
+        if entry.outfit and not table.find(outfits,entry.outfit) then table.insert(outfits,entry.outfit) end
+    end
+
+    -- Private Park-Miller stream. Mix the host's steady clock with the
+    -- game timer, which is also available on older hosts.
+    local function readTime(fn)
+        if type(fn)~="function" then return 0 end
+        local ok,value=pcall(fn)
+        return if ok and type(value)=="number" and value>=0 and value<1e12 then value else 0
+    end
+    local seed
+    local function draw(n)
+        if not seed then
+            local timer:number?=optional("MISC::GET_GAME_TIMER","->i32")
+            local time=if type(host.time)=="table" then host.time else {}
+            if not timer or timer%1~=0 or timer< -2147483648 or timer>2147483647 then
+                timer=math.floor(readTime(time.now))
+            end
+            local micros=math.floor(readTime(time.clock)*1e6)
+            seed=(timer+micros)%2147483646+1
+            seed=seed*48271%2147483647
+        end
+        seed=seed*48271%2147483647
+        return seed%n+1
+    end
+
+    local function shuffle(list)
+        for i=#list,2,-1 do
+            local j=draw(i)
+            list[i],list[j]=list[j],list[i]
+        end
+        return list
+    end
+
+    local cast, castOrder, choice, style, backupStart
+    local recentCast, confirmed = {}, {}
+    local function startCast()
+        local roll=draw(100)
+        style=if roll<=60 then venue[pickup.label] else nil
+        if not style and roll<=90 then style=district[pickup.area] end
+        local hour=optional("CLOCK::GET_CLOCK_HOURS","->i32")
+        if style and hour and hour%1==0 and hour>=0 and hour<24 and draw(4)==1 then
+            style=secondary[style][if hour>=6 and hour<20 then 1 else 2]
+        end
+
+        local last, pool, matches = {}, {}, {}
+        for _,index in recentCast do last[index]=true end
+        for index,entry in models do
+            if last[index] then continue end
+            table.insert(pool,index)
+            if entry.style==style then table.insert(matches,index) end
+        end
+        local candidates=if #matches>0 then matches else pool
+        local first=candidates[draw(#candidates)]
+        local outfit=models[first].outfit or outfits[draw(#outfits)]
+        castOrder,choice,backupStart={{index=first,outfit=outfit}},0,nil
+    end
+
+    -- Build the rest only after a refusal, timeout or replacement.
+    local function extendCast(tryAlternatives)
+        local first=castOrder[1]
+        local function append(index,outfit)
+            table.insert(castOrder,{index=index,outfit=outfit})
+        end
+        if tryAlternatives and not models[first.index].outfit then
+            local saved=confirmed[first.index]
+            if saved and saved~=first.outfit then append(first.index,saved) end
+            for _,outfit in shuffle(table.clone(outfits)) do
+                if outfit~=first.outfit and outfit~=saved then append(first.index,outfit) end
+            end
+        end
+        backupStart=#castOrder+1
+        local fallbackStyle=({beach="tourist",airport="tourist",port="industrial"})[style] or style
+        local last, cached, backup, other = {}, {}, {}, {}
+        for i,index in recentCast do last[index]=i end
+        for index,entry in models do
+            if last[index] or index==first.index then continue end
+            if entry.outfit then
+                table.insert(if entry.style==fallbackStyle then backup else other,index)
+            elseif confirmed[index] and entry.style==style then
+                table.insert(cached,index)
+            end
+        end
+        -- At most one proven contextual pair ahead of the legacy pool.
+        if #cached>0 then
+            local index=cached[draw(#cached)]
+            append(index,confirmed[index])
+        end
+        for _,list in {shuffle(backup),shuffle(other)} do
+            for _,index in list do append(index,models[index].outfit) end
+        end
         for i,index in recentCast do
-            if last[index]==i then table.insert(castOrder,index) end
+            if last[index]==i then append(index,models[index].outfit or confirmed[index]) end
         end
     end
 
@@ -174,25 +307,58 @@ return function(world, api, vehicle, routes, models)
         end
     end
 
+    function world.endApproach()
+        if not stage then return end
+        clearPath()
+        stage.doorRoute=nil
+        local id=stage.blip
+        stage.blip,stage.marked=nil,nil
+        if id then
+            -- REMOVE_BLIP takes an int32 pointer. Never re-use a possibly freed id.
+            local b=buffer.create(4)
+            buffer.writei32(b,0,id)
+            local ok=pcall(call,"MAP::REMOVE_BLIP","buf->",b)
+            if not ok or buffer.readi32(b,0)~=0 then
+                host.log("[Yandaxi] passenger blip removal not confirmed")
+            end
+        end
+    end
+
     local function nextModel(now)
         unload()
         releaseLook()
-        -- A zero handle is a definitive refusal. Try the next pair in
-        -- this tick, bounded by one pass even if the whole catalog fails.
-        for _=1,#castOrder do
-            choice=choice%#castOrder+1
-            cast=castOrder[choice]
-            if cast~=preferred then rotation=cast end
-            local model,outfit=models[cast].model,models[cast].outfit
-            stage.model,stage.requested=model,now
-            stage.loaded=pcall(call,"STREAMING::REQUEST_MODEL","u64->",model)
-            local ok,h=pcall(call,"VISE::_REQUEST_MODEL_OUTFIT","u64,u32->h",model,outfit)
-            if ok and h and h~=NO_ENTITY and native.handle_valid(h) then
-                stage.outfit=h
+        -- Nearby acceptance also polls at zero. Never issue two batches
+        -- at the same timestamp, even if creation failed immediately.
+        if stage.requested==now then return end
+        stage.requested=now
+        for _=1,4 do
+            if choice==1 and not backupStart then extendCast(not castOrder[1].accepted) end
+            local pair=castOrder[choice+1]
+            if not pair then return end
+            cast=pair.index
+            local model=models[cast].model
+            stage.model=model
+            local ok,h=pcall(call,"VISE::_REQUEST_MODEL_OUTFIT","u64,u32->h",model,pair.outfit)
+            if not ok then
+                -- Exceptions are transient. Keep this pair for the next poll.
+                stage.probeErrors=(stage.probeErrors or 0)+1
+                if stage.probeErrors>=3 then
+                    -- A persistently faulting face must not block every replacement.
+                    if not backupStart then extendCast(false) end
+                    choice=math.max(choice+1,backupStart-1)
+                end
                 return
             end
-            unload()
-            if not ok and cast~=preferred then return end
+            stage.probeErrors=nil
+            choice+=1
+            if h and h~=NO_ENTITY and native.handle_valid(h) then
+                pair.accepted=true
+                stage.outfit,stage.outfitId,stage.reason=h,pair.outfit,nil
+                stage.loaded=pcall(call,"STREAMING::REQUEST_MODEL","u64->",model)
+                -- A timeout or replacement must move on to another face.
+                if backupStart and choice<backupStart then choice=backupStart-1 end
+                return
+            end
         end
     end
 
@@ -245,7 +411,7 @@ return function(world, api, vehicle, routes, models)
 
     -- The solver can omit the origin, including a one-point direct walk.
     -- Count the omitted leg in full instead of rejecting its first waypoint.
-    local function reachable(id,a,b)
+    local function reachable(id,a,b,doorRoute: {Point}?)
         if not call("PATH::_NAVMESH_REQUESTED_PATH_WAYPOINTS_FOUND","i32->b",id) then return status("no footpath") end
         local n = call("PATH::_NAVMESH_REQUESTED_PATH_NUM_WAYPOINTS","i32->i32",id)
         if n<1 or n>64 then return status("invalid waypoint count") end
@@ -253,11 +419,13 @@ return function(world, api, vehicle, routes, models)
         for i=0,n-1 do
             local x,y,z = call("PATH::_NAVMESH_REQUESTED_PATH_WAYPOINT_BY_INDEX","i32,i32->v3",id,i)
             local p = {x=x,y=y,z=z}
-            if math.abs(z-pickup.z)>2 then return status("different level") end
+            if math.abs(z-(if doorRoute then b.z else pickup.z))>2 then return status("different level") end
+            if doorRoute then table.insert(doorRoute,p) end
             length += distance(last,p)
             last = p
         end
-        if not (math.abs(last.z-b.z)<=1.5 and distance(last,b)<=3 and length+distance(last,b)<=distance(a,b)+9) then
+        local tolerance=if doorRoute then 1 else 3
+        if not (math.abs(last.z-b.z)<=1.5 and distance(last,b)<=tolerance and length+distance(last,b)<=distance(a,b)+9) then
             return status("walk detour or endpoint")
         end
         return true
@@ -352,7 +520,7 @@ return function(world, api, vehicle, routes, models)
         local q,id = stage.point,stage.path
         local state = call("PATH::_NAVMESH_REQUESTED_PATH_QUERY_STATUS","i32->i32",id)
         if state==2 and now-stage.since<2 then return status("path pending") end
-        local ok = state==1 and reachable(id,q,stage.target)
+        local ok = state==1 and reachable(id,q,stage.target,nil)
         clearPath()
         stage.retry=stage.since+1.1
         if not ok then
@@ -430,10 +598,17 @@ return function(world, api, vehicle, routes, models)
         approachSpeed=nil
         stage = {offset=if replacements>0 then replacements+2 else 1, replacing=replacements>0,
             distant=replacements==0 and range>150,collision=0,retry=0,reported={}}
-        if replacements==0 or not castOrder then startCast() end
+        if replacements==0 or not castOrder then
+            startCast()
+        elseif backupStart and choice>=#castOrder then
+            -- Ride bounds replacements to three. Give each a fresh, short
+            -- window of verified pairs if the host refused the entire queue.
+            local start=backupStart+(replacements-1)*4
+            for i=start,math.min(start+3,#castOrder) do table.insert(castOrder,castOrder[i]) end
+        end
         nextModel(0)
         host.log(string.format("[Yandaxi] pickup %d preparing %s outfit=%s range=%.1f",world.from,
-            stage.model,tostring(stage.outfit~=nil),range))
+            tostring(stage.model),tostring(stage.outfit~=nil),range))
     end
 
     local function outfitReady()
@@ -445,19 +620,23 @@ return function(world, api, vehicle, routes, models)
 
     local function queuePassenger(player,range,now)
         if not native.resolve("VISE::_CREATE_PED") then return status("create unavailable") end
-        if not outfitReady() then
-            local reason=if stage.outfit then "outfit streaming" else "outfit unavailable"
-            -- A location preference gets the same one-second grace as
-            -- nearby model streaming, never a second full streaming wait.
-            local timeout=if not stage.outfit then 0.5 elseif cast==preferred then 1 else 5
-            if now-stage.requested>=timeout then nextModel(now) end
-            return status(reason)
+        if not stage.outfit then
+            nextModel(now)
+            if not stage.outfit then return status("outfit unavailable") end
+            return nil
         end
-        if not stage.loaded or not call("STREAMING::HAS_MODEL_LOADED","u64->b",stage.model) then
-            -- VISE also requests the model itself. Do not lose the entire
-            -- pickup waiting for a streaming acknowledgement near the kerb.
-            if range>150 or now-stage.requested<1 then
-                if now-stage.requested>=(if cast==preferred then 1 else 5) then nextModel(now) end
+        local timeout=if models[cast].outfit or confirmed[cast]==stage.outfitId then 5 else 1
+        if not outfitReady() then
+            if now-stage.requested>=timeout then nextModel(now) end
+            return status("outfit streaming")
+        end
+        local ok,loaded=false,false
+        if stage.loaded then ok,loaded=pcall(call,"STREAMING::HAS_MODEL_LOADED","u64->b",stage.model) end
+        if not ok or not loaded then
+            -- A normal negative acknowledgement near the kerb may rely on
+            -- VISE's own model request. A failed poll still has a deadline.
+            if not ok or range>150 or now-stage.requested<1 then
+                if now-stage.requested>=timeout then nextModel(now) end
                 return status("model streaming")
             end
         end
@@ -575,12 +754,16 @@ return function(world, api, vehicle, routes, models)
         pendingSpawn=nil
         releaseLook()
         unload()
+        pcall(markPassenger)
         host.log("[Yandaxi] passenger confirmed at pickup "..world.from)
         return true
     end
 
     function world.stagePassenger(player,range,now)
         if fare then return true,false end
+        if not stage.outfit and ((stage.probeErrors or 0)>=3 or (backupStart and choice>=#castOrder)) then
+            return false,true
+        end
         -- A late unrelated pedestrian must not satisfy a stale request.
         local limit = if stage.reason=="outfit refused" then 2 else 10
         local maxRange = if stage.early then EARLY_RADIUS+40 else 200
@@ -647,9 +830,11 @@ return function(world, api, vehicle, routes, models)
 
     function world.boardEvent(event,elapsed,seat)
         if event=="seated" and fare and stage and not stage.seated then
+            world.endApproach()
             stage.seated=true
+            if not models[cast].outfit then confirmed[cast]=stage.outfitId end
             table.insert(recentCast,cast)
-            if #recentCast>5 then table.remove(recentCast,1) end
+            if #recentCast>20 then table.remove(recentCast,1) end
         end
         if stage and not fare and stage.reason then event ..= " reason="..stage.reason end
         host.log(string.format("[Yandaxi] pickup %d %s elapsed=%.2f seat=%s",
@@ -670,11 +855,17 @@ return function(world, api, vehicle, routes, models)
     end
 
     function world.passengerSeat(preferred)
-        if preferred==nil or call("PED::IS_PED_SITTING_IN_VEHICLE", "h,h->b", fare,vehicle.handle()) ~= true then return nil end
+        if call("PED::IS_PED_SITTING_IN_VEHICLE", "h,h->b", fare,vehicle.handle()) ~= true then
+            -- Boarding can finish before the sitting animation is reported.
+            -- Require a finished transition AND the exact occupant below.
+            if not stage or stage.seated or not world.riding() then return nil end
+            local ok,entering=pcall(call,"PED::IS_PED_GETTING_INTO_A_VEHICLE","h->b",fare)
+            if not ok or entering~=false then return nil end
+        end
         -- A delayed entry may finish in a different passenger seat.
-        if call("VEHICLE::GET_PED_IN_VEHICLE_SEAT", "h,i32->h", vehicle.handle(),preferred) == fare then return preferred end
+        if preferred~=nil and occupantAt(preferred)==fare then return preferred end
         for seat=0,vehicle.capacity()-1 do
-            if seat~=preferred and call("VEHICLE::GET_PED_IN_VEHICLE_SEAT", "h,i32->h", vehicle.handle(),seat) == fare then
+            if seat~=preferred and occupantAt(seat)==fare then
                 return seat
             end
         end
@@ -720,9 +911,90 @@ return function(world, api, vehicle, routes, models)
         return ok and entering==false and world.outside()
     end
 
+    -- The spawn probe is finished before confirmation. Reuse its single request
+    -- slot for a fresh route from the actual pedestrian to the current door.
+    function world.pauseApproach()
+        clearPath()
+        stage.doorTarget,stage.doorRetry=nil,nil
+        stage.doorRoute,stage.recheckAfter=nil,nil
+        if stage.approaching and world.readyToBoard() then
+            call("TASK::CLEAR_PED_TASKS","h,b->",fare,false)
+            stage.approaching=false
+        end
+    end
+
+    function world.doorMoved(seat)
+        return stage.doorTarget and (stage.pathSeat~=seat
+            or distance(stage.doorTarget,door(seat,if vehicle.isBike() then position(fare) else nil))>0.75)
+    end
+
+    local function followsRoute(route,p,now)
+        -- Allow a metre of jitter plus a brisk walk, but recheck large jumps
+        -- even along the route or across a long frame.
+        if distance(stage.point,p)>math.min(3,1+3*(now-stage.since)) then return false end
+        -- Check the actual bends, including the leg to the first waypoint.
+        for i=2,#route do
+            local a,b=route[i-1],route[i]
+            local x,y,z=b.x-a.x,b.y-a.y,b.z-a.z
+            local dx,dy,dz=p.x-a.x,p.y-a.y,p.z-a.z
+            local length2=x*x+y*y+z*z
+            local t=if length2==0 then 0 else math.clamp((dx*x+dy*y+dz*z)/length2,0,1)
+            if (dx-t*x)^2+(dy-t*y)^2+(dz-t*z)^2<=1.5^2 then return true end
+        end
+        return false
+    end
+
+    function world.doorPath(player,seat,now,retry)
+        if retry or world.doorMoved(seat) then world.pauseApproach() end
+        if stage.doorRetry and now<stage.doorRetry then return false end
+        local p=position(fare)
+        if stage.doorRoute and not followsRoute(stage.doorRoute,p,now) then
+            -- Stop the stale walk immediately. Repeated displacements share
+            -- the same one-second backoff as a refused path.
+            local nextProbe=math.max(now,stage.recheckAfter or 0)
+            world.pauseApproach()
+            stage.doorRetry,stage.recheckAfter=nextProbe,nextProbe+1
+            if now<nextProbe then return false end
+        end
+        local target=stage.doorTarget or door(seat,p)
+        if math.abs(p.z-target.z)>1.5 then
+            world.pauseApproach()
+            return false
+        end
+        if stage.doorRoute then
+            stage.point,stage.since=p,now
+            return true,false
+        end
+        if not stage.path then
+            local id=optional("PATH::NAVMESH_REQUEST_PATH","h,v3,v3,i32->i32",player,
+                p.x,p.y,p.z,target.x,target.y,target.z,1)
+            if not id or id<0 then
+                stage.doorRetry=now+1
+                return false
+            end
+            stage.path,stage.since,stage.point=id,now,p
+            stage.doorTarget,stage.pathSeat=target,seat
+        end
+        local state=optional("PATH::_NAVMESH_REQUESTED_PATH_QUERY_STATUS","i32->i32",stage.path)
+        if state==2 and now-stage.since<2 then return nil end
+        if state==1 and distance(stage.point,p)<=1 then
+            local route={stage.point}
+            local ok,valid=pcall(reachable,stage.path,stage.point,stage.doorTarget,route)
+            if ok and valid then
+                clearPath()
+                stage.doorRoute,stage.point,stage.since=route,p,now
+                return true,true
+            end
+        end
+        clearPath()
+        stage.doorTarget,stage.doorRetry=nil,now+1
+        return false
+    end
+
     function world.approach(seat)
         if not world.readyToBoard() then return end
         walk(door(seat,if vehicle.isBike() then position(fare) else nil))
+        stage.approaching=true
     end
 
     function world.gap(seat)
@@ -736,6 +1008,7 @@ return function(world, api, vehicle, routes, models)
         local available,direct=free(seat)
         if not available or (not vehicle.isBike() and sideOf(position(fare))~=entrySide) then return false end
         if not world.readyToBoard() or (direct and world.gap(seat)>0.95) then return false end
+        stage.approaching=false
         call("TASK::CLEAR_PED_TASKS", "h,b->", fare,false)
         if direct then
             call("TASK::TASK_WARP_PED_INTO_VEHICLE","h,h,i32->",fare,vehicle.handle(),seat)
@@ -799,13 +1072,13 @@ return function(world, api, vehicle, routes, models)
     end
 
     function world.releasePassenger()
+        world.endApproach()
         local ped = fare
         local pendingOnly = not ped
         if pendingOnly then
             local ok,candidate=pcall(pendingPassenger)
             if ok then ped=candidate end
         end
-        clearPath()
         releaseLook()
         unload()
         local waiting = stage and stage.activity=="idle"
@@ -834,7 +1107,8 @@ return function(world, api, vehicle, routes, models)
         if stale then
             unload()
             table.clear(recentCast)
-            cast,rotation,castOrder=0,0,nil
+            table.clear(confirmed)
+            cast,castOrder,choice,backupStart=nil,nil,nil,nil
             stage, fare, pendingSpawn = nil,nil,nil
         else
             world.releasePassenger()

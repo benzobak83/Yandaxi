@@ -1,14 +1,17 @@
 -- Ride owns the lifecycle. A deterministic City records the inputs it sees,
 -- while fake_world exercises actual seat, GPS, health and account handling.
 local City = require("../scripts/lib/yandaxi_city")
+local Profile = require("../scripts/lib/yandaxi_profile")
 local Ride = require("./controller")
 local Game = require("./game")
 local create = require("./fake_world")
 
-local function rig()
+local function rig(profile)
     local s = create()
     local w = Game.new(s.host,s.dispatch)
-    local prepare, roads = w.prepare, w.roads
+    local prepare, roads, capacity, credit = w.prepare, w.roads, w.capacity, w.credit
+    s.vehicleInfo = {baseClass="comfort",class="comfort",blocked=false,reasons={}}
+    s.credits = 0
     s.meters, s.estimate, s.source, s.demand = 600, true, "curve", 1.5
     s.quotes, s.rushes, s.customers, s.models = 0,0,0,0
     function w.prepare(player,amount)
@@ -22,22 +25,25 @@ local function rig()
         return route
     end
     function w.demand() return s.demand end
-    function w.comfortAllowed()
+    function w.vehicleStatus(player)
+        assert(player==s.player)
         s.models += 1
-        return s.allowed
+        return s.vehicleInfo
     end
     function w.capacity(amount)
         s.reserve = amount
-        return amount <= (s.room or math.huge)
+        return amount <= (s.room or math.huge) and capacity(amount)
     end
-
-    local city = {maxTip=City.new().maxTip}
-    function city.quote(economy,rating,meters,demand,experimental)
+    function w.credit(amount)
+        s.credits += 1
+        return credit(amount)
+    end
+    local city = City.new()
+    local quote = city.quote
+    function city.quote(tariff,rating,meters,demand,experimental)
         s.quotes += 1
         s.rated, s.billed, s.pricing = rating, meters, experimental
-        local base = if economy then 24 else 32
-        if experimental and meters then base += 10 end
-        return base*demand, if experimental then 1.1 else 1
+        return quote(tariff,rating,meters,demand,experimental)
     end
     function city.customer()
         s.customers += 1
@@ -54,8 +60,7 @@ local function rig()
         s.tipped = stars
         return if won then 100 else 1
     end
-    city.review = City.new().review
-    local r = Ride.new(w,"4",function(value) s.saved=value end,s.random,city)
+    local r = Ride.new(w,"4",function(value) s.saved=value end,s.random,city,profile)
     function s.tick(dt,command)
         local event, err, settled = Ride.step(r,s.player,dt,command)
         s.settled = settled
@@ -119,8 +124,9 @@ for _,mode in {"wait","late","partial","destination"} do
         s.tick(0)
         local bill=r.receipt
         if mode=="partial" then
-            assert(bill.earlyStop and not bill.urgent and not bill.tripMeters and bill.review=="damage")
-            assert(bill.tip==0 and bill.base==bill.amount and bill.amount==30 and s.saved=="41")
+            assert(bill.earlyStop and not bill.urgent and bill.tripMeters==600 and bill.review=="damage")
+            assert(bill.quotedBase==78 and bill.tripSource=="curve" and bill.fareType=="curve")
+            assert(bill.tip==0 and bill.base==bill.amount and bill.amount==37 and s.saved=="41")
         else
             assert(not bill.earlyStop and bill.rushWon and bill.stars==5 and s.saved=="45")
         end
@@ -133,10 +139,10 @@ do
     local s,r = rig()
     assert(r.dev.experimental)
     assert(r.dev.urgent==nil and r.dev.demand==nil)
-    s.allowed = false
+    s.vehicleInfo = {baseClass="comfort",class="economy",blocked=false,reasons={"body"}}
     s.offer()
     assert(s.experimental and s.pricing and s.billed==600)
-    assert(s.models==1 and s.rushes==1 and r.locked and r.urgent and r.amount==51)
+    assert(s.models==1 and s.rushes==1 and r.tariff=="economy" and r.urgent and r.amount==65)
 end
 print("PASS city defaults enable routing, pricing, class and rush without forcing events")
 
@@ -144,13 +150,12 @@ do
     local s,r = rig()
     r.dev.experimental = false
     r.dev.urgent = true
-    s.allowed = false
     s.drive()
-    assert(s.experimental==false and s.pricing==false and s.models==0 and s.rushes==0)
+    assert(s.experimental==false and s.pricing==false and s.models==1 and s.rushes==0)
     assert(s.reserve==58 and r.amount==48 and not r.locked and not r.urgent)
     local first = s.drop(1)
     assert(first.amount==49 and first.tip==1 and first.multiplier==1 and first.demand==1.5)
-    assert(first.client==12 and first.review=="great")
+    assert(first.client==12 and first.review=="great" and first.fareType=="fixed")
     assert(first.tripMeters==600 and first.tripEstimate and not first.rushWon)
     s.drive()
     assert(r.client==12 and s.rated==4.5)
@@ -163,14 +168,14 @@ print("PASS city opt-out, demand, same name, rating and independent receipts")
 
 do
     local s,r = rig()
-    s.allowed = false
+    s.vehicleInfo = {baseClass="comfort",class="economy",blocked=false,reasons={"body"}}
     r.dev = {experimental=true,demand=2,urgent=true}
     s.offer()
     assert(s.experimental and s.pricing and s.billed==600 and s.rated==4)
-    assert(r.economy and r.locked and r.amount==68 and r.multiplier==1.1 and s.reserve==168)
+    assert(r.economy and r.reasons[1]=="body" and r.amount==87 and r.multiplier==1.1 and s.reserve==187)
     assert(r.urgent and r.seconds==10)
     r.dev.urgent,r.dev.demand = false,3
-    s.allowed, s.meters, s.demand = true, 700, 1
+    s.vehicleInfo.class, s.vehicleInfo.reasons[1], s.meters, s.demand = "comfort", nil, 700, 1
     s.drive()
     s.tick(9)
     assert(r.seconds==1)
@@ -178,29 +183,31 @@ do
     assert(r.seconds==1 and s.writes==0)
     s.meters = 600
     local row = s.drop(1)
-    assert(row.base==68 and row.locked and row.economy and row.demand==2 and row.multiplier==1.1)
-    assert(row.urgent and row.seconds==0 and row.rushWon and row.amount==168)
-    assert(s.quotes==1 and s.models==2 and s.writes==1 and s.draws==0)
+    assert(row.base==87 and row.reasons[1]=="body" and row.economy and row.demand==2 and row.multiplier==1.1)
+    assert(row.urgent and row.seconds==0 and row.rushWon and row.amount==187)
+    assert(s.quotes==1 and s.models==1 and s.writes==1 and s.draws==0)
     s.offer()
     assert(not r.economy and not r.locked and not r.urgent and not r.seconds)
-    assert(r.amount==126 and s.reserve==136 and s.rated==4.5)
+    assert(r.amount==156 and s.reserve==166 and s.rated==4.5)
     s.tick(0,"skip")
     s.tick(0,"right")
     s.tick(0,"left")
+    assert(not r.economy)
+    s.tick(0,"right")
+    assert(not r.economy)
     s.tick(0,"back")
-    s.allowed = nil
     s.offer()
-    assert(r.economy and not r.locked and r.amount==102)
+    assert(r.tariff=="comfort" and r.amount==156)
     local options, city = r.dev, r.city
     Ride.reset(r,false)
     assert(r.dev==options and r.city==city and r.dev.urgent==false and not r.seconds)
 end
-print("PASS frozen terms, exact deadline, automatic tariff recovery, profile choice and reset")
+print("PASS frozen terms, exact deadline, automatic tariff recovery, no manual choice and reset")
 
 for _,urgent in {true,false} do
     local s,r = rig()
-    r.dev.experimental, r.dev.urgent, s.allowed = true,urgent,false
-    local required = 51 + (if urgent then 100 else 10)
+    r.dev.experimental, r.dev.urgent = true,urgent
+    local required = 78 + (if urgent then 100 else 10)
     s.room = required-1
     s.tick(0,"accept")
     assert(not s.tick(2) and r.phase=="home" and r.reason=="money" and s.reserve==required)
@@ -216,29 +223,29 @@ do
     local s,r = rig()
     r.dev.experimental, r.dev.urgent = true,true
     s.offer()
-    assert(r.urgent and r.limit==10 and r.amount==63)
+    assert(r.urgent and r.limit==10 and r.amount==78)
     s.tick(2,"left")
-    assert(r.phase=="offer" and r.remaining==13 and not r.urgent and not r.seconds and not r.limit)
+    assert(r.phase=="offer" and r.remaining==13 and r.urgent and r.seconds==10 and r.limit==10)
     s.tick(1,"left")
-    assert(r.phase=="offer" and r.remaining==12 and not r.urgent and r.amount==63)
+    assert(r.phase=="offer" and r.remaining==12 and r.urgent and r.amount==78)
     assert(s.quotes==1 and s.customers==1 and s.rushes==1 and #s.routes==0)
     s.drive()
     local row = s.drop(1)
-    assert(not row.urgent and not row.seconds and not row.rushWon and row.base==63 and row.tip==1)
+    assert(row.urgent and row.rushWon and row.base==78)
     s.offer()
     assert(r.urgent and r.seconds==10)
     s.drive()
     s.tick(1,"left")
     assert(r.urgent and r.seconds==9 and s.drop(1).rushWon)
 end
-print("PASS left declines urgency only during the offer, preserving the price, client and offer clock")
+print("PASS left leaves urgency unchanged, preserving the price, client and offer clock")
 
-for _,meters in {0,-1,math.huge,0/0,false} do
+for _,meters in {0,-1,math.huge,0/0,false,30000.01} do
     local s,r = rig()
     r.dev.experimental, r.dev.urgent = true,true
     s.meters = meters or nil
     s.offer()
-    assert(not s.billed and s.rushes==0 and not r.urgent and r.amount==48)
+    assert(not s.billed and s.rushes==0 and not r.urgent and r.amount==84 and r.fareType=="fallback")
     assert(not r.tripMeters)
 end
 for _,source in {"curve","catalog",false} do
@@ -250,9 +257,9 @@ for _,source in {"curve","catalog",false} do
         s.offer()
         assert(r.tripMeters==600 and r.tripEstimate==s.estimate and r.tripSource==s.source)
         if source=="curve" then
-            assert(s.billed==600 and s.rushes==1 and r.urgent and r.amount==63)
+            assert(s.billed==600 and s.rushes==1 and r.urgent and r.amount==78)
         else
-            assert(not s.billed and s.rushes==0 and not r.urgent and r.amount==48)
+            assert(not s.billed and s.rushes==0 and not r.urgent and r.amount==84)
         end
     end
 end
@@ -270,7 +277,7 @@ do
         return {pickup=400,pickupEstimate=true,trip=600,tripEstimate=true,source="curve"}
     end
     s.offer()
-    assert(r.estimate and r.meters==400 and s.billed==600 and r.urgent and r.amount==126)
+    assert(r.estimate and r.meters==400 and s.billed==600 and r.urgent and r.amount==156)
 end
 do
     local s,r = rig()
@@ -307,10 +314,10 @@ for _,mode in {"late","moving","delay","no health","lost health","damage"} do
         s.engine = nil
     end
     local row = s.drop(if mode=="late" then 10.001 elseif mode=="delay" then 4 else 0)
-    assert(s.writes==1 and row==r.history[1] and r.count==1 and row.base==63)
+    assert(s.writes==1 and row==r.history[1] and r.count==1 and row.base==78)
     if mode~="late" and mode~="moving" then
         assert(row.rushWon and row.tip==100 and row.stars==5 and not row.why)
-        assert(row.review=="rush" and s.tipped==5 and s.saved=="45" and r.caption=="bye")
+        assert(row.review=="rush" and s.tipped==5 and s.saved=="45" and not r.reaction and r.farewell=="bye")
         if mode=="delay" then assert(row.seconds==2) end
     else
         assert(not row.rushWon and row.seconds==0 and row.tip==1 and row.stars==5 and s.saved=="45")
@@ -318,33 +325,33 @@ for _,mode in {"late","moving","delay","no health","lost health","damage"} do
 end
 print("PASS on-time rush guarantees five stars even with missing health, damage or delayed exit")
 
-for _,mode in {"on time","late","late damage","declined"} do
+for _,mode in {"on time","late","late damage","ordinary"} do
     local s,r = rig()
+    if mode=="ordinary" then r.dev.urgent=false end
     s.offer()
-    if mode=="declined" then s.tick(0,"left") end
     s.drive()
     s.vx,s.speed=7,13
     for _=1,3 do s.tick(0.2) end
-    assert(r.caption~="turn" and r.samples.motion.strikes==0)
+    assert(r.reaction~="turn" and r.samples.motion.strikes==0)
     s.tick(0.2)
-    assert(r.caption=="turn" and s.lines[1]==0x26EE6CFC)
+    assert(r.reaction=="turn" and s.lines[1]==0x26EE6CFC)
     s.vx,s.speed=0,36
     for _=1,36 do s.tick(0.2) end
-    assert(r.caption=="speed" and s.lines[2]==0x26EE6CFC)
+    assert(r.reaction=="speed" and s.lines[2]==0x26EE6CFC)
     s.speed=0
     if mode=="late damage" then s.body=0.96 end
     local row=s.drop(if mode=="on time" then 2 else 2.001)
     assert(s.writes==1 and s.tipped==row.stars and row==r.history[1])
-    if mode=="declined" then
-        assert(not row.urgent and row.stars==3 and row.review=="speed" and r.caption=="curt")
+    if mode=="ordinary" then
+        assert(not row.urgent and row.stars==3 and row.review=="speed" and not r.reaction and r.farewell=="curt")
     elseif mode=="late damage" then
-        assert(not row.rushWon and row.stars==3 and row.review=="damage" and r.caption=="curt")
+        assert(not row.rushWon and row.stars==3 and row.review=="damage" and not r.reaction and r.farewell=="curt")
     else
         assert(row.rushWon==(mode=="on time") and row.stars==5 and s.saved=="45")
-        assert(not row.why and r.caption=="bye" and row.review==(if row.rushWon then "rush" else "great"))
+        assert(not row.why and not r.reaction and r.farewell=="bye" and row.review==(if row.rushWon then "rush" else "great"))
     end
 end
-print("PASS rush retains audible complaints without turn or speed penalties, refusal restores penalties")
+print("PASS rush retains audible complaints without turn or speed penalties, ordinary rides retain penalties")
 
 do
     local s,r = rig()
@@ -467,6 +474,257 @@ do
     s.tick(3)
     s.body=0.78
     s.tick(0.5)
-    assert(r.earlyStop and not r.urgent and not r.seconds and r.amount==r.partial and not r.tripMeters)
+    assert(r.earlyStop and not r.urgent and not r.seconds and r.amount==r.partial and r.tripMeters==600)
 end
 print("PASS rush seat index gap still detects two impacts and removes the bonus")
+
+-- Real City, Payments and Profile with only storage, vehicle observations,
+-- route lengths and native calls under test control.
+local function career(trips)
+    local data = {driver_profile_v2="2:"..trips..":"..Profile.level(trips,4.2,nil)..":44445:"}
+    local storage = {
+        get=function(key) return data[key] end,
+        set=function(key,value) data[key]=value end,
+    }
+    local profile = Profile.open(storage)
+    local s,r = rig(profile)
+    s.records = 0
+    local record = profile.record
+    function profile.record(receipt)
+        s.records += 1
+        return record(receipt)
+    end
+    s.vehicleInfo = {baseClass="business",class="business",blocked=false,reasons={}}
+    s.meters = 3000
+    r.city = City.new(function(low) return low end)
+    r.dev.urgent = true
+    function s.reload() return Profile.open(storage).state end
+    return s,r
+end
+
+for _,trips in {49,99} do
+    local s,r = career(trips)
+    local old = if trips==49 then "comfort" else "comfort_plus"
+    local new = if trips==49 then "comfort_plus" else "business"
+    local preview = Ride.preview(r,s.player)
+    assert(preview.level==old and preview.tariff==old and preview.reasons[1]=="level")
+    assert(not preview.blocked and r.phase=="home" and not r.tariff and s.reads==0 and s.draws==0)
+    s.tick(0,"accept")
+    local checking = Ride.preview(r,s.player)
+    assert(checking.tariff==old and checking.reasons[1]=="level")
+    assert(#s.vehicleInfo.reasons==0 and r.phase=="checking" and not r.tariff)
+    s.offer()
+    assert(r.level==old and r.tariff==old and not r.blocked and r.ratingBefore==4.2)
+    local order=r.id
+    assert(r.quotedBase==(if trips==49 then 165 else 206))
+    s.vehicleInfo.class,s.vehicleInfo.reasons[1] = "economy","unknown"
+    s.drive()
+    local row = s.drop(1)
+    assert(row.id==order and row.tariffFactor==(if trips==49 then 1.2 else 1.5))
+    assert(row.vehicleStatus.baseClass=="business" and row.vehicleStatus.class=="business")
+    assert(row.tariff==old and row.level==old and row.ratingBefore==4.2 and not row.blocked)
+    assert(row.reasons[1]=="level" and #row.vehicleStatus.reasons==0)
+    assert(row.quotedBase==row.base and row.tip==3 and row.amount==(if trips==49 then 168 else 209))
+    assert(row.tripMeters==3000 and row.tripSource=="curve" and row.fareType=="curve")
+    assert(s.reload().trips==trips+1 and s.reload().level==new and r.phase=="checking")
+    assert(r.receipt==row and s.models==3 and s.records==1 and s.credits==1 and s.writes==1)
+    s.vehicleInfo.class,s.vehicleInfo.reasons = "business",{}
+    s.offer()
+    assert(r.id==order+1 and row.id==order)
+    assert(r.level==new and r.tariff==new and r.amount==(if trips==49 then 206 else 275))
+    assert(s.models==4 and r.ratingBefore==26/6 and r.history[1]==row and row.level==old)
+    assert(not s.settled and s.records==1 and s.credits==1)
+end
+print("PASS previews, frozen vehicle reasons and 49/50 and 99/100 promotions on automatic offers")
+
+for _,reason in {"repair","unavailable","vehicle"} do
+    local s,r = career(100)
+    s.tick(0,"accept")
+    s.vehicleInfo.blocked,s.vehicleInfo.reasons = true,{reason}
+    assert(Ride.preview(r,s.player).blocked)
+    assert(not s.tick(2) and r.phase=="home" and not s.reserve)
+    assert(r.reason==(if reason=="repair" then "damage" elseif reason=="unavailable" then "offline" else "vehicle"))
+    assert(s.records==0 and s.credits==0 and s.writes==0 and not next(s.active))
+end
+print("PASS an unfit cab cannot receive an offer or a payment")
+
+for _,source in {"catalog","curve"} do
+    local s,r = career(100)
+    s.source,s.meters,s.demand = source,if source=="curve" then 30001 else 3000,3
+    s.drive()
+    assert(r.fareType=="fallback" and not r.urgent and s.reserve==291)
+    local row = s.drop(1)
+    assert(row.base==281 and row.multiplier==1 and row.ratingBefore==4.2 and row.tripSource==source)
+    assert(row.tripMeters==(if source=="catalog" then 3000 else nil))
+    assert(row.fareType=="fallback" and row.tip==1 and s.reload().trips==101)
+end
+print("PASS catalog and invalid curve use one km without urgency or reputation through settlement")
+
+for _,progress in {-0.1,0.95} do
+    local s,r = career(100)
+    s.drive()
+    s.body=0.89
+    s.tick(0.5)
+    s.tick(3)
+    local goal = s.routes[#s.routes]
+    s.x += (goal.x-s.x)*progress
+    s.y += (goal.y-s.y)*progress
+    s.body=0.78
+    s.tick(0.5)
+    local expected = if progress<0 then 1 else 247
+    assert(r.earlyStop and r.partial==expected and r.quotedBase==275)
+    local row=s.drop(1)
+    assert(row.amount==expected and row.stars==1 and row.tip==0 and row.quotedBase==275)
+    assert(s.reload().trips==100 and s.credits==1 and s.writes==1)
+end
+print("PASS partial fare stays between one dollar and 90 percent even after driving on")
+
+for _,wallet in {true,false} do
+    local s,r = career(100)
+    s.noBank,s.meters,s.demand = wallet,30000,3
+    s.balance = 999999999-3891
+    s.tick(0,"accept")
+    assert(not s.tick(2) and r.phase=="home" and r.reason=="money" and s.reserve==3892)
+    assert(s.writes==0 and s.credits==0 and s.records==0)
+    s.balance -= 1
+    r.city = City.new(function(low,high) return if high==10 then 10 else low end)
+    s.drive()
+    assert(r.amount==3792 and r.urgent and s.reserve==3892)
+    local bill = s.drop(1)
+    assert(bill.amount==3892 and bill.tip==100 and bill.result==(if wallet then "wallet" else "bank"))
+    assert(s.balance==999999999 and r.income==3892 and s.reload().trips==101)
+    s.tick(2)
+    assert(r.phase=="home" and r.reason=="money" and not s.settled and r.history[1]==bill)
+    assert(s.records==1 and s.credits==1 and s.writes==1)
+end
+print("PASS bank and wallet reserve exactly 3892, pay once and reject the next automatic offer")
+
+for _,mode in {"no telemetry","one star","throw","uncertain","filled","partial","cancel","auto failure"} do
+    local s,r = career(100)
+    r.dev.urgent = false
+    if mode=="no telemetry" then s.engine=nil end
+    s.drive()
+    if mode=="partial" then
+        s.body=0.89
+        s.tick(0.5)
+        s.tick(3)
+        s.y+=550
+        s.body=0.78
+        s.tick(0.5)
+        assert(r.earlyStop and r.quotedBase==275 and r.amount==r.partial)
+    elseif mode=="cancel" then
+        s.tick(1,"skip")
+        s.tick(1,"skip")
+        s.inside,s.walking,s.sitting = false,true,nil
+        s.tick(1)
+        assert(r.phase=="home" and not r.receipt and s.credits==0 and s.records==0 and s.writes==0)
+        assert(s.reload().trips==100 and s.reload().ratings=="44445")
+        continue
+    elseif mode=="one star" then s.body=0.70
+    elseif mode=="filled" then s.balance=999999999
+    elseif mode=="auto failure" then r.world.prepare=function() return "road" end
+    else s[mode]=true end
+    local row = s.drop(1)
+    if mode=="no telemetry" then
+        assert(not row.stars and not row.review and row.tip==0 and s.reload().ratings=="44445")
+    elseif mode=="partial" or mode=="one star" then
+        assert(row.stars==1 and row.tip==0 and s.reload().ratings=="444451")
+        assert(row.quotedBase==275 and row.tripMeters==3000 and row.ratingBefore==4.2)
+        if mode=="partial" then
+            assert(row.earlyStop and row.base<275 and row.base==row.amount)
+        else
+            assert(not row.earlyStop and row.base==275)
+        end
+    else
+        assert(row.stars==5 and s.reload().ratings=="444455")
+    end
+    local failed = mode=="throw" or mode=="uncertain" or mode=="filled"
+    assert(row.result==(if failed then "unknown" else "bank"))
+    assert(s.reload().trips==(if failed or mode=="partial" then 100 else 101))
+    assert(r.income==(if failed then 0 else row.amount))
+    if mode=="auto failure" then assert(r.phase=="home" and r.reason=="road" and s.settled==row) end
+    for _=1,5 do
+        s.tick(0.1)
+        assert(not s.settled and s.credits==1 and s.records==1)
+    end
+    assert(s.writes==(if mode=="filled" then 0 else 1))
+end
+print("PASS career counts only confirmed full trips, retains independent stars and never retries credit")
+
+-- Cross midnight and close the shift mid-window. No change of wall clock.
+for _,mode in {"paid","wallet","expired","rollback","partial","unknown","cancel","capacity","missing","rejected","max"} do
+    local s,r=career(100)
+    local now=1439
+    r.world.gameMinute=function() return now end
+    r.profile.beginDay(now)
+    for _=1,19 do assert(r.profile.record({result="bank",window=now})) end
+    assert(s.reload().day.count==19 and s.reload().trips==119)
+    now+=1
+    s.noBank=mode=="wallet"
+    if mode=="max" then
+        s.meters,s.demand=30000,3
+        r.city=City.new(function(low,high) return if high==10 then 10 else low end)
+    end
+    if mode=="capacity" then
+        s.room=1300
+        s.tick(0,"accept")
+        s.tick(2)
+        assert(r.reason=="money" and s.reserve==1375 and s.credits==0,s.reserve)
+        continue
+    end
+    s.drive()
+    assert(s.reserve==(if mode=="max" then 4892 else 1375) and s.reload().day.start==1439,s.reserve)
+    if mode=="cancel" then
+        s.tick(1,"skip")
+        s.tick(1,"skip")
+        s.inside,s.walking,s.sitting = false,true,nil
+        s.tick(1)
+        assert(s.reload().day.count==19 and s.credits==0 and r.phase=="home")
+        continue
+    elseif mode=="unknown" then s.uncertain=true
+    elseif mode=="rejected" then s.balance=999999999
+    elseif mode=="expired" then now=1439+1440
+    elseif mode=="rollback" then now=0
+    elseif mode=="missing" then now=nil
+    elseif mode=="partial" then
+        s.body=0.89
+        s.tick(0.5)
+        s.tick(3)
+        s.body=0.78
+        s.tick(0.5)
+        assert(r.earlyStop)
+    else now=1439+1439 end
+    local balance=s.balance
+    local bill=s.drop(1)
+    local d=s.reload().day
+    assert(s.credits==1)
+    if mode=="paid" or mode=="wallet" or mode=="max" then
+        if mode=="max" then assert(bill.amount==4892) end
+        assert(bill.bonus==1000 and bill.amount==bill.base+bill.tip+1000 and r.income==bill.amount)
+        assert(s.balance==balance+bill.amount and s.reload().trips==120)
+        assert(not d.pending and d.count==20 and not r.profile.reserveBonus(d.start))
+        assert(r.profile.record({result="bank",window=d.start}))
+        assert(s.reload().day.count==20)
+        assert(r.profile.reset(true,true))
+        assert(s.reload().trips==0 and s.reload().day.count==20)
+    else
+        assert(not bill.bonus and d.count==19 and d.pending==(mode=="unknown"),mode)
+        if mode=="unknown" then
+            assert(bill.result=="unknown" and r.income==0 and not r.profile.reserveBonus(d.start))
+        elseif mode=="expired" then
+            r.profile.beginDay(now)
+            assert(s.reload().day.start==now and s.reload().day.count==0)
+        end
+    end
+end
+do
+    local s,r=career(0)
+    r.world.gameMinute=function() return 720 end
+    s.offer()
+    assert(not s.reload().day)
+    s.drive()
+    assert(s.reload().day.start==720)
+    s.drop(1)
+    assert(s.reload().day.count==1)
+end
+print("PASS daily payout, account headroom, bank and wallet, pending credit, cancellations and clock boundaries")

@@ -23,14 +23,14 @@ local function replay(seed, roll, urgency, action)
         assert(r.phase=="board" and s.entered[entry])
         s.walking, s.inside, s.sitting = false, true, s.entered[entry]
         step()
-        assert(r.phase=="drive" and not r.caption and s.validGreeting)
+        assert(r.phase=="drive" and not r.reaction and s.validGreeting)
     end
     local function checkDefault()
         assert(r.phase=="offer" and r.from==45 and r.to==164)
         step("accept")
         assert(drawUrgency(1,100)==80 and s.draws==1)
         board()
-        assert(s.draws==1 and not r.caption)
+        assert(s.draws==1 and not r.reaction)
         assert(random(1,100)==80 and s.draws==2)
     end
     if action=="replan" then s.off = 1 end -- first pickup probe misses the kerb

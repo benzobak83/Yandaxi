@@ -109,4 +109,36 @@ function Phone.step(s: State, f: Frame): string?
     return nil
 end
 
+-- The confirmation screen always starts on Back. Count only uninterrupted
+-- samples from one physical input after a full release and a fresh press.
+type Reset = {confirm:boolean, released:boolean, seconds:number, source:string?}
+
+function Phone.newReset(): Reset
+    return {confirm=false, released=false, seconds=0}
+end
+
+function Phone.resetStep(s: Reset, command:string?, source:string?, safe:boolean, dt:number): string?
+    if command=="back" then return "back" end
+    if command=="left" or command=="right" then
+        s.confirm = command=="right"
+    end
+    if not safe or dt<0 or dt>0.25 or (command and command~="accept") then
+        s.source, s.seconds, s.released = nil, 0, false
+    elseif not source then
+        s.source, s.seconds, s.released = nil, 0, true
+    elseif s.released and command=="accept" then
+        if not s.confirm then return "back" end
+        s.released, s.source = false, source
+    elseif s.source~=source then
+        s.source, s.seconds, s.released = nil, 0, false
+    else
+        s.seconds += dt
+        if s.seconds>=3-1e-6 then
+            s.source, s.seconds = nil, 0
+            return "reset"
+        end
+    end
+    return nil
+end
+
 return Phone

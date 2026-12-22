@@ -142,7 +142,7 @@ function Display.new(host,atlas)
         return paint("media/yandaxi/pixel.png",(x+x2-length)/2,(y+y2-width)/2,
             length,width,r,gc,b,a,math.deg(math.atan2(dy,dx)))
     end
-    local function drawHud(UI,ride,pad,language,mode,pin)
+    local function drawHud(UI,ride,pad,language,mode,pin,phoneVisible)
         languageKey=language
         hud,clip=true,nil
         if mode=="controls" and linked and hint then
@@ -153,7 +153,7 @@ function Display.new(host,atlas)
         elseif mode=="offer" then
             UI.offer(surface,ride,pad,language)
         elseif mode=="receipt" then
-            UI.miniReceipt(surface,pin,language)
+            UI.miniReceipt(surface,pin,language,phoneVisible)
         elseif mode=="notice" then
             UI.notice(surface,pin,language)
         elseif mode=="banner" then
@@ -162,8 +162,8 @@ function Display.new(host,atlas)
             UI.timer(surface,ride,1920,1080,language)
         elseif mode=="marker" then
             UI.passengerMarker(surface,pin)
-        elseif mode=="caption" then
-            surface.draw_image("media/yandaxi/caption_"..ride.caption..".png",600,850,720,44,1,1,1,1)
+        elseif mode=="reaction" then
+            UI.reaction(surface,ride.reaction,ride.reactionTime,language)
         end
     end
     local warned=false

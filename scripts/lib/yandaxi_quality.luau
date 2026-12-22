@@ -5,6 +5,7 @@ local EPSILON = 1e-6
 local TURN_SPEED = 45/3.6
 local SLIDE_SPEED = 25/3.6
 local TURN_ACCELERATION = 10
+local REQUEST_LIMIT = 12
 local TURN_DURATION = 0.8
 type Health = {body:number, engine:number}
 type Telemetry = {
@@ -12,7 +13,8 @@ type Telemetry = {
     motion: () -> (number?,number?,number?),
 }
 type Motion = {time:number, fast:number, turn:number, cooldown:number, strikes:number,
-    x:number?, y:number?, direction:number, reason:string?}
+    x:number?, y:number?, braking:boolean?, braked:boolean?, brakeGap:boolean?, direction:number, reason:string?,
+    warning:("current"|"pending"|"given")?, turnState:("hard"|"requested"|"penalized")?}
 export type Samples = {
     world:Telemetry, motion:Motion, health:Health?, damageLoss:number, takingDamage:boolean,
     missedSamples:number, engineWear:boolean, damageTimer:number,
@@ -33,38 +35,84 @@ local quality = {
 
 -- Motion samples at ~5 Hz. Require sustained lateral force or a slide,
 -- not one noisy frame. Straight-line braking never counts as a turn.
-local function comfort(r: Samples,dt: number)
+-- The returned key drives speech. Only a strike changes the receipt reason.
+local function sampleMotion(r: Samples,dt: number): string?
     local m = r.motion
     m.time += dt
-    if m.time+EPSILON<0.2 or m.strikes>=2 then return end
+    if m.time+EPSILON<0.2 or m.strikes>=2 then return nil end
     local t = m.time
     m.time=0
     local ok,x,y,side = pcall(r.world.motion)
     if not ok or not x or not y or not side or t>0.5 then
-        m.x,m.fast,m.turn=nil,0,0
-        return
+        m.x,m.fast,m.turn,m.braking=nil,0,0,false
+        return nil
     end
     local speed = math.sqrt(x*x+y*y)
+    -- Two consecutive deceleration samples avoid a single noisy velocity change.
+    -- This signal is only for passenger audio, independent of strikes.
+    local previous = if m.x and m.y then math.sqrt(m.x*m.x+m.y*m.y) else 0
+    local braking = not m.brakeGap and previous>=12 and previous-speed+EPSILON>=8*t
+        and math.abs(side)<SLIDE_SPEED
+    m.braked = braking and m.braking==true
+    m.braking, m.brakeGap = braking, false
     local lateral = if m.x and m.y and speed>0 then (x*m.y-y*m.x)/(speed*t) else 0
     m.x,m.y=x,y
     m.cooldown=math.max(0,m.cooldown-t)
-    if m.cooldown>0 then return end
-    m.fast = if speed>120/3.6 then m.fast+t else 0
     -- Prefer the actual change of course when both signals qualify.
     -- The first sample after reversing starts a new interval.
     local direction = 0
+    local sliding = math.abs(side)>=SLIDE_SPEED
     if speed>TURN_SPEED then
         if math.abs(lateral)>=TURN_ACCELERATION then direction=math.sign(lateral)
-        elseif math.abs(side)>=SLIDE_SPEED then direction=math.sign(side) end
+        elseif sliding then direction=math.sign(side) end
     end
-    if direction==0 or direction~=m.direction then m.turn=0 end
+    if direction==0 or direction~=m.direction or m.turn==0 then
+        -- A later slide can only upgrade its own turn.
+        if m.warning=="current" then m.warning="pending" end
+        m.turn,m.turnState=0,nil
+    end
     m.direction=direction
-    if direction~=0 then m.turn+=t end
-    if m.fast+EPSILON>=3 or m.turn+EPSILON>=TURN_DURATION then
-        m.reason = if m.fast+EPSILON>=3 then "speed" else "turn"
+    -- Keep watching the same turn through cooldown. A late peak upgrades
+    -- the request to one penalty without repeating the passenger's line.
+    local hard = math.abs(lateral)>REQUEST_LIMIT+EPSILON or sliding
+    if m.turnState=="requested" and hard then
+        m.reason,m.turnState="turn","penalized"
+        if m.warning=="current" then m.warning=nil end
         m.strikes+=1
-        m.fast,m.turn,m.cooldown=0,0,4
     end
+    if m.cooldown>0 or m.strikes>=2 then return nil end
+    m.fast = if speed>120/3.6 then m.fast+t else 0
+    if m.fast+EPSILON>=3 then
+        m.reason="speed"
+        m.turn=0
+    else
+        if direction==0 or m.turnState=="requested" or m.turnState=="penalized" then return nil end
+        m.turn+=t
+        if hard then m.turnState="hard" end
+        if m.turn+EPSILON<TURN_DURATION then return nil end
+        if m.warning~="given" and m.turnState~="hard" then
+            m.warning,m.turnState=m.warning or "current","requested"
+            m.fast,m.cooldown=0,4
+            return nil
+        end
+        m.reason,m.turnState="turn","penalized"
+    end
+    m.strikes+=1
+    m.fast,m.cooldown=0,4
+    return m.reason
+end
+
+-- Ride can reserve speech for an impact or a previous complaint. Coalesce
+-- borderline turns until the first request can actually be presented.
+function Quality.motion(r: Samples,dt: number, deferRequest: boolean?): string?
+    r.motion.braked = false
+    local event = sampleMotion(r,dt)
+    local warning = r.motion.warning
+    if not deferRequest and event~="speed" and (warning=="current" or warning=="pending") then
+        r.motion.warning="given"
+        return "turn"
+    end
+    return event
 end
 
 -- Health channels are fractions. Track new lows from boarding so a rebound
@@ -94,12 +142,6 @@ local function sampleDamage(r: Samples): (boolean?,boolean?)
     r.takingDamage = hit
     if hit then r.damageLoss += body+engine end
     return newHit, newHit and consecutive and body+EPSILON>=0.08
-end
-
-function Quality.motion(samples: Samples, dt: number): string?
-    local strikes = samples.motion.strikes
-    comfort(samples,dt)
-    return if strikes<samples.motion.strikes then samples.motion.reason else nil
 end
 
 function Quality.damage(samples: Samples, dt: number, arrived: boolean): (boolean,boolean)

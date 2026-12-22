@@ -97,7 +97,7 @@ def dependencies(files, root=ROOT):
     return len(visited)
 
 
-LUAU = ("contracts", "ride", "phone", "native", "scenario_check", "geo_check", "live_check",
+LUAU = ("contracts", "profile_check", "ride", "phone", "native", "scenario_check", "geo_check", "live_check",
         "reputation_check", "urgency_check", "vehicle_check", "shift_check", "city_controls",
         "city_clients", "city_roads", "city_ride", "city_ui")
 PYTHON = ("live_check", "geo_check", "geo", "preview_check", "architecture_check", "captions_check")
@@ -187,10 +187,11 @@ def main():
             check(name, lambda: suite(name))
         for name in PYTHON:
             check(name + ".py", lambda: command(sys.executable, "-B", f"tests/{name}.py").strip())
-    for sheet in ("city_ui", "dev_controls", "trip_ui"):
+    for sheet in ("city_ui", "dev_controls", "trip_ui", "driver_ui"):
         check(sheet + ".sprites", lambda: command(sys.executable, "-B", f"tools/{sheet}.py", "--check").strip())
     check("analyze", lambda: command(tool("luau-analyze"), "scripts", "tests",
-                                      "tools/frames.luau", "project/dispatch.luau", "project/experiments").strip())
+                                      "tools/frames.luau", "tools/career_frames.luau",
+                                      "project/dispatch.luau", "project/experiments").strip())
     if args.dispatch:
         check("dispatch", lambda: command(tool("luau"), "project/dispatch.luau").strip())
     if args.zip:

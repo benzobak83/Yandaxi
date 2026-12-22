@@ -1,46 +1,47 @@
 local City = require("../scripts/lib/yandaxi_city")
-local Reputation = require("../project/experiments/reputation")
 local Urgency = require("../project/experiments/urgency")
 
 local function first(low) return low end
 local city = City.new(first)
 
 for _, demand in {1, 1.5, 2, 3} do
-    for _, economy in {true, false} do
-        local fixed = (if economy then 24 else 32) * demand
-        local base, multiplier = city.quote(economy, 1, 4000, demand, false)
-        assert(base == fixed and multiplier == 1)
+    for tariff, class in {economy=1, comfort=1.2, comfort_plus=1.5, business=2} do
+        local fixed = (if tariff=="economy" then 24 else 32) * demand
+        local base, multiplier, kind = city.quote(tariff, 1, 4000, demand, false)
+        assert(base == fixed and multiplier == 1 and kind=="fixed")
         local function missing(meters)
-            local amount, factor = city.quote(economy, 4, meters, demand, true)
-            assert(amount == fixed and factor == 1 and city.rush(meters, true) == nil)
+            local amount, factor, source = city.quote(tariff, 4, meters, demand, true)
+            assert(amount == math.round(46.80*class*demand) and source=="fallback")
+            assert(factor == 1 and city.rush(meters, true) == nil)
         end
         missing(nil)
         for _, meters in {0, -1, 0/0, math.huge, 30001} do missing(meters) end
     end
 end
 for _, value in {0, -1, 6, 0/0, math.huge} do
-    local amount, factor = city.quote(false, value, 1000, value, true)
-    assert(amount == 29 and factor == 1)
+    local amount, factor, _, demand = city.quote("comfort", value, 1000, value, true)
+    assert(amount == 56 and factor == 1 and demand==1)
 end
-assert(city.quote(false, 5, 30000, 3, true) == 1014)
+assert(city.quote("business", 5, 30000, 3, true) == 3792)
 print("PASS city fixed fares, demand and invalid measurement fallback")
 
-local function compare(rating)
-    for _, meters in {600, 1000, 1875, 3625, 4000, 5000} do
-        for _, economy in {true, false} do
-            local expected = Reputation.quote(rating, meters / 1000, if economy then 1 else 1.2)
-            local amount, factor = city.quote(economy, rating, meters, 1, true)
-            assert(amount == expected.base and math.abs(factor - expected.multiplier) < 1e-12)
-        end
-    end
+for _,case in {
+    {"economy",nil,43,83}, {"economy",1,30,58}, {"comfort",nil,52,100},
+    {"comfort_plus",4.6,71,137}, {"business",4.6,95,183},
+} do
+    assert(city.quote(case[1],case[2],800,1,true)==case[3])
+    assert(city.quote(case[1],case[2],3000,1,true)==case[4])
 end
-compare(nil)
-for _, rating in {1, 2, 3, 3.25, 10/3, 3.5, 4, 5} do compare(rating) end
-assert(city.quote(true, 1, 3625, 1, true) == 32) -- 45 * 0.7
-assert(city.quote(true, 1, 3624.999, 1, true) == 31)
-assert(city.quote(false, nil, 1000, 3, true) == 86) -- 28.8 * 3, not 29 * 3
-assert(city.quote(false, 4, 4000, 1.5, true) == 95)
-print("PASS city I-02 and I-04 match the prototype with single final rounding")
+local _, factor = city.quote("economy",10/3,1000,1,true)
+assert(math.abs(factor-91/90)<1e-12)
+assert(city.quote("comfort_plus",4.2,3000,1.5,true)==206)
+assert(city.quote("business",4.2,3000,1.5,true)==275)
+assert(city.quote("business",4.2,3000,3,true)==549)
+assert(city.quote("economy",nil,500,1,true)==38)
+assert(city.quote("economy",nil,5000,3,true)==359) -- 119.6 * 3
+assert(city.quote("economy",nil,4500,1,true)==111) -- 110.5
+assert(city.quote("economy",nil,4499.999,1,true)==110)
+print("PASS career rates, raw reputation and one rounding after all factors")
 
 -- Exhaust every percentile, including the first failed roll in each band.
 local chances = {0, 5, 15, 30, 50}
@@ -73,7 +74,7 @@ local broken = City.new(function()
 end)
 local function unassessed(stars)
     assert(broken.tip(stars, true) == 0 and broken.review(stars, "damage", true) == nil)
-    assert(broken.quote(true, nil, 1000, 1.5, true) == 36)
+    assert(broken.quote("economy", nil, 1000, 1.5, true) == 70)
 end
 unassessed(nil)
 for _, stars in {0, 4.5, 6, math.huge, 0/0} do unassessed(stars) end

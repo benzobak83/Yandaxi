@@ -102,7 +102,7 @@ local function simulate(mode, mutate, seed, tipRoll, staged)
         if not seed then assert(report.amount==34) end
         assert(s.leaves==1 and s.releases==1)
     end
-    return report
+    return report,s.outfitModel,s.outfitId
 end
 
 local ok = simulate("normal")
@@ -110,8 +110,9 @@ assert(ok.status=="PASS" and ok.seat==0 and ok.mission==false,tostring(ok.messag
 assert(table.concat(ok.trace,",")=="loading,model,spawn,driver,order,checking,offer,pickup,board,drive,exit,receipt")
 print("PASS live receipt, one simulated payment after exit, in-memory rating")
 
-local tipped = simulate("normal",nil,130,1)
-local base = simulate("normal",nil,130,100)
+local tipped,model,outfit = simulate("normal",nil,130,1)
+local base,baseModel,baseOutfit = simulate("normal",nil,130,100)
+assert(model and outfit and model==baseModel and outfit==baseOutfit)
 assert(tipped.status=="PASS" and tipped.amount==34 and tipped.preset.seed==130)
 assert(base.status=="PASS" and base.amount==32 and base.preset.tipRoll==100)
 local invalid = simulate("normal",nil,130,101)

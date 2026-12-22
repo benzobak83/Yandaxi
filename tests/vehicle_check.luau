@@ -185,3 +185,182 @@ for _, uncertain in {false, true} do
     end
 end
 print("PASS locked price, one simulated credit and fresh tariff on cab change at receipt")
+
+-- Career uses the production world. These model keys, class codes and dirt
+-- readings are fixtures only, not a catalog or calibration for the game.
+local sedan, sport = 101, 102
+local function career()
+    local s = create()
+    s.model, s.dirt, s.speedReads, s.dirtReads = C,0,0,0
+    s.rules = {models={[A]="economy",[B]="comfort_plus",[C]="business"},
+        classes={[sedan]="comfort",[sport]="economy"},dirtMax=100,canWash=true}
+    s.host.vehicleRules = s.rules
+    function s.host.native.call(name,sig,arg,...)
+        if s.fail==name then error("missing native") end
+        if name=="ENTITY::GET_ENTITY_MODEL" and arg==s.vehicle then
+            assert(sig=="h->u64")
+            return s.model
+        elseif name=="VEHICLE::GET_VEHICLE_CLASS" then
+            assert(arg==s.vehicle and sig=="h->i32")
+            return s.class
+        elseif name=="VEHICLE::GET_VEHICLE_DIRT_LEVEL" then
+            assert(arg==s.vehicle and sig=="h->f32")
+            s.dirtReads+=1
+            return s.dirt
+        elseif name=="VEHICLE::GET_VEHICLE_MODEL_ESTIMATED_MAX_SPEED" then
+            s.speedReads+=1
+            return 100
+        end
+        return s.call(name,sig,arg,...)
+    end
+    local w = Game.new(s.host,s.dispatch)
+    function s.status()
+        return w.vehicleStatus(s.player)
+    end
+    return s,w
+end
+
+do
+    local s = career()
+    s.model,s.class = A,sedan -- verified taxi overrides the sedan class
+    local taxi = s.status()
+    assert(taxi.class=="economy" and taxi.source=="model" and taxi.rear)
+    s.model,s.class = B,sport
+    assert(s.status().baseClass=="comfort_plus")
+    s.model = C
+    assert(s.status().baseClass=="business")
+    s.model = "0xFA00000000000002"
+    assert(s.status().class=="economy" and s.status().source=="class" and s.speedReads==0)
+    s.class = nil
+    local unknown = s.status()
+    assert(unknown.class=="economy" and unknown.reasons[1]=="unknown" and not unknown.blocked)
+    s.class = sedan
+    assert(s.status().class=="comfort")
+    s.rules.classes[sedan]="business"
+    assert(s.status().class=="economy")
+    s.model,s.notCar,s.bike = C,true,true
+    assert(s.status().source=="bike" and s.status().class=="economy" and not s.status().rear)
+    s.bicycle=true
+    assert(s.status().blocked and s.status().reasons[1]=="vehicle")
+    local other = create()
+    local defaultWorld = Game.new(other.host,other.dispatch)
+    local fallback = defaultWorld.vehicleStatus(other.player)
+    assert(fallback.class=="economy" and fallback.source=="unknown" and not fallback.blocked)
+end
+print("PASS Career verified model priority, taxi, motorcycle, sports, unknown and sedan fallback")
+
+do
+    local s = career()
+    for _,model in {B,C} do
+        s.model,s.seats = model,1
+        assert(s.status().class=="economy" and s.status().source=="no_rear")
+        s.seats,s.warp = 3,{[1]=true,[2]=true}
+        assert(not s.status().rear and s.status().class=="economy")
+        s.warp[2],s.occupied[2] = false,true
+        assert(s.status().rear and s.status().class==s.rules.models[model])
+    end
+    s.missing = "VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS"
+    assert(s.status().class=="economy")
+    s.missing,s.fail = nil,"VEHICLE::IS_SEAT_WARP_ONLY"
+    assert(s.status().class=="economy")
+end
+print("PASS Career requires a real rear row regardless of transient occupancy")
+
+do
+    local s,w = career()
+    -- Even an old host supplying a dirt scale and wash flag cannot affect fares.
+    for _,pair in {{C,"business"},{B,"comfort_plus"},{"0xFA00000000000002","comfort"},{A,"economy"}} do
+        s.model,s.class = pair[1],sedan
+        for _,value in {1,0.7,0.699,0.56,0.01,0.75,0.81,1} do
+            s.body,s.engine,s.dirt = value,value,100
+            local car = s.status()
+            assert(car.class==pair[2] and car.baseClass==pair[2] and not car.blocked)
+            assert(#car.reasons==(if pair[2]=="economy" then 1 else 0))
+            assert(s.dirtReads==0)
+            w.release()
+        end
+    end
+end
+print("PASS Career keeps all four classes across damage and recovery without sampling dirt")
+
+do
+    local s = career()
+    for _,bad in {-1,101,0/0,math.huge,false,"unknown"} do
+        s.body,s.engine,s.dirt = bad,bad,bad
+        local info = s.status()
+        assert(info.class=="business" and not info.blocked and #info.reasons==0)
+        assert(not info.body and not info.engine and not info.dirt)
+    end
+    s.missing,s.fail = "VEHICLE::GET_VEHICLE_BODY_HEALTH","VEHICLE::GET_VEHICLE_ENGINE_HEALTH"
+    assert(s.status().class=="business" and #s.status().reasons==0)
+    s.missing,s.fail = "VEHICLE::GET_VEHICLE_CLASS","ENTITY::GET_ENTITY_MODEL"
+    s.body,s.dirt = 1,0
+    assert(s.status().class=="economy" and s.status().source=="unknown")
+    s.fail = "VEHICLE::IS_VEHICLE_DRIVEABLE"
+    assert(s.status().blocked and s.status().reasons[1]=="unavailable")
+    s.fail,s.drivable = nil,nil
+    assert(s.status().blocked and s.status().reasons[1]=="unavailable")
+end
+print("PASS Career invalid channels and missing APIs")
+
+do
+    local s,w = career()
+    s.body = 0.01
+    assert(not s.status().blocked and s.status().class=="business")
+    for _,case in {{"body",0},{"engine",0},{"drivable",false},{"dead",s.cab}} do
+        local old = s[case[1]]
+        s[case[1]] = case[2]
+        assert(s.status().blocked and s.status().reasons[1]=="repair")
+        s[case[1]] = old
+    end
+    s.body = 1
+    assert(s.status().class=="business" and not s.status().blocked)
+    s.vehicle = "replacement cab"
+    assert(w.driverStatus(s.player)=="ready") -- preview did not bind the first vehicle
+    s.vehicle = s.cab
+    assert(not w.prepare(s.player,0))
+    local offer = s.status()
+    s.body,s.dirt = 0.6,90
+    assert(s.status().class=="business" and offer.class=="business" and #offer.reasons==0)
+    s.vehicle = "replacement cab"
+    assert(s.status().blocked and s.status().reasons[1]=="differentCab")
+    w.release()
+    s.body,s.dirt = 0.75,70
+    assert(s.status().class=="business" and #s.status().reasons==0)
+    s.vehicle,s.model,s.dirt = s.cab,A,90
+    assert(s.status().class=="economy")
+    s.model,s.dirt = B,70
+    assert(s.status().class=="comfort_plus" and #s.status().reasons==0)
+    s.vehicle = nil
+    assert(s.status().blocked and s.status().reasons[1]=="absent" and s.writes==0)
+end
+print("PASS Career critical damage blocks new orders, preview, fixed snapshot and cab replacement")
+
+do
+    local s=career()
+    s.host.vehicleRules=nil
+    local w=Game.new(s.host,s.dispatch)
+    s.class,s.seats=1,3
+    for model,expected in {
+        ["0xBF0A70C52349C98F"]="economy",["0xAFB9906D03F76A66"]="comfort",
+        ["0xD955DFF62D34D472"]="comfort",["0xFC18BB001EEEAB2F"]="business",
+        ["0x503D4B6178ED53FF"]="business",["0x40992EE4E6B8203D"]="business",
+        ["0xdfedafe6af0544ca"]="business",["0xE72C86983FEF4C16"]="comfort",
+    } do
+        s.model=model
+        assert(w.vehicleStatus(s.player).class==expected,model)
+    end
+    s.seats,s.model=1,"0x503D4B6178ED53FF"
+    assert(w.vehicleStatus(s.player).class=="business" and w.vehicleStatus(s.player).modelId)
+    s.model,s.class="0xDFEDAFE6AF0544CA",6
+    s.seats=1
+    assert(w.vehicleStatus(s.player).class=="economy")
+    s.seats,s.body,s.dirt=3,0.65,100
+    local status=w.vehicleStatus(s.player)
+    assert(status.class=="business" and #status.reasons==0)
+    s.model,s.class,s.body=A,1,1
+    assert(w.vehicleStatus(s.player).class=="comfort")
+    s.class=7
+    assert(w.vehicleStatus(s.player).class=="economy")
+end
+print("PASS shipped VISE model identities, conservative taxis, class fallback and rear access")

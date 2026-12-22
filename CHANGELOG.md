@@ -1,5 +1,67 @@
 # Changelog
 
+## 0.5.0 · Driver Career
+
+- **Career.** Comfort+ unlocks after 50 fully paid trips with a rating above 3.00. Business requires 100 trips and a rating above 3.50.
+- **Daily bonus.** Earn $1,000 for 20 fully paid trips within 24 in-game hours. The clock starts when you accept the first order.
+- **Vehicles.** 160 models across four classes. Your car and driver tier determine the fare.
+- **City** shows shift totals and bonus progress. **Profile** shows your rating, trip count and tier requirements.
+- **Orders.** High demand is highlighted in purple. The payout appears after drop-off.
+- **Passengers.** 269 potential models, fewer repeats and new warnings above the minimap.
+- **Fixes.** Improved boarding in sports cars. Fares go to your wallet when BuckMe is empty [#3](https://github.com/benzobak83/Yandaxi/issues/3).
+
+## 0.5.0-career.9 · Local City and Profile update
+
+- City shows the current fare class, daily bonus progress and shift totals. Profile shows the driver tier, total trips, rating and the conditions to unlock or keep a tier.
+- Profile now has one sound toggle. Removed manual playback and renamed the reset action to “Restart career”. The confirmation and three-second hold remain.
+
+## 0.5.0-career.8 · Local fare update
+
+- Vehicle class and driver level set the fare tier. Damage and dirt leave it unchanged. Removed maintenance tips and fare changes after repairs. Disabled vehicles still cannot take orders, and passengers still react to crashes.
+
+## 0.5.0-career.7 · Local sports car fix
+
+- Fixed a false “no free seats” warning when a listed sports car reports extra seats and the free front seat requires direct entry. The passenger must still reach the door while the car is stopped.
+
+## 0.5.0-career.6 · Local notification fix
+
+- Added a white margin around the five top-right notification and mini-receipt icons to prevent dark seams when the HUD scales.
+
+## 0.5.0-career.5 · Local driver career build
+
+- Added 160 vehicle classifications. All 46 sports models have a Business base class even with only a front passenger seat. Damage affects future quotes. Dirt has no penalty.
+- City shows the car, next fare class, driver progress and daily bonus. Comfort+ and Business now require 50 and 100 paid trips with the existing rating requirements. Existing profiles keep their trips and ratings.
+- The first accepted order starts a 24-hour game clock. The twentieth full paid trip includes a single $1,000 bonus. Cancelling and going offline preserve progress.
+- Both offer cards highlight high demand in purple. Top-right directions, passenger reactions, receipts and career notices share one slot.
+
+## 0.5.0-passenger.1 · Local passenger HUD
+
+- Replaced dialogue captions with three-second passenger reactions above the minimap in English and Russian. Warnings remain visible if speech is unavailable. Greetings and farewells use voice only.
+- Passengers can react once to sustained hard braking and thank the driver earlier on a smooth approach. Both use existing ambient speech. Scoring and payouts are unchanged.
+
+## 0.5.0-career.4 · Local driver career build
+
+- Pickup location and time of day now influence who gets in. Expect more office workers near banks and more sportswear at the gym. Passengers are drawn randomly from 269 candidate models, subject to outfit availability.
+- Yandaxi avoids the last 20 passengers when enough alternatives are available. Cancelled pickups do not count.
+
+## 0.5.0-career.3 · Local driver career build
+
+- Fares go to your wallet when BuckMe is empty, even if the balance reaches zero during the trip. This fixes missing payments on VISE 0.9.5 (#3).
+
+## 0.5.0-career.2 · Local driver career build
+
+- Rush orders can be accepted or skipped. The deadline stays with the order.
+
+## 0.5.0-career.1 · Local driver career build
+
+- Follow the assigned passenger beyond the pickup zone. The original 30-second deadline still applies.
+- The first borderline turn prompts a warning. A repeat or slide can reduce the rating.
+- Vehicle condition, verified model and driver experience determine tariff eligibility. Profile reset requires confirmation and a three-second hold.
+
+- Offers and active trips show the route, tier, demand and rush status. Check the fare, tip and rating after drop-off in the receipt and trip history.
+- Updated the phone and driving cards in Russian and English. The four-second receipt stays visible alongside the next offer.
+- Only fully paid, completed trips count toward tier access. Existing saved ratings provide an initial estimate of experience.
+
 ## 0.4.6-beta.2 · Passengers Come to Life
 
 - Passengers can wait at the pickup up to 280 metres ahead. The roster grows from 8 to 24, with local outfit choices, fewer repeats and varied waiting behaviour.

@@ -7,22 +7,23 @@ from tempfile import TemporaryDirectory
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = "Yandaxi-0.4.6-beta.2.zip"
+NAME = "Yandaxi-0.5.0.zip"
 PLUGIN = "plugins/yandaxi-locale.asi"
 FILES = ["INSTALL.txt", "LICENSE", "THIRD_PARTY_NOTICES.md", "scripts/yandaxi.luau"]
 FILES += [f"scripts/lib/yandaxi_{module}.luau" for module in (
     "game", "dispatch", "routes", "vehicle", "payments", "passenger", "models",
-    "phone", "places", "ride", "quality", "ui", "display", "atlas", "controls", "city",
+    "phone", "places", "ride", "quality", "ui", "display", "atlas", "controls", "city", "profile",
 )]
 MEDIA = "scripts/media/yandaxi/"
 FILES += [MEDIA + "pixel.png", MEDIA + "dev_ru.png", MEDIA + "dev_en.png", MEDIA + "atlas_trip.png"]
+FILES += [MEDIA + f"atlas_driver_{lang}.png" for lang in ("ru","en")]
 FILES += [MEDIA + f"atlas_city_{lang}.png" for lang in ("ru","en")]
 FILES += [MEDIA + f"atlas_{lang}{page}.png" for lang in ("ru","en") for page in (1,2)]
 FILES += [MEDIA + f for f in ("order.wav", "Ober-LICENSE.txt", "VISE-LICENSE.txt", "OFL.txt")]
 IMAGES = {
     "": "accept digits icon online",
     "e04_": "new profile rating star unrated",
-    "r_": "ab bill board damage damage_speed damage_turn drive inside offer pickup places row speed turn",
+    "r_": "ab bill board rates damage damage_speed damage_turn drive inside offer pickup places row speed turn",
     "r_zone_": "board drive exit full move pickup searching stop",
     "state_": ("bank blocked cancel checking damage driver expired full lost mission money "
                "offline road skipped unknown vehicle wallet wanted"),
@@ -36,8 +37,8 @@ SHARED_IMAGES = {"icon", "e04_star", "r_places", "v2_on", "v2_off"}
 image_names = [prefix + image for prefix, names in IMAGES.items() for image in names.split()]
 FILES += [MEDIA + name + ".png" for name in image_names]
 FILES += [MEDIA + "en/" + name + ".png" for name in image_names if name not in SHARED_IMAGES]
-FILES += [MEDIA + f"caption_{key}.png" for key in
-          ("bye", "curt", "speed", "turn", "damage")]
+FILES += [MEDIA + folder + f"reaction_{key}.png" for folder in ("", "en/")
+          for key in ("speed", "turn", "damage", "stop")]
 
 
 def build_locale_plugin(sdk_headers, zig):
@@ -46,7 +47,7 @@ def build_locale_plugin(sdk_headers, zig):
         subprocess.run(
             [zig, "cc", "-target", "x86_64-windows-gnu", "-O2",
              "-Wall", "-Wextra", "-Werror", "-shared", "-I", str(sdk_headers),
-             str(ROOT / "plugin" / "locale.c"), "-lkernel32", "-o", str(binary)],
+             str(ROOT / "plugin" / "locale.c"), "-lkernel32", "-luser32", "-o", str(binary)],
             cwd=directory, check=True,
         )
         return binary.read_bytes()

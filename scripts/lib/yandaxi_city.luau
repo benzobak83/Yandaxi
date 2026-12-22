@@ -4,6 +4,7 @@ local City = {}
 local NAMES = 12
 local TIP_CHANCE = {0, 5, 15, 30, 50}
 local MAX_TIP, MAX_RUSH_FACTOR = 10, 10
+local CLASS: {[string]:number} = {economy=1, comfort=1.2, comfort_plus=1.5, business=2}
 
 local function maxTip(urgent: boolean): number
     return MAX_TIP * (if urgent then MAX_RUSH_FACTOR else 1)
@@ -19,18 +20,22 @@ local function usable(meters: number?): boolean
     return type(meters) == "number" and meters > 0 and meters <= 30000
 end
 
-local function quote(economy: boolean, rating: number?, tripMeters: number?, demand: number, experimental: boolean)
+local function quote(tariff: string, rating: number?, tripMeters: number?, demand: number, experimental: boolean)
     if demand ~= 1.5 and demand ~= 2 and demand ~= 3 then demand = 1 end
-    if not experimental or not tripMeters or not usable(tripMeters) then
-        return (if economy then 24 else 32) * demand, 1
+    local class = CLASS[tariff] or 1
+    if not experimental then
+        return (if class == 1 then 24 else 32) * demand, 1, "fixed", demand, 1
     end
+    -- No curve: reserve the equivalent of one km without applying reputation.
+    local measured = tripMeters and usable(tripMeters)
+    local fare = if measured and tripMeters then 28.60 + 18.20 * tripMeters / 1000 else 46.80
     local multiplier = 1
-    if rating and rating >= 1 and rating <= 5 then
+    if measured and rating and rating >= 1 and rating <= 5 then
         multiplier = 0.7 + 0.4 * (math.min(rating, 4) - 1) / 3
     end
-    local raw = (16 + 8 * tripMeters / 1000) * (if economy then 1 else 1.2) * multiplier * demand
+    local raw = fare * class * multiplier * demand
     -- One rounding after all factors, compensating for binary error at $x.50.
-    return math.max(8, math.round(raw + 1e-12)), multiplier
+    return math.round(raw + 1e-12), multiplier, if measured then "curve" else "fallback", demand, class
 end
 
 local function review(stars: number?, why: string?, rushWon: boolean?): string?
@@ -44,7 +49,7 @@ end
 function City.new(random: ((number, number) -> number)?)
     local draw: (number, number) -> number = random or math.random
     local lastName: number? = nil
-    local city = {quote=quote, review=review, maxTip=maxTip}
+    local city = {quote=quote, review=review, maxTip=maxTip, usable=usable}
 
     local function roll(low: number, high: number): number?
         local ok, n = pcall(draw, low, high)

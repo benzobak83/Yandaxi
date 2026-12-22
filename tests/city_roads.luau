@@ -187,21 +187,11 @@ local function city()
     local s = create()
     s.area,s.hour,s.rain = 4,8,0
     s.model = "0x"..string.rep("A",16) -- synthetic test key only
-    s.speedReads = 0
+    s.host.vehicleRules = {models={[s.model]="business"}}
     function s.host.native.call(name,sig,arg,...)
         if name=="CLOCK::GET_CLOCK_HOURS" then return s.hour end
         if name=="MISC::GET_RAIN_LEVEL" then return s.rain end
         if name=="ENTITY::GET_ENTITY_MODEL" and arg==s.cab then return s.model end
-        if name=="VEHICLE::GET_VEHICLE_MODEL_ESTIMATED_MAX_SPEED" then
-            s.speedReads+=1
-            assert(sig=="u64->f32" and arg==s.model)
-            if s.broken then error("no performance data") end
-            return s.maxSpeed
-        end
-        if name=="VEHICLE::GET_VEHICLE_ESTIMATED_MAX_SPEED" then
-            assert(sig=="h->f32" and arg==s.cab)
-            return s.cabSpeed
-        end
         return s.call(name,sig,arg,...)
     end
     local w = Game.new(s.host,function()
@@ -253,35 +243,27 @@ end
 
 do
     local s,w = city()
-    s.maxSpeed = 30
-    assert(w.prepare(s.player,0)==nil and w.comfortAllowed()==nil and s.speedReads==0)
-    w.release()
     w.experimental = true
-    for _,case in {{30,false},{50,true},{40},{0/0},{math.huge},{-1}} do
-        s.maxSpeed = case[1]
-        assert(w.prepare(s.player,0)==nil and w.comfortAllowed()==case[2])
-        s.maxSpeed = 60
-        assert(w.check(s.player,true)==nil and w.comfortAllowed()==case[2])
-        w.release()
-        assert(w.comfortAllowed()==nil)
-    end
-    s.broken = true
-    assert(w.prepare(s.player,0)==nil and w.comfortAllowed()==nil)
+    assert(w.prepare(s.player,0)==nil)
+    local original = w.vehicleStatus(s.player)
+    assert(original.class=="business" and not original.blocked)
+    s.body = 0.6
+    assert(w.roads(3).source=="curve")
+    local offer = w.vehicleStatus(s.player)
+    assert(offer.class=="business" and #offer.reasons==0)
+    assert(original.class=="business" and #original.reasons==0)
     w.release()
-    s.cabSpeed = 30
-    assert(w.prepare(s.player,0)==nil and w.comfortAllowed()==false)
-    w.release()
-    s.broken,s.model = false,"unknown"
-    assert(w.prepare(s.player,0)==nil and w.comfortAllowed()==nil and s.speedReads==8)
-    print("PASS experimental model performance, fixed class, API failure and manual fallback")
+    s.model,s.body = "unknown",1
+    assert(w.prepare(s.player,0)==nil and w.vehicleStatus(s.player).class=="economy")
+    print("PASS cab condition changes while routing and a replacement model gets its own class")
 end
 
 for _,wallet in {false,true} do
     local s,w = city()
     s.noBank = wallet
     assert(not w.capacity(1) and w.prepare(s.player,0)==nil)
-    s.balance = 999999799
-    assert(w.capacity(200) and not w.capacity(201))
+    s.balance = 999999999-3892
+    assert(w.capacity(3892) and not w.capacity(3893))
     assert(not w.capacity(-1) and not w.capacity(0/0) and not w.capacity(0.5))
     s.balance = 0/0
     assert(not w.capacity(1) and s.writes==0)
