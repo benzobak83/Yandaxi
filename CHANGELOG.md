@@ -6,6 +6,10 @@
 - The first borderline turn prompts a warning. A repeat or slide can reduce the rating.
 - Vehicle condition, verified model and driver experience determine tariff eligibility. Profile reset requires confirmation and a three-second hold.
 
+- Offers and active trips show the route, tier, demand and rush status. Check the fare, tip and rating after drop-off in the receipt and trip history.
+- Updated the phone and driving cards in Russian and English. The four-second receipt stays visible alongside the next offer.
+- Only fully paid, completed trips count toward tier access. Existing saved ratings provide an initial estimate of experience.
+
 ## 0.4.6-beta.2 · Passengers Come to Life
 
 - Passengers can wait at the pickup up to 280 metres ahead. The roster grows from 8 to 24, with local outfit choices, fewer repeats and varied waiting behaviour.
