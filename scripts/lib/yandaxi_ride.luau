@@ -2,6 +2,7 @@
 local Ride = {}
 local OFFER, STALL = 15, 30
 local BOARD_LIMIT = 30
+local RENDEZVOUS_RADIUS = 12
 local DRIVER_LIMIT = 30
 local EPSILON = 1e-6
 local TIP = 2
@@ -73,6 +74,10 @@ end
 local function cancel(r, reason)
     Ride.trace(r,"cancel","reason="..reason)
     r.confirm = nil
+    if r.phase=="pickup" or r.phase=="board" then
+        r.world.endApproach()
+        r.boardStage,r.passengerDistance,r.boardRemaining=nil,nil,nil
+    end
     r.driverWait, r.earlyStop, r.kerb, r.partial = nil,nil,nil,nil
     r.world.clearRoutes()
     clearRush(r)
@@ -219,6 +224,7 @@ local function replacePassenger(r)
     r.world.releasePassenger()
     r.phase,r.reason,r.passenger,r.seat = "pickup",nil,false,nil
     r.entering,r.signalled = false,false
+    r.boardStage,r.passengerDistance,r.failedSeat="search",nil,nil
     r.scan,r.stageTime = 0,0
     r.replacements+=1
     if r.replacements<=3 then r.world.preparePassenger(r.replacements) end
@@ -232,16 +238,24 @@ local function stagePassenger(r,player,range)
         return
     end
     r.passenger=ready
+    if ready then
+        r.passengerDistance=r.world.passengerDistance()
+        r.boardStage="wait"
+    end
     r.scan=if ready then 0 else 0.2
 end
 
-local function board(r, dt, player)
+local function confirmBoarding(r)
     local w = r.world
     local actual = w.passengerSeat(r.seat)
     if actual~=nil then
         w.boardEvent("seated",r.boardTime,actual)
-        r.seat = actual
-        if not w.route(true) then return cancel(r,"road") end
+        r.boardStage,r.passengerDistance,r.boardRemaining=nil,nil,nil
+        r.seat,r.entering = actual,false
+        if not w.route(true) then
+            cancel(r,"road")
+            return true
+        end
         r.samples = r.quality.new(w)
         r.caption, r.captionTime = nil, nil
         pcall(w.say,"hello")
@@ -251,24 +265,41 @@ local function board(r, dt, player)
         r.waitVoice, r.thanked = false,nil
         r.phase, r.reason, r.unseated, r.seatMissing = "drive", nil, 0, false
         r.elapsed = 0
-        return
+        return true
     end
+    return false
+end
+
+local function board(r, dt, player)
+    local w = r.world
+    if confirmBoarding(r) then return end
     if r.boardTime+EPSILON>=BOARD_LIMIT then
         w.boardEvent("timeout, order cancelled",r.boardTime)
         return cancel(r,"blocked")
     end
-    r.stalled += dt
+    if r.seat~=nil then r.stalled += dt end
     r.attempt += dt
     r.distance = w.range(false)
-    if not w.stopped() or r.distance>w.radius then
-        r.reason = if r.distance>w.radius then "pickup" else "stop"
+    r.passengerDistance = w.passengerDistance()
+    local outside=r.distance>w.radius
+    local far=outside and not (r.passengerDistance<=RENDEZVOUS_RADIUS)
+    if not w.stopped() or far then
+        r.reason = if far then "pickup" else "stop"
+        r.boardStage = if r.entering or w.entering() then "enter" else "stop"
         r.stalled = 0
-        if not r.entering then r.seat = nil end
+        if not r.entering then
+            w.pauseApproach()
+            r.seat = nil
+        end
         return
     end
     -- Walking and entering are separate tasks. Retargeting clears both.
     -- Allow one extra second for the seat handles to catch up.
     r.reason = nil
+    if r.entering and w.doorMoved(r.seat) and w.readyToBoard() then
+        r.entering,r.seat,r.stalled=false,nil,0
+    end
+    if r.entering or w.entering() then r.boardStage="enter" end
     local best: {[number]: number} = r.best
     local gap: number?
     if r.entering then
@@ -290,13 +321,21 @@ local function board(r, dt, player)
             alternate = w.choose(nil,r.failedSeat)
         end
         if alternate==nil then
+            -- A new spawn is anchored to the original kerb. Keep this fare
+            -- outside that zone and retry the door within the same deadline.
+            if outside then
+                r.entering,r.stalled,r.seat,r.failedSeat=false,0,nil,nil
+                r.boardStage="blocked"
+                w.pauseApproach()
+                return
+            end
             replacePassenger(r)
             stagePassenger(r,player,r.distance)
             return
         end
         r.entering, r.stalled, gap = false, 0, nil
     end
-    local approach = false
+    local retry = false
     if gap==nil or r.attempt >= 10 or not w.hasFreeSeat(r.seat) then
         if not alternate and r.seat~=nil and not w.readyToBoard() then return end
         local seat: number? = alternate or w.choose(r.seat,r.failedSeat)
@@ -306,18 +345,31 @@ local function board(r, dt, player)
         end
         if seat==nil then
             r.reason = "full"
+            r.boardStage="blocked"
+            w.pauseApproach()
             return
         end
         w.boardEvent(if r.seat==nil then "selected" else "retry",r.boardTime,seat)
         if r.seat~=nil and seat~=r.seat then r.switched=true end
         r.seat, r.attempt = seat, 0
         -- A retry is not progress. Only physical movement towards a door is.
-        approach = true
+        retry = true
         gap = w.gap(seat)
         best[seat] = math.min(best[seat], gap)
     end
+    if not w.readyToBoard() then return end
+    local valid,approach=w.doorPath(player,r.seat,r.boardTime,retry)
+    if not valid then
+        r.boardStage=if valid==nil then "checking" else "blocked"
+        return
+    end
+    r.boardStage="walk"
     if gap <= 1.6 and w.enter(r.seat) then
         r.entering, r.attempt, r.stalled = true, 0, 0
+        r.boardStage="enter"
+        -- Direct placement can finish synchronously. Capture proof now,
+        -- before a long next frame could cross the deadline.
+        confirmBoarding(r)
     elseif approach then
         w.approach(r.seat)
     end
@@ -438,6 +490,7 @@ local function update(r, player, dt, command)
         end
         if (phase=="pickup" or phase=="board") and r.boardTime then
             r.boardTime += dt
+            r.boardRemaining=math.max(0,BOARD_LIMIT-r.boardTime)
             -- A confirmed seat at exactly 30 s wins. A late seat cannot start a fare.
             if r.boardTime>BOARD_LIMIT+EPSILON or (phase=="pickup" and r.boardTime+EPSILON>=BOARD_LIMIT) then
                 w.boardEvent("timeout, order cancelled",r.boardTime)
@@ -488,6 +541,7 @@ local function update(r, player, dt, command)
             r.phase, r.scan, r.signalled = "pickup", 0, false
             r.waiting = nil
             r.stageTime, r.replacements, r.boardTime, r.failedSeat = 0, 0, nil, nil
+            r.boardStage,r.passengerDistance,r.boardRemaining="search",nil,nil
             w.preparePassenger(0)
             r.distance = w.range(false)
             if r.distance<=150 then stagePassenger(r,player,r.distance) end
@@ -496,7 +550,7 @@ local function update(r, player, dt, command)
         local range = w.range(false)
         r.distance = range
         local stopped = range <= w.radius and w.stopped()
-        if stopped and not r.boardTime then r.boardTime = 0 end
+        if stopped and not r.boardTime then r.boardTime,r.boardRemaining=0,BOARD_LIMIT end
         r.waiting = if stopped then r.boardTime else nil
         r.stageTime += dt
         r.scan -= dt
@@ -515,10 +569,14 @@ local function update(r, player, dt, command)
             r.entering = false
             r.best = {[0]=math.huge,math.huge,math.huge}
             board(r,0,player)
-        elseif r.passenger and (r.scan<=EPSILON or (not r.signalled and range<=42)) then
-            w.waitForCab(player,range)
-            r.scan=0.2
-            if range<=42 then r.signalled = true end
+        elseif r.passenger then
+            r.passengerDistance=w.passengerDistance()
+            r.boardStage=if range<=w.radius then "stop" else "wait"
+            if r.scan<=EPSILON or (not r.signalled and range<=42) then
+                w.waitForCab(player,range)
+                r.scan=0.2
+                if range<=42 then r.signalled = true end
+            end
         end
     elseif phase == "board" then
         board(r,dt,player)

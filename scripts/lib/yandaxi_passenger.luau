@@ -7,6 +7,7 @@ type Stage = {
     model:string?, requested:number?, loaded:boolean?, outfit:string?, dressed:string?,
     hint:Point?, wait:Point?, opposite:boolean?, point:Point?, target:Point?, car:Point?,
     path:number?, pathSeat:number?, blockedDoor:number?, since:number?, toCab:boolean?,
+    blip:number?, marked:boolean?, doorTarget:Point?, doorRetry:number?, approaching:boolean?,
     walking:boolean?, activity:("idle" | "face" | "walk")?, reason:string?, logged:boolean?,
 }
 
@@ -19,6 +20,7 @@ return function(world, api, vehicle, routes, models)
     local occupantAt, free = vehicle.occupantAt, vehicle.free
     local sideOf, choose, door = vehicle.sideOf, vehicle.choose, vehicle.door
     local fare, pendingSpawn, pickup
+    local stage: Stage?
     local seenWalkers = {}
 
     function world.takenByOther(seat)
@@ -69,12 +71,40 @@ return function(world, api, vehicle, routes, models)
         return false
     end
 
-    function world.passengerMarker(range)
-        if fare and range<=world.radius then
-            local p = position(fare)
-            return project(p.x,p.y,p.z+2.2)
+    -- VISE 0.9 world_nav entity style. This creates a separate blip, never a GPS route.
+    local function markPassenger()
+        stage.marked=true
+        if not native.resolve("MAP::REMOVE_BLIP") then return end
+        local id=optional("MAP::BLIP_ADD_FOR_ENTITY","u32,h,u32,i32,v3,b->i32",
+            0x85C4987B,fare,0,0,0,0,0,false)
+        if id and id~=0 and id%1==0 and id>=-2147483648 and id<=2147483647 then stage.blip=id end
+    end
+
+    function world.passengerDistance()
+        return distance(position(fare),position(vehicle.handle()))
+    end
+
+    function world.passengerMarker()
+        if not fare or not stage or not stage.marked then return nil end
+        local p=position(fare)
+        local shown,pin=pcall(project,p.x,p.y,p.z+2.2)
+        if shown and pin then return pin end
+        -- Camera yaw is in radians. Fall back to the cab's heading on older hosts.
+        local cab=vehicle.handle()
+        local c=position(cab)
+        local ok,_,_,yaw=pcall(call,"CAMERA::GET_GAMEPLAY_CAM_ROT","i32->v3",2)
+        local fx,fy
+        if ok and type(yaw)=="number" and math.abs(yaw)<math.huge then
+            fx,fy=-math.sin(yaw),math.cos(yaw)
+        else
+            fx,fy=call("ENTITY::GET_ENTITY_FORWARD_VECTOR","h->v3",cab)
         end
-        return nil
+        local x,y=p.x-c.x,p.y-c.y
+        local dx,dy=x*fy-y*fx,-x*fx-y*fy
+        local length=math.sqrt(dx*dx+dy*dy)
+        if not (length>0 and length<math.huge) then return nil end
+        local scale=0.44/math.max(math.abs(dx),math.abs(dy))
+        return {x=0.5+dx*scale,y=0.5+dy*scale,edge=true,dx=dx/length,dy=dy/length}
     end
 
     local function safePoint(p, sidewalk)
@@ -128,7 +158,6 @@ return function(world, api, vehicle, routes, models)
     local cast, rotation = 0, 0
     local recentCast = {}
     local castOrder, preferred, choice
-    local stage: Stage?
 
     local function startCast()
         castOrder,choice={},0
@@ -171,6 +200,22 @@ return function(world, api, vehicle, routes, models)
         if stage and stage.path then
             pcall(call,"PATH::_NAVMESH_CLEAR_REQUESTED_PATH","i32->b",stage.path)
             stage.path = nil
+        end
+    end
+
+    function world.endApproach()
+        if not stage then return end
+        clearPath()
+        local id=stage.blip
+        stage.blip,stage.marked=nil,nil
+        if id then
+            -- REMOVE_BLIP takes an int32 pointer. Never re-use a possibly freed id.
+            local b=buffer.create(4)
+            buffer.writei32(b,0,id)
+            local ok=pcall(call,"MAP::REMOVE_BLIP","buf->",b)
+            if not ok or buffer.readi32(b,0)~=0 then
+                host.log("[Yandaxi] passenger blip removal not confirmed")
+            end
         end
     end
 
@@ -245,7 +290,7 @@ return function(world, api, vehicle, routes, models)
 
     -- The solver can omit the origin, including a one-point direct walk.
     -- Count the omitted leg in full instead of rejecting its first waypoint.
-    local function reachable(id,a,b)
+    local function reachable(id,a,b,boarding)
         if not call("PATH::_NAVMESH_REQUESTED_PATH_WAYPOINTS_FOUND","i32->b",id) then return status("no footpath") end
         local n = call("PATH::_NAVMESH_REQUESTED_PATH_NUM_WAYPOINTS","i32->i32",id)
         if n<1 or n>64 then return status("invalid waypoint count") end
@@ -253,11 +298,12 @@ return function(world, api, vehicle, routes, models)
         for i=0,n-1 do
             local x,y,z = call("PATH::_NAVMESH_REQUESTED_PATH_WAYPOINT_BY_INDEX","i32,i32->v3",id,i)
             local p = {x=x,y=y,z=z}
-            if math.abs(z-pickup.z)>2 then return status("different level") end
+            if math.abs(z-(if boarding then b.z else pickup.z))>2 then return status("different level") end
             length += distance(last,p)
             last = p
         end
-        if not (math.abs(last.z-b.z)<=1.5 and distance(last,b)<=3 and length+distance(last,b)<=distance(a,b)+9) then
+        local tolerance=if boarding then 1 else 3
+        if not (math.abs(last.z-b.z)<=1.5 and distance(last,b)<=tolerance and length+distance(last,b)<=distance(a,b)+9) then
             return status("walk detour or endpoint")
         end
         return true
@@ -352,7 +398,7 @@ return function(world, api, vehicle, routes, models)
         local q,id = stage.point,stage.path
         local state = call("PATH::_NAVMESH_REQUESTED_PATH_QUERY_STATUS","i32->i32",id)
         if state==2 and now-stage.since<2 then return status("path pending") end
-        local ok = state==1 and reachable(id,q,stage.target)
+        local ok = state==1 and reachable(id,q,stage.target,false)
         clearPath()
         stage.retry=stage.since+1.1
         if not ok then
@@ -575,6 +621,7 @@ return function(world, api, vehicle, routes, models)
         pendingSpawn=nil
         releaseLook()
         unload()
+        pcall(markPassenger)
         host.log("[Yandaxi] passenger confirmed at pickup "..world.from)
         return true
     end
@@ -647,6 +694,7 @@ return function(world, api, vehicle, routes, models)
 
     function world.boardEvent(event,elapsed,seat)
         if event=="seated" and fare and stage and not stage.seated then
+            world.endApproach()
             stage.seated=true
             table.insert(recentCast,cast)
             if #recentCast>5 then table.remove(recentCast,1) end
@@ -670,11 +718,17 @@ return function(world, api, vehicle, routes, models)
     end
 
     function world.passengerSeat(preferred)
-        if preferred==nil or call("PED::IS_PED_SITTING_IN_VEHICLE", "h,h->b", fare,vehicle.handle()) ~= true then return nil end
+        if call("PED::IS_PED_SITTING_IN_VEHICLE", "h,h->b", fare,vehicle.handle()) ~= true then
+            -- Boarding can finish before the sitting animation is reported.
+            -- Require a finished transition AND the exact occupant below.
+            if not stage or stage.seated or not world.riding() then return nil end
+            local ok,entering=pcall(call,"PED::IS_PED_GETTING_INTO_A_VEHICLE","h->b",fare)
+            if not ok or entering~=false then return nil end
+        end
         -- A delayed entry may finish in a different passenger seat.
-        if call("VEHICLE::GET_PED_IN_VEHICLE_SEAT", "h,i32->h", vehicle.handle(),preferred) == fare then return preferred end
+        if preferred~=nil and occupantAt(preferred)==fare then return preferred end
         for seat=0,vehicle.capacity()-1 do
-            if seat~=preferred and call("VEHICLE::GET_PED_IN_VEHICLE_SEAT", "h,i32->h", vehicle.handle(),seat) == fare then
+            if seat~=preferred and occupantAt(seat)==fare then
                 return seat
             end
         end
@@ -720,9 +774,56 @@ return function(world, api, vehicle, routes, models)
         return ok and entering==false and world.outside()
     end
 
+    -- The spawn probe is finished before confirmation. Reuse its single request
+    -- slot for a fresh route from the actual pedestrian to the current door.
+    function world.pauseApproach()
+        clearPath()
+        stage.doorTarget,stage.doorRetry=nil,nil
+        if stage.approaching and world.readyToBoard() then
+            call("TASK::CLEAR_PED_TASKS","h,b->",fare,false)
+            stage.approaching=false
+        end
+    end
+
+    function world.doorMoved(seat)
+        return stage.doorTarget and (stage.pathSeat~=seat
+            or distance(stage.doorTarget,door(seat,if vehicle.isBike() then position(fare) else nil))>0.75)
+    end
+
+    function world.doorPath(player,seat,now,retry)
+        if retry or world.doorMoved(seat) then world.pauseApproach() end
+        if stage.doorRetry and now<stage.doorRetry then return false end
+        local p=position(fare)
+        local target=stage.doorTarget or door(seat,p)
+        if math.abs(p.z-target.z)>1.5 then
+            world.pauseApproach()
+            return false
+        end
+        if stage.doorTarget and not stage.path then return true,false end
+        if not stage.path then
+            local id=optional("PATH::NAVMESH_REQUEST_PATH","h,v3,v3,i32->i32",player,
+                p.x,p.y,p.z,target.x,target.y,target.z,1)
+            if not id or id<0 then
+                stage.doorRetry=now+1
+                return false
+            end
+            stage.path,stage.since,stage.point=id,now,p
+            stage.doorTarget,stage.pathSeat=target,seat
+        end
+        local state=optional("PATH::_NAVMESH_REQUESTED_PATH_QUERY_STATUS","i32->i32",stage.path)
+        if state==2 and now-stage.since<2 then return nil end
+        local ok,valid
+        if state==1 then ok,valid=pcall(reachable,stage.path,stage.point,stage.doorTarget,true) end
+        clearPath()
+        if state==1 and ok and valid and distance(stage.point,p)<=1 then return true,true end
+        stage.doorTarget,stage.doorRetry=nil,now+1
+        return false
+    end
+
     function world.approach(seat)
         if not world.readyToBoard() then return end
         walk(door(seat,if vehicle.isBike() then position(fare) else nil))
+        stage.approaching=true
     end
 
     function world.gap(seat)
@@ -736,6 +837,7 @@ return function(world, api, vehicle, routes, models)
         local available,direct=free(seat)
         if not available or (not vehicle.isBike() and sideOf(position(fare))~=entrySide) then return false end
         if not world.readyToBoard() or (direct and world.gap(seat)>0.95) then return false end
+        stage.approaching=false
         call("TASK::CLEAR_PED_TASKS", "h,b->", fare,false)
         if direct then
             call("TASK::TASK_WARP_PED_INTO_VEHICLE","h,h,i32->",fare,vehicle.handle(),seat)
@@ -799,13 +901,13 @@ return function(world, api, vehicle, routes, models)
     end
 
     function world.releasePassenger()
+        world.endApproach()
         local ped = fare
         local pendingOnly = not ped
         if pendingOnly then
             local ok,candidate=pcall(pendingPassenger)
             if ok then ped=candidate end
         end
-        clearPath()
         releaseLook()
         unload()
         local waiting = stage and stage.activity=="idle"

@@ -20,9 +20,10 @@ local function detour(s,pathId)
     end
 end
 
-local function rig(curved)
+local function rig(curved,configure)
     local s = create()
     if curved then detour(s,1) end
+    if configure then configure(s) end
     local r = Ride.new(Game.new(s.host,s.dispatch),nil,nil,s.random)
     function s.tick(dt, command)
         local event, err = Ride.step(r,s.player,dt or 0.1,command)
@@ -218,6 +219,7 @@ print("PASS unresolved model blocks twin, late hash recovers, hidden mission spa
 do
     local s,r=rig()
     s.delayModel=true
+    s.realPosition=true -- The second probe starts from the confirmed pedestrian.
     s.accept()
     s.at(1)
     s.x+=10
@@ -335,7 +337,7 @@ do
     assert(s.spawns==0 and s.pavement)
     s.x-=1
     s.tick(0.25)
-    assert(s.claimed and s.scenario and math.abs(s.fx-p.wx)<0.01 and math.abs(s.fy-p.wy)<0.01)
+    assert(r.boardStage=="wait" and s.claimed and s.scenario and math.abs(s.fx-p.wx)<0.01 and math.abs(s.fy-p.wy)<0.01)
 end
 for _,mode in {"turn","move","leave","pendingReset","setup"} do
     local s,r=rig()
@@ -381,7 +383,7 @@ do
     s.tick()
     assert(s.spawns==0 and s.claims==0)
     s.tick(1.2)
-    assert(s.claims==1 and s.spawn.y<s.y)
+    assert(r.passenger and s.claims==1 and s.spawn.y<s.y)
 end
 for _,mode in {"missing","rejectSpawn","spawnError"} do
     local s,r=rig()
@@ -792,6 +794,235 @@ for _,seated in {true,false} do
     assert(s.writes==0)
 end
 print("PASS one 30s pickup deadline including search, movement, loss and replacement, confirmed seat at deadline")
+
+-- One passenger waits 24 m from the address, beyond the initial stop radius.
+local function rendezvous()
+    local s,r=rig()
+    s.accept()
+    s.at(1)
+    local address=s.x
+    s.fx,s.fy,s.fz=address+24,s.y,s.z
+    s.x=address+16.001
+    s.tick(2)
+    assert(r.phase=="pickup" and r.passenger and not r.boardRemaining and not s.target)
+    s.x=address+16
+    s.tick()
+    assert(r.phase=="board" and r.boardStage=="walk" and r.boardRemaining==30)
+    assert(r.passengerDistance==8 and s.target and not s.nav)
+    return s,r
+end
+
+do
+    local s,r=rendezvous()
+    local fare,oldTarget,clears=s.fare,s.target,s.clears
+    s.x,s.speed=s.fx-1.9,0.3
+    s.tick(5)
+    assert(r.boardStage=="stop" and s.clears==clears+1 and #s.entered==0)
+    s.tick(1)
+    assert(s.target==oldTarget and s.clears==clears+1)
+    s.x,s.speed=s.fx+12.001,0
+    s.tick(4)
+    assert(r.boardStage=="stop" and r.boardRemaining==20 and s.target==oldTarget)
+    s.x=s.fx+12
+    s.navPending=true
+    s.tick(1)
+    assert(r.boardStage=="checking" and s.nav and s.pathStart[1]==s.fx and s.pathEnd[1]>s.x)
+    s.speed=1
+    s.tick(1)
+    assert(not s.nav and #s.entered==0)
+    s.x,s.speed,s.navPending=s.fx-6,0,false
+    s.tick(8)
+    assert(r.boardStage=="walk" and r.boardRemaining==10 and s.target~=oldTarget)
+    s.fx,s.fy=s.target,s.targetY
+    s.tick(1)
+    assert(r.boardStage=="enter" and #s.entered==1 and s.claims==1 and s.fare==fare)
+    clears=s.clears
+    s.gettingIn,s.speed,s.x=true,2,s.x+3
+    s.tick(2)
+    s.speed=0
+    s.tick(2)
+    assert(s.clears==clears and #s.entered==1 and r.boardRemaining==5)
+    s.gettingIn,s.inside,s.sitting,s.walking=false,true,2,false
+    s.tick(5)
+    assert(r.phase=="drive" and r.seat==2 and #s.routes==2 and s.greeted==1 and s.writes==0)
+    assert(not r.passengerDistance and not r.boardStage and not r.boardRemaining)
+end
+print("PASS first stop at 16 m, same fare at 12 m outside, moving cab, reroute, entry and 30 s")
+
+for _,mode in {"fence","detour","bridge","otherLevel","pending","away"} do
+    local s,r=rendezvous()
+    s.speed,s.x=2,s.fx-1.9
+    s.tick(1)
+    s.speed=0
+    if mode=="otherLevel" then s.z+=4
+    elseif mode=="away" then s.x+=40
+    elseif mode=="pending" then s.navPending=true
+    else s[mode]=true end
+    s.tick(1)
+    assert(r.boardStage==(if mode=="away" then "stop" elseif mode=="pending" then "checking" else "blocked"),mode)
+    assert(#s.entered==0 and r.boardRemaining==28)
+    s.tick(18)
+    assert(r.phase=="board" and r.boardRemaining==10 and s.releases==0 and #s.entered==0,mode)
+    s.tick(10)
+    assert(r.phase=="home" and r.reason=="blocked" and not s.nav and not r.boardRemaining)
+    assert(s.writes==0 and s.spawns==1 and s.releases==1 and #s.routes==1 and s.stopped==1)
+end
+print("PASS inaccessible doors, other levels, pending route and driving away never extend boarding")
+
+do
+    local s,r=rendezvous()
+    -- One long frame can hide all movement between two stopped samples.
+    s.x,s.fence=s.fx-1.9,true
+    s.tick(2)
+    assert(r.boardStage=="blocked" and #s.entered==0 and not s.nav)
+    s.fence=false
+    s.tick(1)
+    assert(r.boardStage=="enter" and #s.entered==1)
+    s.x,s.navPending=s.x+4,true
+    s.tick(1)
+    assert(r.boardStage=="checking" and s.nav and #s.entered==1 and s.claims==1)
+    s.inside,s.walking=true,false
+    s.tick(0,"skip")
+    s.tick(0,"skip")
+    assert(not s.nav and r.phase=="cancel" and not r.boardStage and not r.boardRemaining)
+    s.inside,s.walking=false,true
+    s.tick()
+    assert(r.phase=="home" and s.writes==0 and s.releases==1)
+end
+print("PASS moved door between stopped samples, cleared barrier and cancellation during path query")
+
+for _,mode in {"seated","animation","transition","other","late"} do
+    local s,r=rendezvous()
+    s.speed=1
+    s.tick(4)
+    assert(not r.seat and r.boardRemaining==26)
+    s.inside,s.walking,s.sitting=true,false,2
+    s.bump=mode~="seated"
+    if mode=="transition" then s.gettingIn=true end
+    if mode=="other" then s.sitting,s.occupant=nil,2 end
+    s.tick(if mode=="late" then 26.001 else 26)
+    if mode=="seated" or mode=="animation" then
+        assert(r.phase=="drive" and r.seat==2 and #s.routes==2 and s.greeted==1,mode)
+    else
+        assert(r.phase=="cancel" and #s.routes==1 and not s.greeted,mode)
+        s.inside,s.walking,s.sitting,s.gettingIn=false,true,nil,false
+        s.tick()
+        assert(r.phase=="home" and r.reason=="blocked")
+    end
+    assert(s.writes==0 and #s.entered==0 and not r.boardRemaining)
+end
+local function immediateWarp(s)
+    function s.host.native.call(name,...)
+        if name=="TASK::TASK_WARP_PED_INTO_VEHICLE" then
+            s.call(name,...)
+            s.inside,s.sitting,s.walking=true,0,false
+            return
+        end
+        return s.call(name,...)
+    end
+end
+do
+    local s,r=rig(false,immediateWarp)
+    s.seats,s.warp[0]=1,true
+    s.accept()
+    s.at(1)
+    s.fx=s.x+7
+    s.tick()
+    s.fx,s.fy=s.target,s.targetY
+    s.tick(29.95)
+    assert(r.phase=="drive" and r.seat==0)
+    s.tick(2)
+    assert(s.greeted==1 and #s.entered==1 and #s.routes==2 and s.writes==0)
+end
+print("PASS proof before a long frame, no preferred seat, lagging animation, wrong rider and late evidence")
+
+local function markerHost(s)
+    s.blips,s.removed={},{}
+    function s.host.native.call(name,sig,a,b,...)
+        if name=="MAP::BLIP_ADD_FOR_ENTITY" then
+            local p2,p3,x,y,z,last=...
+            s.badBlip=s.hidden or not s.claimed or b~=s.fare or sig~="u32,h,u32,i32,v3,b->i32"
+                or a~=0x85C4987B or p2~=0 or p3~=0 or x~=0 or y~=0 or z~=0 or last~=false
+            table.insert(s.blips,b)
+            if s.badMap then error("failed map") end
+            return s.blipId or 80+#s.blips
+        elseif name=="MAP::REMOVE_BLIP" then
+            s.badRemove=s.badRemove or s.stale or sig~="buf->" or buffer.len(a)~=4
+            table.insert(s.removed,buffer.readi32(a,0))
+            buffer.writei32(a,0,0)
+            return
+        elseif name=="CAMERA::GET_GAMEPLAY_CAM_ROT" and s.yaw then
+            return 0,0,s.yaw
+        elseif name=="GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD" and s.noProjection then
+            error("projection unavailable")
+        end
+        return s.call(name,sig,a,b,...)
+    end
+end
+
+for _,mode in {"drive","cancel","mission","stale","replace","timeout"} do
+    local s,r=rig(false,markerHost)
+    s.renderPending=true
+    s.accept()
+    s.at(1)
+    s.x+=24
+    s.tick()
+    assert(s.hidden and #s.blips==0 and not r.world.passengerMarker())
+    s.renderPending=false
+    s.tick(0.25)
+    assert(r.phase=="pickup" and s.blips[1]==s.fare and not s.badBlip and r.world.passengerMarker())
+    s.at(1)
+    s.tick()
+    assert(r.phase=="board" and #s.blips==1 and #s.removed==0)
+    if mode=="replace" then
+        s.dead=s.fare
+        s.tick()
+        assert(s.blips[2]==s.fare and s.blips[1]~=s.fare and #s.removed==1 and s.removed[1]==81)
+        assert(r.passenger and not s.badBlip and r.boardRemaining<30)
+        Ride.reset(r,false)
+        assert(s.removed[2]==82)
+    elseif mode=="drive" then
+        s.inside,s.sitting,s.walking=true,0,false
+        s.tick()
+        assert(r.phase=="drive" and #s.removed==1 and not r.world.passengerMarker())
+        Ride.reset(r,false)
+    elseif mode=="cancel" or mode=="timeout" then
+        s.inside,s.walking=true,false
+        if mode=="cancel" then s.tick(0,"skip"); s.tick(0,"skip") else s.tick(30) end
+        assert(r.phase=="cancel" and #s.removed==1 and not r.world.passengerMarker())
+        s.inside,s.walking=false,true
+        s.tick()
+    else
+        s.stale=mode=="stale"
+        Ride.reset(r,s.stale)
+    end
+    assert(not s.badRemove and not s.invalid and not r.world.passengerMarker() and s.writes==0)
+    assert(#s.removed==(if s.stale then 0 else #s.blips) and (s.stale or s.removed[1]==81),mode)
+end
+for _,mode in {"missingAdd","missingRemove","refused","error"} do
+    local s,r=rig(false,markerHost)
+    if mode=="missingAdd" then s.missing="MAP::BLIP_ADD_FOR_ENTITY" end
+    if mode=="missingRemove" then s.missing="MAP::REMOVE_BLIP" end
+    s.blipId,s.badMap=0,mode=="error"
+    s.board()
+    s.x,s.y,s.speed=s.fx+24,s.fy,1
+    s.tick()
+    s.project=true
+    local pin=r.world.passengerMarker()
+    assert(not pin.edge and pin.x>0 and pin.x<1 and r.distance>16)
+    s.noProjection=true
+    pin=r.world.passengerMarker()
+    assert(pin.edge and pin.dx==-1 and pin.x<0.1 and pin.y==0.5)
+    s.yaw=math.pi/2
+    pin=r.world.passengerMarker()
+    assert(pin.edge and pin.dy< -0.99 and pin.y<0.1)
+    s.tick(0,"skip")
+    s.tick(0,"skip")
+    assert(r.phase=="home" and s.writes==0 and #s.removed==0)
+    assert(#s.blips==(if s.missing then 0 else 1))
+end
+print("PASS confirmed entity blips, replacement, cancellation, stale session and screen-edge fallback")
+
 for _,mode in {"train","wrongModel","known","walkIn","twin","tooHigh"} do
     local s,r=rig()
     s.manualSpawn=true
