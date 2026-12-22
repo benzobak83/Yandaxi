@@ -97,7 +97,7 @@ def dependencies(files, root=ROOT):
     return len(visited)
 
 
-LUAU = ("contracts", "ride", "phone", "native", "scenario_check", "geo_check", "live_check",
+LUAU = ("contracts", "profile_check", "ride", "phone", "native", "scenario_check", "geo_check", "live_check",
         "reputation_check", "urgency_check", "vehicle_check", "shift_check", "city_controls",
         "city_clients", "city_roads", "city_ride", "city_ui")
 PYTHON = ("live_check", "geo_check", "geo", "preview_check", "architecture_check", "captions_check")

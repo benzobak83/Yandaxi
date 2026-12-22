@@ -78,7 +78,7 @@ class Architecture(unittest.TestCase):
                     source = source.replace("if vise then", """if vise then
     local actual = install
     local function install(host, deps)
-        for _, name in {"phone","ui","game","dispatch","ride","city","display","atlas","controls"} do
+        for _, name in {"phone","ui","game","dispatch","ride","city","display","atlas","controls","profile"} do
             assert(deps[name], "missing dependency " .. name)
         end
         captured = {install=actual, deps=deps}

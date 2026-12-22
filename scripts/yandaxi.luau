@@ -18,18 +18,6 @@ local function check(api, names)
     end
 end
 
-local RATING_KEY = "driver_ratings_v1"
-
-local function loadRatings(storage)
-    if not storage or type(storage.get) ~= "function" then return nil end
-    local ok, value = pcall(storage.get,RATING_KEY)
-    if not ok then return nil end -- Never overwrite a profile we couldn't read.
-    if type(value) == "string" and #value <= 100 and not value:find("[^1-5]") then
-        return value
-    end
-    return ""
-end
-
 -- Observe transitions once, including cancellations that still need to unload
 -- a passenger. Never advance the order or repeat the reason on return home.
 local function noticeEvent(ride, phase, timedOut, warned, settled)
@@ -108,14 +96,9 @@ local function install(host, deps)
     for _, key in {"ACCEPT","CANCEL","UP","DOWN","LEFT","RIGHT"} do
         table.insert(menuControls,host.joaat("INPUT_GAME_MENU_"..key))
     end
-    local function saveRatings(value)
-        if host.storage and host.storage.set then
-            host.storage.set(RATING_KEY,value)
-        end
-    end
-    local ratings = loadRatings(host.storage)
-    local ride = Ride.new(Game.new(host,dispatch),ratings,if ratings ~= nil then saveRatings else nil,random,
-        if City then City.new(random) else nil)
+    local profile = deps.profile.open(host.storage)
+    local ride = Ride.new(Game.new(host,dispatch),profile.state.ratings,nil,random,
+        if City then City.new(random) else nil,profile)
     local generation, pad = nil, "none"
     local tile, icon, character, sound
     local failed, launch, muted = false, false, false
@@ -629,7 +612,7 @@ if vise then
             game=Game, dispatch=Game.dispatch(require("yandaxi_places")),
             ride=require("yandaxi_ride")(require("yandaxi_quality")), city=require("yandaxi_city"),
             display=require("yandaxi_display"), atlas=require("yandaxi_atlas"),
-            controls=require("yandaxi_controls"),
+            controls=require("yandaxi_controls"), profile=require("yandaxi_profile"),
         })
     end)
     if not ok then vise.log("[Yandaxi] " .. tostring(reason)) end

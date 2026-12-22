@@ -12,7 +12,7 @@ PLUGIN = "plugins/yandaxi-locale.asi"
 FILES = ["INSTALL.txt", "LICENSE", "THIRD_PARTY_NOTICES.md", "scripts/yandaxi.luau"]
 FILES += [f"scripts/lib/yandaxi_{module}.luau" for module in (
     "game", "dispatch", "routes", "vehicle", "payments", "passenger", "models",
-    "phone", "places", "ride", "quality", "ui", "display", "atlas", "controls", "city",
+    "phone", "places", "ride", "quality", "ui", "display", "atlas", "controls", "city", "profile",
 )]
 MEDIA = "scripts/media/yandaxi/"
 FILES += [MEDIA + "pixel.png", MEDIA + "dev_ru.png", MEDIA + "dev_en.png", MEDIA + "atlas_trip.png"]

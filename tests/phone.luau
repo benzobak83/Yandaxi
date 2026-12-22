@@ -77,7 +77,9 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
     local host = {
         events = {
             on = function(name, cb)
-                if name == "Yandaxi.locale.response.v1" then
+                if name == "Yandaxi.focus.response.v1" then
+                    r.focus = cb
+                elseif name == "Yandaxi.locale.response.v1" then
                     r.setLanguage = cb
                 else
                     assert(name == "GTA6Wheel.buttons.v1")
@@ -85,7 +87,11 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
                 end
                 return 1
             end,
-            emit = function(name)
+            emit = function(name,token)
+                if name=="Yandaxi.focus.request.v1" then
+                    r.focus(not r.background and token)
+                    return 0
+                end
                 assert(name == "Yandaxi.locale.request.v1")
                 if language ~= false then r.setLanguage(language or "ru") end
                 return 0
@@ -267,6 +273,7 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
             return UI.draw(surface,view,...)
         end
         local inputs = {
+            profile=require("../scripts/lib/yandaxi_profile"),
             gameUI=game, phoneApp=app, phone=Phone, ui=render, ride=Ride, game=Game,
             random=sim.random, dispatch=sim.dispatch, glass=tracking and Glass, display=display,
             controls=if city then require("../scripts/lib/yandaxi_controls") else nil,
@@ -786,7 +793,7 @@ for _,profile in {{lang="ru"},{lang="ru",legacy="LA"},{lang="en",legacy="corrupt
         end,
         set=function(key,value)
             writes[key] = true
-            assert(not p.rendering and s.writes==1)
+            assert(not p.rendering and (s.writes==1 or value=="2:1:comfort:4:"))
             saved[key] = value
         end,
     }
@@ -831,7 +838,8 @@ for _,profile in {{lang="ru"},{lang="ru",legacy="LA"},{lang="en",legacy="corrupt
     assert(p.view.receipt.client==1 and p.view.receipt.regular==nil)
     assert(p.view.receipt.review=="great" and p.view.receipt.tip==1)
     assert(p.view.history[1]==p.view.receipt and p.view.count==1)
-    assert(reads.driver_ratings_v1 and writes.driver_ratings_v1 and saved.driver_ratings_v1=="45")
+    assert(reads.driver_ratings_v1 and not writes.driver_ratings_v1 and saved.driver_ratings_v1=="4")
+    assert(saved.driver_profile_v2=="2:2:comfort:45:" and saved.driver_profile_backup_v2=="2:1:comfort:4:")
     assert(not reads.regular_clients_v1 and not writes.regular_clients_v1)
     assert(saved.regular_clients_v1==profile.legacy)
     press(p,"A")
@@ -1159,14 +1167,18 @@ print("PASS search, immediate boarding, ride, continued search, manual cancel, i
 for _,keys in {false,true} do
     local p=rig()
     local s=p.sim
-    local value,saves="34",0
+    local value,saves="2:2:comfort:34:",0
+    local backup
     p.host.storage={
         get=function(key)
-            assert(key=="driver_ratings_v1")
+            if key=="driver_profile_backup_v2" then return backup end
+            assert(key=="driver_profile_v2")
             return value
         end,
         set=function(key,data)
-            assert(key=="driver_ratings_v1" and not p.rendering and s.writes==1)
+            assert(not p.rendering and s.writes==1)
+            if key=="driver_profile_backup_v2" then backup=data; return end
+            assert(key=="driver_profile_v2")
             saves+=1
             if keys then error("storage full") end
             value=data
@@ -1204,7 +1216,7 @@ for _,keys in {false,true} do
     local art="r_bill"
     local digits=p.digits
     assert(shows(p,art) and shows(p,"e04_star") and digits=="$34$32$25$34")
-    assert(saves==1 and value==(if keys then "34" else "345"))
+    assert(saves==1 and value==(if keys then "2:2:comfort:34:" else "2:3:comfort:345:"))
     press(p,"A")
     press(p,"DPAD_LEFT")
     press(p,"A")
@@ -1266,7 +1278,7 @@ for _,failed in {false,true} do
     press(p,"A")
     press(p,"DPAD_RIGHT")
     assert(shows(p,"e04_rating") and p.digits=="5,00" and s.writes==1 and s.balance==132)
-    assert(saved==(if failed then nil else "5"))
+    assert(saved==(if failed then nil else "2:1:comfort:5:"))
 end
 print("PASS failed profile read prevents writes, first-use nil allows saving")
 

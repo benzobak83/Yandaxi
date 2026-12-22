@@ -24,11 +24,12 @@ local function average(ratings)
     return sum/#ratings
 end
 
-local function new(quality, world, ratings, saveRatings, random, city)
+local function new(quality, world, ratings, saveRatings, random, city, profile)
+    if profile then ratings = profile.state.ratings end
     ratings = ratings or ""
     return {world=world, quality=quality, radius=world.radius, offerDuration=OFFER,
         phase="home", id=0, income=0, amount=32, remaining=0,
-        city=city, dev={experimental=true}, demand=1, multiplier=1, locked=false,
+        city=city, profile=profile, dev={experimental=true}, demand=1, multiplier=1, locked=false,
         urgent=false,
         ratings=ratings, rating=average(ratings), saveRatings=saveRatings, random=random or math.random,
         history={}, count=0, cursor=1, sound=true, economy=false}
@@ -97,10 +98,22 @@ function Ride.reset(r, stale)
         end
         r.world.release()
     end
-    local fresh = new(r.quality,r.world,r.ratings,r.saveRatings,r.random,r.city)
-    fresh.dev = r.dev
+    local fresh = new(r.quality,r.world,r.ratings,r.saveRatings,r.random,r.city,r.profile)
+    fresh.dev, fresh.sound = r.dev, r.sound
     table.clear(r)
     for k,v in fresh do r[k] = v end
+end
+
+function Ride.resetProfile(r)
+    if r.phase~="home" or r.tab~="profile" or not r.profile then return false end
+    if not r.profile.reset(true,true) then
+        r.resetFailed = true
+        return false
+    end
+    r.ratings, r.rating, r.resetFailed = "",nil,nil
+    r.history, r.receipt, r.count, r.cursor, r.income = {},nil,0,1,0
+    r.reason, r.caption = nil,nil
+    return true
 end
 
 local function assess(r)
@@ -188,7 +201,10 @@ local function settle(r,player)
         table.insert(r.history,1,receipt)
         if #r.history > 30 then table.remove(r.history) end
     end
-    if stars then
+    if r.profile then
+        r.profile.record(receipt)
+        r.ratings, r.rating = r.profile.state.ratings, r.profile.state.rating
+    elseif stars then
         r.ratings = string.sub(r.ratings..stars,-100)
         r.rating = average(r.ratings)
         if r.saveRatings then pcall(r.saveRatings,r.ratings) end
@@ -633,8 +649,8 @@ end
 
 return function(quality)
     local controller = table.clone(Ride)
-    function controller.new(world, ratings, saveRatings, random, city)
-        return new(quality, world, ratings, saveRatings, random, city)
+    function controller.new(world, ratings, saveRatings, random, city, profile)
+        return new(quality, world, ratings, saveRatings, random, city, profile)
     end
     return controller
 end
