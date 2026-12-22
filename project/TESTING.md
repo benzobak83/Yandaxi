@@ -28,7 +28,7 @@ python project/check.py --dispatch --record
 Для текущего локального архива. Для другой версии заменить имя файла. Запускать installer.py только на проверенной собственной сборке, поскольку тест выполняет установщик из архива во временных каталогах.
 
 ```powershell
-$zip = 'dist/Yandaxi-0.4.6-beta.2.zip'
+$zip = 'dist/Yandaxi-0.5.0-career.1.zip'
 python project/check.py --zip $zip --record
 if ($LASTEXITCODE -eq 0) { python tests/installer.py $zip }
 python project/check.py --zip $zip --installed --record

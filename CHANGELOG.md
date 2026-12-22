@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-career.1 · Local driver career build
+
+- Follow the assigned passenger beyond the pickup zone. The original 30-second deadline still applies.
+- The first borderline turn prompts a warning. A repeat or slide can reduce the rating.
+- Vehicle condition, verified model and driver experience determine tariff eligibility. Profile reset requires confirmation and a three-second hold.
+
 ## 0.4.6-beta.2 · Passengers Come to Life
 
 - Passengers can wait at the pickup up to 280 metres ahead. The roster grows from 8 to 24, with local outfit choices, fewer repeats and varied waiting behaviour.

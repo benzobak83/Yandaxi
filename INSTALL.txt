@@ -1,4 +1,4 @@
-YANDAXI TAXI 0.4.6-beta.2   |   Windows x64   |   GTA VI 1.0.2.1
+YANDAXI TAXI 0.5.0-career.1   |   Windows x64   |   GTA VI 1.0.2.1
 
 РУССКИЙ
 
@@ -29,7 +29,9 @@ YANDAXI TAXI 0.4.6-beta.2   |   Windows x64   |   GTA VI 1.0.2.1
 чтобы освободить место для его появления. С первой остановки в зоне
 подачи на посадку даётся 30 секунд. Оставьте проход к передней
 пассажирской двери. Если посадка не удалась, клиент попробует
-другое свободное место. При отмене по таймеру оплаты нет.
+другое свободное место. После начала подхода можно выехать из зоны
+и остановиться в пределах 12 м от пассажира. Таймер не начнётся заново.
+При отмене по таймеру оплаты нет.
 
 Если вы вышли из машины во время поездки, вернитесь за руль той же
 машины до конца отсчёта в 30 секунд. Пересадка в другую машину отменяет
@@ -41,19 +43,27 @@ YANDAXI TAXI 0.4.6-beta.2   |   Windows x64   |   GTA VI 1.0.2.1
 После оплаты поиск продолжится сам. Чтобы уйти с линии,
 откройте Yandaxi Taxi и нажмите Enter / A на чеке или Delete / X во время поиска.
 
-Спрос в районе подачи может повысить цену в 1,5–3 раза.
-Сумма на карточке уже учитывает спрос. Чаевые от $1 до $10
-возможны сверх неё. Чем выше оценка поездки, тем больше шанс получить чаевые.
-Отзыв виден в чеке и в разделе «Доход».
+Тариф зависит от машины, её состояния и допуска водителя. Сумма появится
+после высадки. В разделе «Доход» можно проверить расчёт и чаевые ($1–10
+до бонуса за срочность). Первый пограничный поворот вызовет просьбу
+ехать мягче. За повтор или занос можно потерять звезду.
+
+Для Комфорта+ нужны 25 полных оплаченных рейсов и рейтинг выше 3,00,
+для Бизнеса — 50 рейсов и выше 3,50. Доступ закрывается при снижении
+до 2,80 и 3,20 соответственно. Старые оценки дают начальный стаж до 100.
+Вне линии откройте профиль и нажмите ↓. Выберите сброс кнопкой E / →,
+отпустите кнопки и удерживайте Enter / A / × три секунды. Отпускание
+прервёт сброс. Сбросятся рейтинг, стаж, допуски, история и статистика
+смены всех персонажей. Деньги и настройки сохранятся.
 
 Все эксперименты уже включены. Чтобы изменить их, в профиле
 нажмите Q и E вместе или ↑ на крестовине. Выбирайте строку
 клавишами Q / E или ← / →, меняйте Enter / A, сбрасывайте Delete / X.
 Backspace / B возвращает в профиль. Настройки действуют в этой сессии.
 Сброс включает дальние поездки, цену по пути и рейтингу,
-ограничение Комфорта по машине и срочные заказы. Они влияют на
+автоматический тариф и срочные заказы. Они влияют на
 игровые деньги. Расстояния пока приблизительные. Если путь неизвестен,
-действуют обычные цены со спросом и без таймера. До принятия заказа
+действует ставка $46,80 × тариф × спрос без таймера. До принятия заказа
 нажмите Q / ←, чтобы снять срочность. Если успеете остановиться у цели
 до конца отсчёта, получите 5 звёзд, а выпавшие чаевые умножатся на 3–10.
 В срочной поездке манёвры и скорость не снижают оценку. При опоздании
@@ -92,7 +102,9 @@ as you approach. For nearby pickups with the entire area in view, turn the camer
 to leave room for the passenger to appear off screen. Boarding has a single
 30-second limit from the first stop in the pickup zone. Leave room at the
 front passenger door. If entry fails, the passenger tries another available
-seat. A timeout cancels the order without payment.
+seat. Once the passenger starts walking, you can leave the pickup zone
+and stop within 12 m of them. The deadline stays the same. A timeout
+cancels the order without payment.
 
 If you step out mid-trip, return to the same driver's seat before the
 30-second countdown ends. Switching vehicles cancels the ride. Rush time
@@ -104,18 +116,26 @@ fare and one star with no tip or rush bonus.
 Orders resume after payment. To go offline, open Yandaxi Taxi and
 press Enter / A on the receipt or Delete / X while searching.
 
-Demand at pickup can raise the fare by 1.5 to 3 times. The offer
-already includes this increase. Tips of $1 to $10 are extra.
-A higher trip rating increases the chance of a tip. See passenger
-feedback on the receipt and in Earnings.
+Your vehicle, its condition and your driver level determine the tariff.
+See your payment after drop-off. Earnings shows the calculation and tips
+($1 to $10 before the rush bonus). The first borderline turn prompts a
+warning. A repeat or a slide can cost a star.
+
+Comfort+ needs 25 fully paid trips and a rating above 3.00. Business
+needs 50 and above 3.50. Access ends at 2.80 and 3.20 respectively.
+Previous ratings count as up to 100 initial trips. While offline, open
+Profile and press Down. Select reset with E / Right, release all buttons,
+then hold Enter / A / × for three seconds. Release to cancel. This clears
+ratings, experience, access, history and shift totals for all characters.
+Money and settings stay intact.
 
 All experiments are on by default. In Profile press Q and E
 together or D-pad Up. Use Q / E or Left / Right to select, Enter / A to
 change, Delete / X to reset and Backspace / B to return. Settings last
 for this session. Reset re-enables long trips, distance and rating
-pricing, vehicle eligibility for Comfort and rush trips. They affect
+pricing, automatic tariffs and rush trips. They affect
 in-game money. Distances are approximate. If no path is available, the
-standard fare with demand applies without a timer. Press Q / Left before
+fare is $46.80 × tariff × demand without a timer. Press Q / Left before
 accepting to remove urgency. Stopping at the destination on time earns
 five stars and multiplies any tips by 3 to 10. Speed and sharp turns do
 not lower rush ratings. If late, damage counts and the fare stays intact.
