@@ -527,11 +527,11 @@ local function install(host, deps)
                 screen.hud(UI,ride,pad,language,"caption")
             end
         end
-        if ui.draw_line and ride.phase=="board" and ride.distance and not ride.confirm
+        if (screen or ui.draw_line) and ride.passenger and (ride.phase=="pickup" or ride.phase=="board") and not ride.confirm
             and (hint or (safe and Phone.visible(state))) then
-            local ok,pin = pcall(ride.world.passengerMarker,ride.distance)
+            local ok,pin = pcall(ride.world.passengerMarker)
             if ok then passengerMarker=pin end
-            if screen and not hudLive and passengerMarker and folded then
+            if screen and (not hudLive or not ui.draw_line) and passengerMarker and folded then
                 screen.hud(UI,ride,pad,language,"marker",passengerMarker)
             end
         end

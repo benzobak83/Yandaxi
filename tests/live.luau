@@ -113,6 +113,8 @@ local function start(host, Game, Ride, allowMission, scenario, seed, tipRoll)
         end
         local function isolatedResolve(name)
             if name=="VISE::_ADD_CASH" then return true end
+            -- The isolated NPC test deliberately has no map-marker capability.
+            if name=="MAP::REMOVE_BLIP" or name=="MAP::BLIP_ADD_FOR_ENTITY" then return false end
             checkNative(name)
             return native.resolve(name)
         end

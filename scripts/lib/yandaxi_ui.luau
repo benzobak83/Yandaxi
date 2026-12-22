@@ -236,11 +236,14 @@ function UI.passengerMarker(ui:any,pin:any)
     local k=math.clamp(h/1080,0.8,2)
     local r,g,b=1,0.84,0.04
     local x,y=pin.x*w,pin.y*h
-    for _,side in {-1,1} do
-        ui.draw_line(x+side*10*k,y-9*k,x,y,0.05,0.05,0.06,0.94,8*k)
-    end
-    for _,side in {-1,1} do
-        ui.draw_line(x+side*10*k,y-9*k,x,y,r,g,b,1,4*k)
+    local dx,dy=pin.dx or 0,pin.dy or 1
+    for _,outline in {true,false} do
+        for _,side in {-1,1} do
+            local left = x+(side*10*dy-9*dx)*k
+            local top = y-(side*10*dx+9*dy)*k
+            if outline then ui.draw_line(left,top,x,y,0.05,0.05,0.06,0.94,8*k)
+            else ui.draw_line(left,top,x,y,r,g,b,1,4*k) end
+        end
     end
 end
 
