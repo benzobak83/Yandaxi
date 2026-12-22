@@ -346,6 +346,12 @@ local function pickup(index, meters, timer, bike)
     if bike then s.bike,s.notCar,s.seats=true,true,1 end
     function s.host.native.call(name,sig,a,b,...)
         if name=="MISC::GET_GAME_TIMER" then return s.timer end
+        if name=="PATH::NAVMESH_REQUEST_PATH" and s.probes then
+            s.probes+=1
+            local id=s.call(name,sig,a,b,...)
+            if s.bend then table.insert(s.nav,2,s.bend) end
+            return id
+        end
         if name=="MISC::GET_RAIN_LEVEL" then
             s.weather+=1
             return s.rain
@@ -516,6 +522,75 @@ for i,expected in {0xC6315488,0xA98783F1,false,false} do
     assert(s.releases==1 and not s.kept)
 end
 print("PASS independent waiting choices, missing scenario fallback and approach interruption")
+
+local function doorWalk(bend)
+    local s,r=pickup(30,120)
+    s.range(0)
+    s.fx,s.fy=s.x+10,s.y+0.6
+    s.probes=0
+    if bend then s.bend={s.x+6,s.y+3.6,s.z} end
+    s.tick()
+    assert(r.boardStage=="walk" and s.probes==1 and #s.walks==1 and not s.nav)
+    return s,r
+end
+
+do
+    local s,r=doorWalk()
+    -- Same door and level, but the passenger jumped to the other side of a fence.
+    s.fx,s.fy,s.fence=s.target,s.targetY+0.8,true
+    s.tick(0.125)
+    assert(r.boardStage=="blocked" and #s.entered==0 and s.probes==2)
+    assert(s.pathStart[1]==s.fx and s.pathStart[2]==s.fy and not s.nav)
+    for _=1,7 do s.tick(0.125) end
+    assert(s.probes==2 and #s.walks==1 and r.boardRemaining==29)
+    s.fence=false
+    s.tick(0.125)
+    assert(s.probes==3 and #s.entered==1 and s.claims==1)
+end
+do
+    local s,r=doorWalk()
+    s.navPending=true
+    s.fx,s.fy=s.target,s.targetY
+    s.tick()
+    assert(r.boardStage=="checking" and s.nav and #s.entered==0)
+    s.tick(29.75)
+    assert(r.phase=="home" and r.reason=="blocked" and not s.nav and s.writes==0 and #s.entered==0)
+end
+do
+    local s,r=doorWalk(true)
+    local clears=s.clears
+    -- Walk along both legs of a detour, including the turn 3 m off the direct line.
+    for _,point in {{s.x+6,s.y+3.6},{s.target,s.targetY}} do
+        local x,y=s.fx,s.fy
+        for i=1,14 do
+            s.fx,s.fy=x+(point[1]-x)*i/14,y+(point[2]-y)*i/14
+            s.tick()
+            if r.entering then break end
+            assert(s.clears==clears)
+        end
+    end
+    assert(s.probes==1 and #s.walks==1 and #s.entered==1)
+end
+do
+    local s,r=doorWalk()
+    s.fence=true
+    for _=1,8 do
+        s.fy+=0.375
+        s.tick()
+    end
+    assert(r.boardStage=="blocked" and s.probes==2 and #s.entered==0)
+end
+do
+    local s=doorWalk()
+    for i=1,16 do
+        s.fx=s.x+(if i%2==1 then 5 else 10)
+        s.tick(0.0625)
+    end
+    assert(s.probes==2 and #s.entered==0)
+    s.tick(0.0625)
+    assert(s.probes==3 and s.pathStart[1]==s.fx and #s.walks==3)
+end
+print("PASS passenger jumps, blocked and pending rechecks, 30 s limit, normal detour and gradual drift")
 
 for _,vehicle in {"van","bikeLeft","bikeRight"} do
     for _,weather in {"dry","rain","unknown","invalid"} do

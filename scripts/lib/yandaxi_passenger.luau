@@ -8,6 +8,7 @@ type Stage = {
     hint:Point?, wait:Point?, opposite:boolean?, point:Point?, target:Point?, car:Point?,
     path:number?, pathSeat:number?, blockedDoor:number?, since:number?, toCab:boolean?,
     blip:number?, marked:boolean?, doorTarget:Point?, doorRetry:number?, approaching:boolean?,
+    doorRoute:{Point}?, recheckAfter:number?,
     walking:boolean?, activity:("idle" | "face" | "walk")?, reason:string?, logged:boolean?,
 }
 
@@ -206,6 +207,7 @@ return function(world, api, vehicle, routes, models)
     function world.endApproach()
         if not stage then return end
         clearPath()
+        stage.doorRoute=nil
         local id=stage.blip
         stage.blip,stage.marked=nil,nil
         if id then
@@ -290,7 +292,7 @@ return function(world, api, vehicle, routes, models)
 
     -- The solver can omit the origin, including a one-point direct walk.
     -- Count the omitted leg in full instead of rejecting its first waypoint.
-    local function reachable(id,a,b,boarding)
+    local function reachable(id,a,b,doorRoute: {Point}?)
         if not call("PATH::_NAVMESH_REQUESTED_PATH_WAYPOINTS_FOUND","i32->b",id) then return status("no footpath") end
         local n = call("PATH::_NAVMESH_REQUESTED_PATH_NUM_WAYPOINTS","i32->i32",id)
         if n<1 or n>64 then return status("invalid waypoint count") end
@@ -298,11 +300,12 @@ return function(world, api, vehicle, routes, models)
         for i=0,n-1 do
             local x,y,z = call("PATH::_NAVMESH_REQUESTED_PATH_WAYPOINT_BY_INDEX","i32,i32->v3",id,i)
             local p = {x=x,y=y,z=z}
-            if math.abs(z-(if boarding then b.z else pickup.z))>2 then return status("different level") end
+            if math.abs(z-(if doorRoute then b.z else pickup.z))>2 then return status("different level") end
+            if doorRoute then table.insert(doorRoute,p) end
             length += distance(last,p)
             last = p
         end
-        local tolerance=if boarding then 1 else 3
+        local tolerance=if doorRoute then 1 else 3
         if not (math.abs(last.z-b.z)<=1.5 and distance(last,b)<=tolerance and length+distance(last,b)<=distance(a,b)+9) then
             return status("walk detour or endpoint")
         end
@@ -398,7 +401,7 @@ return function(world, api, vehicle, routes, models)
         local q,id = stage.point,stage.path
         local state = call("PATH::_NAVMESH_REQUESTED_PATH_QUERY_STATUS","i32->i32",id)
         if state==2 and now-stage.since<2 then return status("path pending") end
-        local ok = state==1 and reachable(id,q,stage.target,false)
+        local ok = state==1 and reachable(id,q,stage.target,nil)
         clearPath()
         stage.retry=stage.since+1.1
         if not ok then
@@ -779,6 +782,7 @@ return function(world, api, vehicle, routes, models)
     function world.pauseApproach()
         clearPath()
         stage.doorTarget,stage.doorRetry=nil,nil
+        stage.doorRoute,stage.recheckAfter=nil,nil
         if stage.approaching and world.readyToBoard() then
             call("TASK::CLEAR_PED_TASKS","h,b->",fare,false)
             stage.approaching=false
@@ -790,16 +794,43 @@ return function(world, api, vehicle, routes, models)
             or distance(stage.doorTarget,door(seat,if vehicle.isBike() then position(fare) else nil))>0.75)
     end
 
+    local function followsRoute(route,p,now)
+        -- Allow a metre of jitter plus a brisk walk, but recheck large jumps
+        -- even along the route or across a long frame.
+        if distance(stage.point,p)>math.min(3,1+3*(now-stage.since)) then return false end
+        -- Check the actual bends, including the leg to the first waypoint.
+        for i=2,#route do
+            local a,b=route[i-1],route[i]
+            local x,y,z=b.x-a.x,b.y-a.y,b.z-a.z
+            local dx,dy,dz=p.x-a.x,p.y-a.y,p.z-a.z
+            local length2=x*x+y*y+z*z
+            local t=if length2==0 then 0 else math.clamp((dx*x+dy*y+dz*z)/length2,0,1)
+            if (dx-t*x)^2+(dy-t*y)^2+(dz-t*z)^2<=1.5^2 then return true end
+        end
+        return false
+    end
+
     function world.doorPath(player,seat,now,retry)
         if retry or world.doorMoved(seat) then world.pauseApproach() end
         if stage.doorRetry and now<stage.doorRetry then return false end
         local p=position(fare)
+        if stage.doorRoute and not followsRoute(stage.doorRoute,p,now) then
+            -- Stop the stale walk immediately. Repeated displacements share
+            -- the same one-second backoff as a refused path.
+            local nextProbe=math.max(now,stage.recheckAfter or 0)
+            world.pauseApproach()
+            stage.doorRetry,stage.recheckAfter=nextProbe,nextProbe+1
+            if now<nextProbe then return false end
+        end
         local target=stage.doorTarget or door(seat,p)
         if math.abs(p.z-target.z)>1.5 then
             world.pauseApproach()
             return false
         end
-        if stage.doorTarget and not stage.path then return true,false end
+        if stage.doorRoute then
+            stage.point,stage.since=p,now
+            return true,false
+        end
         if not stage.path then
             local id=optional("PATH::NAVMESH_REQUEST_PATH","h,v3,v3,i32->i32",player,
                 p.x,p.y,p.z,target.x,target.y,target.z,1)
@@ -812,10 +843,16 @@ return function(world, api, vehicle, routes, models)
         end
         local state=optional("PATH::_NAVMESH_REQUESTED_PATH_QUERY_STATUS","i32->i32",stage.path)
         if state==2 and now-stage.since<2 then return nil end
-        local ok,valid
-        if state==1 then ok,valid=pcall(reachable,stage.path,stage.point,stage.doorTarget,true) end
+        if state==1 and distance(stage.point,p)<=1 then
+            local route={stage.point}
+            local ok,valid=pcall(reachable,stage.path,stage.point,stage.doorTarget,route)
+            if ok and valid then
+                clearPath()
+                stage.doorRoute,stage.point,stage.since=route,p,now
+                return true,true
+            end
+        end
         clearPath()
-        if state==1 and ok and valid and distance(stage.point,p)<=1 then return true,true end
         stage.doorTarget,stage.doorRetry=nil,now+1
         return false
     end
