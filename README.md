@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/benzobak83/Yandaxi/releases/download/v0.4.6-beta.2/Yandaxi-0.4.6-beta.2.zip">Download for Windows</a></strong> ·
+  <strong><a href="https://github.com/benzobak83/Yandaxi/releases/download/v0.4.6-beta.2/Yandaxi-0.4.6-beta.2.zip">Download 0.4.6-beta.2 for Windows</a></strong> ·
   <a href="#install-in-three-steps">Installation</a> ·
   <a href="https://benzobak83.github.io/Yandaxi/">Website</a> ·
   <a href="https://benzobak83.github.io/Yandaxi/demo/?lang=en">Browser demo</a> ·
@@ -16,8 +16,41 @@
 **Yandaxi Taxi** is a taxi driver mod for GTA VI story mode. Take fares on your in-game phone, drive your own car or motorcycle and earn tips for a smooth ride.
 
 <p align="center">
-  <strong>362</strong> stops &nbsp; · &nbsp; <strong>24</strong> passenger models &nbsp; · &nbsp; Up to <strong>3×</strong> demand &nbsp; · &nbsp; Tips up to <strong>$100</strong>
+  <strong>362</strong> stops &nbsp; · &nbsp; Up to <strong>3×</strong> demand &nbsp; · &nbsp; Tips up to <strong>$100</strong>
 </p>
+
+## Driver career in 0.5.0
+
+> **In development.** This section covers build `0.5.0-career.9`. The [0.4.6-beta.2 download](#install-in-three-steps) does not include driver careers yet.
+
+**City** shows your vehicle, its class, your next fare class and your shift earnings. The app picks the highest fare class that both you and your vehicle qualify for. For example, a Comfort+ driver earns Comfort+ fares in a Business car.
+
+The catalog covers 160 models across four classes — Economy, Comfort, Comfort+ and Business. Dirt and damage leave your fare class unchanged. You need a working vehicle to take an order.
+
+**Daily bonus.** Accept your first order to start the 24-hour in-game clock. Finish 20 fully paid trips within that time to earn **$1,000** with your twentieth fare. City shows how many trips you still need and the deadline. Cancelling an order or going offline keeps your progress.
+
+**Profile** shows your trip count, rating and how to keep your current tier or unlock the next one. Only fully paid trips to the destination count toward your tier. Your rating uses up to 100 recent scores. All characters share one driver profile.
+
+| Driver tier | Trips to unlock | Rating to unlock | Rating to keep |
+|---|---:|---:|---:|
+| Comfort | 0 | None required | None required |
+| Comfort+ | 50 | Above 3.00 | Above 2.80 |
+| Business | 100 | Above 3.50 | Above 3.20 |
+
+**Offers and payment.** Check the pickup distance and trip length before you accept. The Accept button turns purple when demand is high. You can take a rush order with its deadline or skip it. The receipt shows your payout after drop-off. Open **Income** to review the calculation and tips.
+
+<details>
+<summary><b>Order alerts and restarting your career</b></summary>
+
+Go offline and open **Profile**. Press **Enter / A / ×** to turn the new order sound on or off.
+
+**Restart career** clears the rating, trip count, driver tiers, receipts and shift statistics for all characters. You keep your money and settings. Restarting cannot earn you a second bonus for the same day.
+
+Press **↓** to open the confirmation screen. Select reset with **E / →**, release the buttons, then hold **Enter / A / ×** for three seconds. Release early to cancel.
+
+[Instructions for the development build](INSTALL.txt)
+
+</details>
 
 ## Your passenger can be waiting when you pull up
 
@@ -29,11 +62,11 @@ Once the street loads and there’s a clear walking route, your passenger can ap
 
 <br clear="all">
 
-You’ll meet more beachgoers along the coast and workers near warehouses. When it rains, passengers are more likely to hurry to your car.
+Version 0.4.6-beta.2 has 24 passenger models. The career branch draws from 269 candidates based on pickup location, time of day and outfit availability. Expect more office workers near banks and more passengers in sportswear near gyms.
 
 ## From offer to receipt on your in-game phone
 
-Check the pickup distance, trip length and guaranteed fare before you accept. Here’s one ride from **24/7 to Starlet Motel** with the app set to Russian.
+These **0.4.6-beta.2** screenshots follow a ride from **24/7 to Starlet Motel** with the app set to Russian. In this version the offer shows both distances and the fare before tips.
 
 <p align="center">
   <img width="32%" src="assets/readme/phone-offer.jpg" alt="Offer for $36, about 488 m to pickup and 1.8 km to the motel">
@@ -52,7 +85,7 @@ Check the pickup distance, trip length and guaranteed fare before you accept. He
 
 Tap **Go online** and put your phone away. New offers appear in the bottom right. You have **15 seconds** to accept with **Enter / A / ×** or skip with **Delete / X / □**.
 
-![An offer for $38 with the phone closed, about 891 m to pickup and a 2.1 km trip](assets/readme/offer-hud.jpg)
+![A $38 offer in 0.4.6-beta.2 with the phone closed, about 891 m to pickup and a 2.1 km trip](assets/readme/offer-hud.jpg)
 
 A yellow prompt shows how far you are from pickup.
 
@@ -64,8 +97,8 @@ Once your passenger gets in, the GPS switches to their destination. After drop-o
 
 ## Which fare will you take next?
 
-- 📈 **Local demand.** Rain and rush hour can raise fares. The offer already includes the local multiplier.
-- ⏱ **Rush fares.** Stop at the destination in time and complete the ride for five stars and a chance at a larger tip. Prefer a relaxed drive? Remove the deadline before accepting.
+- 📈 **Local demand.** Rain and rush hour can raise fares. The local multiplier applies automatically.
+- ⏱ **Rush fares.** Stop at the destination in time and complete the ride for five stars and a chance at a larger tip.
 - 🏍 **Cars and motorcycles.** A two-seater works too. You just need a free passenger seat.
 - 💬 **Passenger reactions.** Riders greet you, react to impacts and may ask to get out after two serious crashes. Pull over safely to collect a partial fare.
 - 🚶 **30 seconds to get back.** Once your passenger is on board, you can step out briefly. Get back behind the wheel of the same vehicle to keep the trip. The rush timer keeps running.
@@ -82,7 +115,7 @@ Once your passenger gets in, the GPS switches to their destination. After drop-o
 
 **Make a separate save before your first trip.** This beta pays your character in-game money.
 
-[Release files and SHA-256](https://github.com/benzobak83/Yandaxi/releases/tag/v0.4.6-beta.2) · [Settings and controls](INSTALL.txt)
+[Release files and SHA-256](https://github.com/benzobak83/Yandaxi/releases/tag/v0.4.6-beta.2) · [Instructions for 0.4.6-beta.2](https://github.com/benzobak83/Yandaxi/blob/v0.4.6-beta.2/INSTALL.txt)
 
 ## Driver’s guide
 
@@ -113,14 +146,17 @@ To switch languages, run **Install.cmd** again and complete the installation. Wi
 | Go online, accept, confirm | Enter | A | × |
 | Close or go back | Backspace | B | ○ |
 | Skip, go offline or take another order | Delete | X | □ |
-| Open Earnings or Profile from Home | Q / E | ← / → | ← / → |
-| Change class or browse receipts | Q / E | ← / → | ← / → |
-| Remove the deadline before accepting | Q | ← | ← |
+| Open receipts or Profile from the home screen | Q / E | ← / → | ← / → |
+| Browse receipts | Q / E | ← / → | ← / → |
 | Open session settings from Profile | Q + E | ↑ | ↑ |
-| In Profile, toggle or play the alert | Enter / Delete | A / X | × / □ |
+| Toggle the new order sound in Profile | Enter | A | × |
 | Cancel an accepted order | Delete twice | X twice | □ twice |
+| 0.4.6-beta.2 only · Change class in Profile | Q / E | ← / → | ← / → |
+| 0.4.6-beta.2 only · Remove the deadline before accepting | Q | ← | ← |
+| 0.4.6-beta.2 only · Preview the alert in Profile | Delete | X | □ |
+| 0.5.0 only · Open reset confirmation in Profile | ↓ | ↓ | ↓ |
 
-Arrows mean the D-pad. Release the button between presses. In the cancellation dialog, press Enter, A or × to continue driving.
+On a controller, arrows mean the D-pad. Release the button between presses. In the cancellation dialog, press Enter, A or × to continue driving.
 
 </details>
 
@@ -128,7 +164,7 @@ Arrows mean the D-pad. Release the button between presses. In the cancellation d
 <summary><b>Orders, ratings and custom alerts</b></summary>
 
 - Searches take 2–10 seconds. You still get an offer if the game can’t calculate a route. A `~` marks an estimated pickup distance. Dispatch avoids the last four routes, including reverse trips.
-- Choose your class in Profile. Passenger distance, driver rating and demand affect the fare. Some vehicles qualify for Economy only. Without a measured route, Economy pays $24 and Comfort pays $32, adjusted for demand.
+- Trip length, fare class, driver rating and demand affect the fare. If the route length is unknown, **0.4.6-beta.2** pays $24 for Economy or $32 for Comfort before demand. In **0.5.0**, the $46.80 base rate for an unknown route is multiplied by fare class and demand. Your rating has no effect on that rate and there is no deadline.
 - On ordinary trips, new damage, sustained skids, hard turns and driving over 120 km/h for three seconds can cost stars. Tips range from $1 to $10. On-time rush trips multiply any tip by 3–10.
 - Earnings shows 30 recent paid trips. Switching characters or restarting the script clears that history. Your rating uses up to 100 recent scores across all characters.
 - Replace `scripts/media/yandaxi/order.wav` with a 16-bit mono PCM WAV at 44.1 kHz to change the chime.
@@ -140,7 +176,7 @@ Arrows mean the D-pad. Release the button between presses. In the cancellation d
 
 - **No icon.** Reopen the phone and check for a free app slot. Check `scripts/yandaxi.luau` and the overlay setting. In `vise.log`, search for `[Yandaxi]`. The entry `tile registered` confirms the app requested a slot. If you see `grid full`, free up a slot.
 - **No route after accepting a ride.** Check whether another taxi mod is using GPS slot 3.
-- **No passenger.** Stay parked within 16 m of pickup. Leave the front passenger door clear. Turn the camera if the entire area is in view. Boarding and retries share 30 seconds from the first stop.
+- **No passenger.** Stop within 16 m of pickup. Leave the front passenger door clear. Turn the camera if the entire area is in view. In **0.5.0**, once the passenger starts walking, you can leave the pickup zone and stop within 12 m of them. Boarding and retries share 30 seconds from the first stop.
 - **Payment unconfirmed.** Check BuckMe and cash. Yandaxi Taxi skips a second attempt to avoid paying twice.
 
 </details>
@@ -148,7 +184,9 @@ Arrows mean the D-pad. Release the button between presses. In the cancellation d
 <details>
 <summary><b>Update or uninstall</b></summary>
 
-Close the game. To update, run **Install.cmd** from the new extracted ZIP. It keeps your alert sound and rating. To uninstall, delete `plugins/yandaxi-locale.asi`, `plugins/yandaxi-locale.ini`, `scripts/yandaxi.luau`, the `scripts/lib/yandaxi_*.luau` files and `scripts/media/yandaxi/`. Keep `scripts/.data/yandaxi.json` to retain your rating. Money earned stays in your save.
+Close the game. To update, run **Install.cmd** from the new extracted ZIP. It keeps your alert sound and rating. When you first upgrade from 0.4.6 to 0.5.0, your saved ratings give you one starting trip each, up to 100 trips.
+
+To uninstall, delete `plugins/yandaxi-locale.asi`, `plugins/yandaxi-locale.ini`, `scripts/yandaxi.luau`, the `scripts/lib/yandaxi_*.luau` files and `scripts/media/yandaxi/`. Keep `scripts/.data/yandaxi.json` to retain your rating and career progress. Money earned stays in your save.
 
 </details>
 
