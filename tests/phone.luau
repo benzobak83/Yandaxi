@@ -4,6 +4,12 @@ local Ride = require("./controller")
 local create = require("./fake_world")
 local Phone = require("../scripts/lib/yandaxi_phone")
 local UI = require("../scripts/lib/yandaxi_ui")
+local function driverKey(u,v)
+    for name,c in UI.driverCells do
+        if math.round(u*2048)==c[1] and math.round(v*2048)==c[2] then return name end
+    end
+    error("unrecognized driver sprite")
+end
 local Glass = require("../scripts/lib/yandaxi_glass")
 local install = require("../scripts/yandaxi")
 local CHANNEL, ACTION, CLOSE, BACK = 0xC44A10D7, 0xB841988C, 0xDE4D21CB, 0x728E4B44
@@ -198,7 +204,13 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
             available = function() return r.overlay end,
             viewport_size = function() return r.width, r.height end,
             draw_image = function(path, x, y, w, h, _, _, _, alpha)
-                if path:match("/digits%.png$") then
+                if path:find("/atlas_driver_",1,true) then
+                    assert(r.clip==1)
+                    local key=driverKey((r.clipLeft-x)/w,(r.clipTop-y)/h)
+                    local dir=if path:find("_ru.png",1,true) then "media/yandaxi/" else "media/yandaxi/en/"
+                    path=dir..key..".png"
+                    if key=="msg_turn" or key=="msg_speed" or key=="msg_damage" then r.reaction=path end
+                elseif path:match("/digits%.png$") then
                     assert(r.clip == 1 and math.abs(w/r.clipWidth - 17) < 0.001)
                     assert(x <= r.clipLeft+0.001 and x+w >= r.clipLeft+r.clipWidth-0.001)
                     r.draws += 1
@@ -216,19 +228,14 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
                 else
                     onScreen(x, y, w, h)
                 end
-                if path:find("/reaction_",1,true) then
-                    r.reaction=path
-                    r.reactionAlpha=alpha
-                    assert(x>=20 and x<=34 and y==803 and w==400 and h==58)
-                else
-                    table.insert(r.images, path)
-                end
+                table.insert(r.images,path)
                 return not r.missing
             end,
             measure_text = function(t) return #t*5,20 end,
             draw_text = function(_,_,t) r.reaction=t end,
             draw_rect = function(x,y,w,h,...)
-                if r.clip==1 and math.abs(w/h-209/70)<0.001 then r.bar=r.clipWidth end
+                if h<3 and h>1 then r.bar=w end
+                if r.reaction and h==4 then r.reactionProgress=w/370 end
                 onScreen(x,y,w,h,...)
             end,
             draw_line = function(x,y,x2,y2,red,green,blue)
@@ -306,22 +313,22 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
     return r
 end
 
-local home, offer = "media/yandaxi/v2_home.png", "media/yandaxi/r_offer.png"
+local home, offer = "media/yandaxi/home.png", "media/yandaxi/phoneOrder.png"
 for _, locale in {"ru","en"} do
     local h = rig(locale,true)
-    local dir = if locale=="ru" then "media/yandaxi/glass/" else "media/yandaxi/en/glass/"
+    local dir = if locale=="ru" then "media/yandaxi/" else "media/yandaxi/en/"
     h.init()
     h.launch, h.keys.ENTER = 42,true
-    assert(h.step()==dir.."v2_home.png" and h.cancels==0)
-    assert(h.step()==dir.."v2_home.png" and h.digits=="$0")
+    assert(h.step()==dir.."home.png" and h.cancels==0,table.concat(h.logs," ")..table.concat(h.images," "))
+    assert(h.step()==dir.."home.png" and h.digits:sub(-2)=="$0",h.digits..table.concat(h.images," "))
     h.keys.ENTER=false
     h.step()
     h.keys.ENTER=true
-    assert(h.step()==dir.."v2_search.png")
+    assert(h.step()==dir.."home.png")
     h.keys.ENTER=false
-    assert(h.step(2000)==dir.."r_offer.png" and #h.labels==2)
+    assert(h.step(2000)==dir.."phoneOrder.png" and #h.labels==2)
     h.keys.ENTER=true
-    assert(h.step()==dir.."r_pickup.png")
+    assert(h.step()==dir.."glass/r_pickup.png")
     h.keys.ENTER,h.lost=false,true
     assert(h.step()==nil and h.cancels==0)
     h.begin()
@@ -341,7 +348,7 @@ do
     h.cab=true
     h.init()
     h.launch=42
-    local screen="media/yandaxi/glass/cab_v2_home.png"
+    local screen="media/yandaxi/home.png"
     assert(h.step()==screen and h.cancels==0)
     h.sim.speed,h.travel=3,0.1
     for _=1,10 do assert(h.step(1000/30)==screen) end
@@ -363,10 +370,10 @@ for _, locale in {false, "en", "ru", "de", "invalid"} do
     localized.init()
     localized.begin()
     local directory = if locale == "ru" then "media/yandaxi/" else "media/yandaxi/en/"
-    assert(localized.finish() == directory .. "v2_home.png")
+    assert(localized.finish() == directory .. "home.png")
     localized.keys.ENTER = true
     localized.step()
-    assert(localized.step(2000) == directory .. "r_offer.png")
+    assert(localized.step(2000) == directory .. "phoneOrder.png")
     assert(localized.digits:sub(-1) == (if locale == "ru" then "c" else "s"))
 end
 print("PASS Russian and English assets, unknown and missing locale fallback")
@@ -387,7 +394,7 @@ for i = 1, 10 do
     r.buttons.A, r.keys.ENTER = false, false
     assert(r.step() == home)
     r.buttons.A, r.keys.ENTER = pad, not pad
-    assert(r.step() == "media/yandaxi/v2_search.png" and r.plays == i-1)
+    assert(r.step() == "media/yandaxi/home.png" and r.plays == i-1)
     assert(r.step(2000) == offer and r.plays == i)
     local full = r.bar
     assert(r.step(7500) == offer and math.abs(r.bar * 2 - full) < 0.001)
@@ -675,7 +682,7 @@ do
     p.buttons.A=true
     p.step()
     p.step(2000)
-    assert(shows(p,"r_offer") and p.labels[1]==91 and p.labels[2]==185)
+    assert(shows(p,"phoneOrder") and p.labels[1]==91 and p.labels[2]==185)
     p.buttons.A=false
     p.step()
     p.buttons.A=true
@@ -746,7 +753,7 @@ for _, checking in {true,false} do
 end
 do
     local p = activeRig(true)
-    assert(shows(p,"v2_search") and shows(p,"state_checking") and shows(p,"v2_xbox_search"))
+    assert(shows(p,"search") and shows(p,"offline") and shows(p,"v2_xbox_search"))
     assert(not shows(p,"state_road") and not shows(p,"trip") and not shows(p,"online"))
     p.step(2000)
     p.buttons.B,p.sim.ready = true,true
@@ -763,7 +770,7 @@ do
     p.step()
     p.buttons.B = false
     local n = p.masks
-    local hint = "media/yandaxi/atlas_city_ru.png"
+    local hint = "media/yandaxi/banner.png"
     assert(p.step(12900) == hint and #p.images >= 1 and p.masks == n)
     for _, value in {"home","task","ringing","paused","camera","overlay"} do
         p[value] = not p[value]
@@ -1154,7 +1161,7 @@ do
     press(p,"B")
     p.wheel(1)
     p.buttons.A = true
-    assert(p.step() == "media/yandaxi/v2_search.png")
+    assert(p.step() == "media/yandaxi/home.png")
     p.buttons.A = false
     assert(p.step(2000) == offer)
     p.wheel(4)
@@ -1185,9 +1192,9 @@ do
     press(p,"B")
     assert(p.render()==home and p.stops==1)
     press(p,"A")
-    assert(shows(p,"v2_search") and shows(p,"v2_waiting") and p.plays==1)
+    assert(shows(p,"search") and shows(p,"offline") and p.plays==1)
     p.step(2000)
-    assert(shows(p,"r_offer") and not p.digits:find("$",1,true) and p.plays==1)
+    assert(shows(p,"phoneOrder") and not p.digits:find("$",1,true) and p.plays==1)
     press(p,"A")
     local s=p.sim
     s.at(1)
@@ -1213,7 +1220,7 @@ do
     p.step()
     assert(shows(p,"r_bill") and shows(p,"v2_xbox_again") and s.balance==124)
     press(p,"X")
-    assert(shows(p,"v2_search"))
+    assert(shows(p,"search"))
     press(p,"X")
     assert(p.render()==home)
     press(p,"DPAD_LEFT")
@@ -1323,7 +1330,7 @@ for _,keys in {false,true} do
     p.init()
     p.begin()
     p.finish()
-    assert(p.digits=="$0")
+    assert(p.digits:sub(-2)=="$0")
     press(p,"DPAD_LEFT")
     assert(shows(p,"v2_empty"))
     press(p,"B")
@@ -1385,25 +1392,27 @@ do
     p.buttons.B=true
     p.step()
     p.buttons.B=false
-    assert(p.step()=="media/yandaxi/atlas_city_ru.png" and p.digits:match("^%d+m$"),p.digits)
+    assert(p.step()=="media/yandaxi/banner.png" and p.digits:match("^%d+m$"),p.digits)
     s.at(1)
     s.x+=15.5
-    assert(p.step()=="media/yandaxi/atlas_city_ru.png")
+    assert(p.step()=="media/yandaxi/banner.png")
     s.speed=0
-    assert(p.step()=="media/yandaxi/atlas_city_ru.png")
+    assert(p.step()=="media/yandaxi/banner.png")
     s.at(1)
-    assert(p.step(4100)=="media/yandaxi/atlas_city_ru.png")
+    assert(p.step(4100)=="media/yandaxi/banner.png")
     s.inside,s.walking,s.sitting=true,false,2
     assert(p.step()==nil)
     s.speed=36
     p.step(3600)
     s.at(2)
     s.x+=50
-    assert(p.step()=="media/yandaxi/r_zone_drive.png" and p.digits=="34m")
+    assert(p.step()=="media/yandaxi/banner.png" and shows(p,"msg_speed") and not shows(p,"msg_drive"))
+    s.speed=10
+    assert(p.step(3100)=="media/yandaxi/banner.png" and p.digits=="34m",p.digits..table.concat(p.images," "))
     s.at(2)
-    assert(p.step()=="media/yandaxi/r_zone_stop.png")
+    assert(p.step()=="media/yandaxi/banner.png")
     s.speed=0
-    assert(p.step()=="media/yandaxi/r_zone_exit.png")
+    assert(p.step()=="media/yandaxi/banner.png")
     s.inside,s.walking=false,true
     assert(p.step()==nil)
     p.begin()
@@ -1423,7 +1432,7 @@ do
     s.occupied[0]=false
     press(p,"A")
     p.step(2000)
-    assert(shows(p,"r_offer"))
+    assert(shows(p,"phoneOrder"))
     press(p,"A")
     s.at(1)
     p.step()
@@ -1502,8 +1511,8 @@ for _,lang in {"ru","en"} do
         s.vx,s.speed=7,13
         p.step(800)
         s.vx,s.speed=0,0
-        local complaint=if lang=="ru" then "media/yandaxi/reaction_turn.png"
-            else "media/yandaxi/en/reaction_turn.png"
+        local complaint=if lang=="ru" then "media/yandaxi/msg_turn.png"
+            else "media/yandaxi/en/msg_turn.png"
         assert(p.reaction==complaint)
         p.paused=true
         p.step(5000)
@@ -1516,11 +1525,11 @@ for _,lang in {"ru","en"} do
         assert(not p.reaction)
         p.home=false
         p.step(250)
-        assert(p.reaction==complaint and p.reactionAlpha==1)
+        assert(p.reaction==complaint and p.reactionProgress>0.8)
         p.step(2250)
-        assert(p.reaction==complaint and p.reactionAlpha==1)
+        assert(p.reaction==complaint and p.reactionProgress<0.2)
         p.step(400)
-        assert(p.reaction==complaint and math.abs(p.reactionAlpha-0.5)<0.001)
+        assert(p.reaction==complaint and math.abs(p.reactionProgress-0.1/3)<0.001)
         p.step(100)
         assert(not p.reaction)
         s.at(2)
@@ -1619,8 +1628,8 @@ do
     p.buttons.B=true
     p.step()
     p.buttons.B=false
-    local sheet="media/yandaxi/atlas_trip.png"
-    assert(p.step()==sheet and #p.images==4)
+    local sheet="media/yandaxi/banner.png"
+    assert(p.step()==sheet and shows(p,"msg_orderSearch"))
     for _,key in {"task","home","paused","ringing"} do
         p[key]=true
         assert(p.step()==nil,key)
@@ -1629,11 +1638,13 @@ do
     end
     p.sim.ready=true
     p.step(2200)
-    assert(p.view.phase=="offer" and not shows(p,"atlas_trip"))
+    assert(p.view.phase=="offer" and not shows(p,"msg_orderSearch"))
 end
 for _,lang in {"ru","en"} do
     local p=rig(lang)
     local s,drawn=p.sim,{}
+    local stored={}
+    p.host.storage={get=function(k) return stored[k] end,set=function(k,v) stored[k]=v end}
     local screen={acquire=noop,detach=noop,hud=function(ui,view,_,language,kind)
         assert(language==lang)
         p.view=view
@@ -1693,9 +1704,20 @@ for _,lang in {"ru","en"} do
 end
 print("PASS folded order search, phone, call, pause, receipt lifetime, next offer and skip")
 
-for _,mode in {"driver","wanted","damage","stall","late","mission","skip","expiry","normal","receipt","full","call","next"} do
+for _,mode in {"driver","wanted","damage","stall","late","mission","skip","expiry","normal","receipt","full","call","next","promotion","condition","capped"} do
     local p=rig("ru")
     local s,drawn=p.sim,{}
+    local stored={}
+    if mode=="promotion" then stored.driver_profile_v2="2:49:comfort:555:" end
+    if mode=="condition" or mode=="capped" then
+        if mode=="condition" then stored.driver_profile_v2="2:100:business:555:" end
+        local native=p.host.native.call
+        p.host.native.call=function(name,sig,arg,...)
+            if name=="ENTITY::GET_ENTITY_MODEL" and arg==s.vehicle then return "0x503D4B6178ED53FF" end
+            return native(name,sig,arg,...)
+        end
+    end
+    p.host.storage={get=function(k) return stored[k] end,set=function(k,v) stored[k]=v end}
     s.random=function(low) return low end
     local screen={acquire=noop,detach=noop,hud=function(_,view,_,_,kind,payload)
         p.view=view
@@ -1760,6 +1782,22 @@ for _,mode in {"driver","wanted","damage","stall","late","mission","skip","expir
     s.inside,s.sitting,s.walking=true,2,false
     p.step()
     assert(p.view.phase=="drive" and not drawn.notice)
+    if mode=="condition" or mode=="capped" then
+        local fare=p.view.amount
+        s.body=0.65
+        p.step(3900)
+        if mode=="condition" then
+            assert(drawn.notice and drawn.notice.kind=="tariff" and drawn.notice.reason=="body")
+            assert(p.view.preview.tariff=="comfort_plus" and p.view.tariff=="business")
+        else assert(not drawn.notice and p.view.preview.tariff=="comfort") end
+        assert(p.view.amount==fare)
+        s.body=0.9
+        table.clear(drawn)
+        p.step(650)
+        if mode=="condition" then assert(drawn.notice and drawn.notice.reason=="repaired")
+        else assert(not drawn.notice) end
+        continue
+    end
     if mode=="mission" then
         p.mission=true
         p.step()
@@ -1795,6 +1833,15 @@ for _,mode in {"driver","wanted","damage","stall","late","mission","skip","expir
         continue
     end
     assert(drawn.receipt and not drawn.notice and s.writes==1)
+    if mode=="promotion" then
+        p.step(3600)
+        assert(not drawn.notice and p.view.profile.state.level=="comfort_plus")
+        p.step(600)
+        table.clear(drawn)
+        p.step()
+        assert(drawn.notice and drawn.notice.kind=="plus" and not drawn.receipt)
+        continue
+    end
     if mode=="receipt" or mode=="next" then
         if mode=="receipt" then s.driver=nil end
         p.step(500)
@@ -1828,10 +1875,10 @@ do
     assert(shows(p,"r_pickup") and shows(p,"atlas_city_ru") and not shows(p,"v2_move"))
     assert(p.lines==0)
     press(p,"B")
-    assert(p.lines==0 and shows(p,"atlas_city_ru"))
+    assert(p.lines==0 and shows(p,"banner"))
     s.spawnArrival(true)
     p.step(500)
-    assert(p.lines==4 and shows(p,"atlas_city_ru"))
+    assert(p.lines==4 and shows(p,"banner"))
     p.begin()
     p.finish()
     assert(p.lines==4 and shows(p,"r_board"))
@@ -1842,7 +1889,7 @@ do
     s.at(2)
     s.x+=60
     p.step()
-    assert(p.lines==0 and shows(p,"r_zone_drive"))
+    assert(p.lines==0 and shows(p,"msg_drive"))
     p.paused=true
     p.step()
     assert(p.lines==0)

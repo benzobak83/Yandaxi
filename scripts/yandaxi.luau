@@ -31,6 +31,7 @@ local function noticeEvent(ride, phase, timedOut, warned, settled)
             if settled or phase=="checking" or (phase=="offer" and why~="road") then return "offline",why end
             return "cancel",why
         end
+        if why=="money" or why=="vehicle" then return "offline",why end
         return "offline","unavailable"
     end
     -- Let the ten-second seat recheck distinguish a blocked path from a full cab.
@@ -91,7 +92,8 @@ local function install(host, deps)
     local foldedArmed, foldedOffer, stow = false, false, false
     local devHeld, lastPreview = false, -math.huge
     local miniReceipt, notice, warnedOrder
-    local lastTariff
+    local lastTariff, careerNotice, conditionNotice, saveNotice
+    local nextClock, hadError = 0,false
     local pose, handCamera, lastPose
     local menuControls = {}
     for _, key in {"ACCEPT","CANCEL","UP","DOWN","LEFT","RIGHT"} do
@@ -342,7 +344,10 @@ local function install(host, deps)
                 if action then
                     ride.tab, ride.resetPrompt, focusReply = "profile",nil,nil
                     if action=="reset" then
-                        if Ride.resetProfile(ride) then miniReceipt,notice,warnedOrder=nil,nil,nil end
+                        if Ride.resetProfile(ride) then
+                            miniReceipt,notice,warnedOrder=nil,nil,nil
+                            careerNotice,conditionNotice,saveNotice,lastTariff=nil,nil,nil,nil
+                        end
                     end
                 end
                 return nil
@@ -387,7 +392,8 @@ local function install(host, deps)
         end
         GameUI.update()
         if not launch and not exiting and not stow and state.page == "idle" and not Ride.active(ride)
-            and not ride.reaction and not miniReceipt and not notice then return end
+            and not ride.reaction and (not screen or (not miniReceipt and not notice and not careerNotice
+            and not conditionNotice and not saveNotice)) then return end
         now = host.stats().uptime_ms
         local loading = call("DLC::GET_IS_LOADING_SCREEN_ACTIVE", "->b") ~= false
             or call("STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS", "->b") ~= false
@@ -410,7 +416,8 @@ local function install(host, deps)
             -- same session, without repeatedly resetting the idle driver.
             if not unsafe and mission and notice and notice.reason=="mission" and not launch then return end
             notice, warnedOrder = nil,nil
-            lastTariff = nil
+            lastTariff, careerNotice, conditionNotice, saveNotice = nil,nil,nil,nil
+            lastPreview,nextClock=-math.huge,0
             if Ride.active(ride) then
                 if screen and not unsafe and mission and ride.phase~="cancel" then
                     notice={kind="offline",reason="mission",left=4}
@@ -470,13 +477,15 @@ local function install(host, deps)
         if notice then
             if Phone.visible(state) then
                 notice=nil
-            elseif folded and not miniReceipt then
+            elseif folded and not miniReceipt and not ride.reaction and not ride.driverWait
+                and not (ride.earlyStop and ride.phase=="drive") and ride.reason~="move" then
                 notice.left -= math.clamp(dt,0,0.25)
                 if notice.left<=0 then notice=nil end
             end
         end
         hudSafe = safe
-        if ride.reaction and (folded or (safe and hudLive and g.phone.is_open()==false)) then
+        if ride.reaction and not miniReceipt and (folded or (safe and screen and Phone.visible(state))
+            or (not screen and safe and hudLive and g.phone.is_open()==false)) then
             ride.reactionTime -= math.clamp(dt,0,0.25)
             if ride.reactionTime<=1e-6 then ride.reaction,ride.reactionTime=nil,nil end
         end
@@ -486,6 +495,7 @@ local function install(host, deps)
             ride.reason = "offline"
         elseif Ride.active(ride) or (Phone.visible(state) and command) then
             local phase, timedOut = ride.phase, ride.rushWon==false
+            local priorLevel=profile.state.level
             -- Active-game deadlines must also account for a slow frame.
             local timed = ride.phase=="offer" or ride.phase=="pickup" or ride.phase=="board" or ride.phase=="drive"
             local event, err, settled = Ride.step(ride,ped,if timed then math.max(dt,0) else math.clamp(dt,0,0.25),command)
@@ -493,7 +503,13 @@ local function install(host, deps)
             -- independent of the next offer, even if its tariff changes.
             if settled then
                 notice=nil
-                miniReceipt = {bill=settled, rating=ride.rating, left=4}
+                miniReceipt = {bill=settled, rating=ride.rating, left=if settled.bonus then 5 else 4}
+                local level=profile.state.level
+                if priorLevel~=level then
+                    local kind=if level=="business" then "business" elseif level=="comfort_plus" and priorLevel=="comfort" then "plus" else "leveldown"
+                    careerNotice={kind=kind,level=level,left=4}
+                    lastTariff,conditionNotice=nil,nil
+                end
             end
             if screen and not Phone.visible(state) then
                 local kind, reason = noticeEvent(ride,phase,timedOut,warnedOrder==ride.id,settled)
@@ -508,29 +524,40 @@ local function install(host, deps)
             if command == "accept" and ride.tab == "profile" and not ride.sound then stopSound() end
             if event == "error" then log(err) end
         end
-        -- Only tick may sample a cab. A pending search can outlive a wash,
-        -- repair or vehicle change. Once offered, use the frozen terms.
+        -- Poll the next fare independently from the quote frozen at offer time.
+        -- One replaceable condition event prevents stale damage/repair pairs.
         if City and safe and Ride.preview then
-            local terms
-            if ride.phase=="checking" or (ride.phase=="home" and Phone.visible(state)) then
-                if not ride.preview or now-lastPreview>=500 or ride.preview.level~=ride.profile.state.level then
-                    ride.preview = Ride.preview(ride,ped)
-                    lastPreview = now
-                end
-                terms = ride.preview
-            elseif ride.phase=="offer" then
-                terms = ride
-                lastPreview = -math.huge
+            if now>=nextClock and ride.world.gameMinute then
+                ride.gameMinute=ride.world.gameMinute()
+                nextClock=now+500
             end
-            if terms and not terms.blocked then
-                local signature = terms.tariff.."/"..table.concat(terms.reasons,",")
-                if folded and lastTariff and signature~=lastTariff and (not notice or notice.kind=="tariff") then
-                    notice={kind="tariff",tariff=terms.tariff,reasons=terms.reasons,left=4}
+            if not ride.preview or now-lastPreview>=500 or ride.preview.level~=profile.state.level then
+                local terms=Ride.preview(ride,ped)
+                ride.preview,lastPreview=terms,now
+                local car=terms.vehicleStatus
+                local previous=lastTariff
+                if not car.model or terms.blocked or not previous or previous.cab~=car.cab or previous.model~=car.model or previous.level~=terms.level then
+                    conditionNotice=nil
+                elseif previous.reduced~=terms.reduced and previous.tariff~=terms.tariff then
+                    if conditionNotice and conditionNotice.left==4 and not conditionNotice.shown then
+                        conditionNotice=nil
+                    else
+                        local why=if not terms.reduced then "repaired" elseif table.find(car.reasons,"body") then "body" else "dirty"
+                        conditionNotice={kind="tariff",tariff=terms.tariff,reason=why,left=4}
+                    end
                 end
-                lastTariff = signature
+                if not terms.blocked and car.model then
+                    lastTariff={cab=car.cab,model=car.model,level=terms.level,reduced=terms.reduced,tariff=terms.tariff}
+                elseif not ride.driverWait then lastTariff=nil end
             end
         end
-        if notice and notice.kind=="tariff" and ride.phase~="offer" and ride.phase~="checking" then notice=nil end
+        if screen and profile.error and not hadError then saveNotice={kind="error",left=4} end
+        if not profile.error and saveNotice and saveNotice.kind=="error" then saveNotice=nil end
+        if screen and miniReceipt and miniReceipt.bill.bonusDeferred and not miniReceipt.warned then
+            miniReceipt.warned=true
+            saveNotice={kind="retry",left=4}
+        end
+        hadError=profile.error~=nil
         if ride.phase ~= "offer" and ride.tab ~= "profile" then stopSound() end
         if state.held and screen and not screen.draw(UI,ride,pad,language) then reset() end
         hint = safe and state.page == "idle" and UI.hint(ride)
@@ -541,21 +568,35 @@ local function install(host, deps)
                 screen.hud(UI,ride,pad,language,"timer")
             end
             local fullReceipt = ride.receipt and (ride.phase=="checking" or ride.phase=="receipt")
-            if miniReceipt and (folded or (Phone.visible(state) and not fullReceipt)) then
-                screen.hud(UI,ride,pad,language,"receipt",miniReceipt,Phone.visible(state))
+            local urgentHint=ride.driverWait~=nil or (ride.earlyStop and ride.phase=="drive") or ride.reason=="move"
+            local visible=Phone.visible(state)
+            -- At most one upper-right card. The timer and order have their own anchors.
+            if miniReceipt and (folded or (visible and not fullReceipt)) then
+                screen.hud(UI,ride,pad,language,"receipt",miniReceipt,visible)
+            elseif (folded or visible) and ride.reaction and not miniReceipt then
+                screen.hud(UI,ride,pad,language,"reaction")
+            elseif folded and urgentHint and hint then
+                screen.hud(UI,ride,pad,language,"banner")
             elseif folded and notice then
                 screen.hud(UI,ride,pad,language,"notice",notice)
-            end
-            foldedOffer=folded and ride.phase=="offer"
-            if Phone.visible(state) then
-                screen.hud(UI,ride,pad,language,if state.held then "controls" else "compact")
-            elseif foldedOffer then
-                screen.hud(UI,ride,pad,language,"offer")
+            elseif (folded or visible) and not miniReceipt and (saveNotice or careerNotice or conditionNotice) then
+                local n=saveNotice or careerNotice or conditionNotice
+                screen.hud(UI,ride,pad,language,"notice",n)
+                n.shown=true
+                n.left-=math.clamp(dt,0,0.25)
+                if n.left<=0 then
+                    if n==saveNotice then saveNotice=nil
+                    elseif n==careerNotice then careerNotice=nil
+                    else conditionNotice=nil end
+                end
             elseif folded and hint then
                 screen.hud(UI,ride,pad,language,"banner")
             end
-            if folded and not hudLive and ride.reaction then
-                screen.hud(UI,ride,pad,language,"reaction")
+            foldedOffer=folded and ride.phase=="offer"
+            if visible then
+                screen.hud(UI,ride,pad,language,if state.held then "controls" else "compact")
+            elseif foldedOffer then
+                screen.hud(UI,ride,pad,language,"offer")
             end
         end
         if (screen or ui.draw_line) and ride.passenger and (ride.phase=="pickup" or ride.phase=="board") and not ride.confirm
@@ -585,7 +626,7 @@ local function install(host, deps)
         if passengerMarker and lastHud-now<=HEARTBEAT_MS and noCall() and (Phone.visible(state) or g.phone.is_open()==false) then
             pcall(UI.passengerMarker,ui,passengerMarker)
         end
-        if hudSafe and ride.reaction and lastHud-now<=HEARTBEAT_MS and noCall() and g.phone.is_open()==false then
+        if not screen and hudSafe and ride.reaction and not miniReceipt and lastHud-now<=HEARTBEAT_MS and noCall() and g.phone.is_open()==false then
             pcall(UI.reaction,ui,ride.reaction,ride.reactionTime,language)
         end
         if screen then return end
@@ -597,7 +638,7 @@ local function install(host, deps)
                 and g.phone.is_open()==false and noCall() then
                 pcall(UI.timer,ui,ride,w,h,language)
             end
-            if hint and viewportValid and lastHud - now <= HEARTBEAT_MS
+            if hint and not ride.reaction and viewportValid and lastHud - now <= HEARTBEAT_MS
                 and g.phone.is_open() == false and noCall() then
                 pcall(UI.banner,ui,ride,w,h,language)
             end

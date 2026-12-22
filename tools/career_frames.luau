@@ -16,9 +16,9 @@ assert(frame.acquire(1))
 local bill = {id=41,client=1,from=147,to=268,base=206,tip=3,amount=209,stars=5,income=209,
     result="bank",rating=4.2,review="great",tariff="comfort_plus",tripMeters=3000,
     tripSource="curve",tariffFactor=1.5,fareType="curve",demand=1.5,multiplier=1.1,quotedBase=206,ratingBefore=4.2}
-local state = {level="business",trips=60,rating=4.2}
-local vehicle = {class="comfort_plus",baseClass="business",reasons={"dirty"}}
-local ride:any={phase="offer",id=41,from=147,to=268,meters=545,estimate=true,remaining=14,elapsed=76,
+local state = {level="comfort_plus",trips=60,rating=4.2,day={start=720,count=7}}
+local vehicle = {model="0x503D4B6178ED53FF",modelId=7,class="business",baseClass="business",reasons={}}
+local ride:any={phase="offer",gameMinute=900,id=41,from=147,to=268,meters=545,estimate=true,remaining=14,elapsed=76,
     tariff="comfort_plus",reasons=vehicle.reasons,vehicleStatus=vehicle,level=state.level,
     preview={tariff="comfort_plus",reasons=vehicle.reasons,vehicleStatus=vehicle,level=state.level},
     profile={state=state},city={},client=1,tripMeters=3000,tripEstimate=false,demand=1.5,
@@ -34,10 +34,17 @@ local function hud(page,mode,value)
 end
 ride.phase="home"
 phone("home")
+state.level,state.trips="business",102
+state.day.count=20
+ride.preview.tariff="business"
+phone("business")
+state.level,state.trips="comfort_plus",60
+state.day.count=7
+ride.preview.tariff="comfort_plus"
 ride.phase="checking"
 phone("search")
 hud("search-hud","banner")
-hud("tariff","notice",{kind="tariff",tariff=ride.tariff,reasons=ride.reasons,left=3})
+hud("tariff","notice",{kind="tariff",tariff=ride.tariff,reason="body",left=3})
 ride.phase="offer"
 phone("offer")
 hud("offer-hud","offer")
@@ -80,3 +87,9 @@ large.amount,large.base,large.tip,large.income=3892,3792,100,99999999
 large.tariff,large.demand,large.tripMeters,large.tariffFactor="business",3,30000,2
 phone("large")
 hud("large-hud","receipt",{bill=large,left=3,rating=4.2})
+
+large.amount,large.bonus=4892,1000
+phone("bonus")
+hud("bonus-hud","receipt",{bill=large,left=4,rating=4.2})
+ride.phase,ride.demand,ride.urgent="offer",1,false
+phone("plain")

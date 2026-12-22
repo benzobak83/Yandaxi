@@ -1,9 +1,41 @@
 local Display = require("../scripts/lib/yandaxi_display")
 local UI = require("../scripts/lib/yandaxi_ui")
+local function driverKey(u,v)
+    for name,c in UI.driverCells do
+        if math.round(u*2048)==c[1] and math.round(v*2048)==c[2] then return name end
+    end
+    error("unrecognized driver sprite")
+end
 local Ride = require("./controller")
 local Atlas = require("../scripts/lib/yandaxi_atlas")
 local Game = require("./game")
 local create = require("./fake_world")
+
+do
+    local s=create()
+    local t={HOURS=23,MINUTES=59,DAY_OF_MONTH=31,MONTH=11,YEAR=2023}
+    function s.host.native.call(name,sig,...)
+        local k=name:match("^CLOCK::GET_CLOCK_(.+)")
+        if k then assert(sig=="->i32") return t[k] end
+        return s.call(name,sig,...)
+    end
+    local world=Game.new(s.host,s.dispatch)
+    local now=world.gameMinute()
+    t.YEAR,t.MONTH,t.DAY_OF_MONTH,t.HOURS,t.MINUTES=2024,0,1,0,0
+    assert(world.gameMinute()==now+1)
+    t.MONTH,t.DAY_OF_MONTH=1,29
+    now=world.gameMinute()
+    t.MONTH,t.DAY_OF_MONTH=2,1
+    assert(world.gameMinute()==now+1440)
+    t.MINUTES=0/0
+    assert(not world.gameMinute())
+    t.MINUTES,t.MONTH,t.DAY_OF_MONTH=0,1,30
+    assert(not world.gameMinute())
+    s.missing="CLOCK::GET_CLOCK_YEAR"
+    t.DAY_OF_MONTH=1
+    assert(not world.gameMinute())
+end
+print("PASS game clock, midnight, leap day and unavailable values")
 
 -- Keep the real model, outfit, spawn and seat checks. Only the native
 -- responses and pickup/destination are supplied by the offline fixture.
@@ -409,8 +441,12 @@ for _,lang in {"ru","en"} do
                 table.insert(sprites,{name="city",v=v,u=u})
                 return
             end
+            if path=="media/yandaxi/atlas_driver_"..lang..".png" then
+                table.insert(sprites,{name=driverKey(u,v),x=x*1920,y=y*1080,w=w*1920,h=h*1080,slot=1,alpha=alpha})
+                return
+            end
             if not page then
-                assert(path=="media/yandaxi/r_places.png")
+                assert(path=="media/yandaxi/r_places.png",path)
                 table.insert(sprites,{name="address",v=v,u=u})
                 return
             end
@@ -445,55 +481,53 @@ for _,lang in {"ru","en"} do
             if pic.name=="hud_distance.png" then distance..=symbols:sub(pic.slot,pic.slot) end
             if pic.name=="address" then table.insert(addresses,math.floor(pic.v*56+0.5)*6+math.floor(pic.u*6+0.5)) end
         end
-        local card=seen["hud_card.png"]
+        local card=seen.edgeBottom
         assert(card and card.x+card.w/2==1832 and card.y+card.h/2==958)
-        assert(seen.city and seen["hud_"..case[2]..".png"])
+        assert(seen.city and seen["buttons"..case[2].."0"])
         local pickup=if not economy then "6m" elseif lang=="ru" then "~1,0km" else "~1.0km"
-        assert(digits==pickup..(if lang=="ru" then "1,0" else "1.0")..case[3]..(if lang=="ru" then "c" else "s"),digits)
+        assert(digits==pickup..case[3]..(if lang=="ru" then "c" else "s"),digits)
         assert(distance=="" and not digits:find("$",1,true))
         assert(#addresses==2 and addresses[1]==offer.from and addresses[2]==offer.to)
-        local fill=seen["hud_fill.png"]
+        local fill=seen["pixel.png"]
+        if fill and fill.h>3.01 then fill=nil end
         if case[3]==0 then assert(not fill)
-        else assert(math.abs(fill.w-198*case[3]/20)<1e-5) end
+        else assert(math.abs(fill.w-174*case[3]/20)<1e-5) end
     end
-    assert(#paths==4)
+    local budget=#paths
+    assert(budget<=5)
     print("PASS",lang,"folded card anchor, tariff, pickup, endpoints, device buttons and countdown")
     for _,key in {"speed","turn","damage","stop"} do
-        table.clear(sprites)
-        screen.hud(UI,{reaction=key,reactionTime=2},"none",lang,"reaction")
-        assert(#sprites==1 and sprites[1].name=="reaction_"..key..".png")
-        assert(sprites[1].w==400 and sprites[1].h==58
-            and sprites[1].x==234 and sprites[1].y==832 and sprites[1].alpha==255)
-        for _,left in {2.9,0.1} do
+        for _,left in {2.9,2,0.1} do
             table.clear(sprites)
             screen.hud(UI,{reaction=key,reactionTime=left},"none",lang,"reaction")
-            assert(#sprites==1 and math.abs(sprites[1].alpha-127.5)<=0.5 and math.abs(sprites[1].x-227)<0.001)
+            local card=sprites[1]
+            assert(card.name=="banner" and card.w==416 and card.h==92 and card.x==1624 and card.y==120)
+            assert(sprites[3].name=="msg_"..(if key=="stop" then "earlyStop" else key))
+            assert(math.abs(sprites[5].w-370*left/3)<0.001)
         end
     end
-    assert(#paths==4,"passenger reaction loaded outside the language atlas")
+    assert(#paths==budget)
     print("PASS",lang,"passenger reaction in native HUD")
     for _,result in {"bank","wallet","unknown"} do
         table.clear(sprites)
         local bill={result=result,amount=26,base=24,tip=2,stars=if result=="wallet" then nil else 4}
         screen.hud(UI,{},"none",lang,"receipt",{bill=bill,rating=if bill.stars then 4.79 else nil,left=2})
-        local seen,nums,total={},"",""
+        local seen,nums={},""
         for _,pic in sprites do
-            assert(pic.y-pic.h/2>=85 and pic.y+pic.h/2<=271 and pic.x-pic.w/2>=1439)
+            assert(pic.y-pic.h/2>=73 and pic.y+pic.h/2<=283 and pic.x-pic.w/2>=1415)
             seen[pic.name]=(seen[pic.name] or 0)+1
             local glyph=("0123456789$.,"):sub(pic.slot,pic.slot)
             if pic.name=="digits.png" then nums..=glyph end
-            if pic.name=="hud_bill_paid.png" then total..=glyph end
         end
-        assert(seen["hud_bill_card.png"]==1 and #paths==4)
         local rating=if lang=="ru" then "4,79" else "4.79"
         if result=="unknown" then
-            assert(seen["hud_bill_uncertain.png"] and total=="" and nums==rating and not seen["hud_bill_plus.png"])
+            assert(seen.msg_uncertain and nums=="" and not seen.bill and not seen["hud_bill_star.png"])
         else
-            assert(seen["hud_bill_"..result..".png"] and seen["hud_bill_plus.png"] and total=="$26")
-            assert(nums=="$24$2"..(if bill.stars then rating else ""))
+            assert(seen["msg_"..result] and seen.bill==1 and seen.bill_tip)
+            assert(nums=="$26$24$2"..(if bill.stars then rating else ""),nums)
+            if bill.stars then assert(seen["hud_bill_star.png"]==4 and seen["hud_bill_empty.png"]==1)
+            else assert(seen.msg_unrated and not seen["hud_bill_star.png"]) end
         end
-        if bill.stars then assert(seen["hud_bill_star.png"]==4 and seen["hud_bill_empty.png"]==1)
-        else assert(seen["hud_bill_unrated.png"]==2 and not seen["hud_bill_star.png"]) end
     end
     print("PASS",lang,"mini receipt location, confirmed totals, tips, stars and rating")
     for kind,reasons in {cancel={"blocked","lost","exit","road","full"},
@@ -502,15 +536,16 @@ for _,lang in {"ru","en"} do
             for _,left in {3.9,2,0.1} do
                 table.clear(sprites)
                 screen.hud(UI,{},"none",lang,"notice",{kind=kind,reason=reason,left=left})
-                local card,line=sprites[1],sprites[2]
-                assert(#sprites==2 and #paths==4 and card.name=="hud_notice_"..kind..".png")
-                assert(line.name=="hud_notice_reason_"..reason..".png" and line.alpha==card.alpha)
-                assert(card.w==392 and card.h==84 and card.y==128 and line.x==card.x+30 and line.y==143)
-                assert(card.x==(if left==2 then 1636 else 1648) and card.alpha==(if left==2 then 255 else 128))
+                local card,line=sprites[1],sprites[4]
+                assert(#sprites==5 and card.name=="banner")
+                local sub=if kind=="late" then "sub_late" elseif kind=="approach" then "sub_blocked" else "msg_why_"..reason
+                assert(line.name==sub,line.name)
+                assert(card.w==416 and card.h==92 and card.y==120 and card.x==1624)
+                assert(math.abs(sprites[5].w-370*left/4)<0.001)
             end
         end
     end
-    print("PASS",lang,"notice sprites, reasons, fade and position")
+    print("PASS",lang,"notice sprites, reasons, timing and position")
 end
 
 -- The old adapter tests also run without any optional streaming native.

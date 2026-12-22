@@ -32,8 +32,9 @@ return function(world, native)
     end
 
     function world.credit(amount)
-        local before = availableFunds(false)
-        if not fits(before,amount) then return "unknown" end
+        local readable,before = pcall(availableFunds,false)
+        -- Only this path proves that no nonzero credit was attempted.
+        if not readable or not fits(before,amount) then return "unknown","rejected" end
         local after = call("VISE::_ADD_CASH", "u32,i64->i64", bucket, amount)
         if after == before + amount and balance(bucket) == after then
             return if bucket == BANK then "bank" else "wallet"

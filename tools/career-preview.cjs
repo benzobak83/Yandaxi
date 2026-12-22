@@ -81,13 +81,13 @@ async function preview(page, lang) {
             output[name]=c.toDataURL().split(',')[1];
         }
         sheet('order-41',1240,779,[['offer',20,20],['offer-hud',418,115,1425,502,422,477],['receipt',834,20]]);
-        sheet('alerts',866,736,[
-            ['search-hud',20,20,1640,65,215,90],['tariff',20,109,1425,62,422,140],
-            ...['approach','cancel','offline','late'].map((key,i)=>[key,20,252+i*118,1425,70,422,116]),
-            ['board-hud',439,20,750,110,420,100],['drive-hud',439,115,750,40,420,180],
-            ['large-hud',439,300,1425,65,422,330],
+        sheet('dashboard',1226,779,[['home',20,20],['business',420,20],['plain',820,20]]);
+        sheet('alerts',902,710,[
+            ...['search-hud','tariff','approach','cancel','offline','late'].map((key,i)=>[key,8,6+i*116,1404,65,440,114]),
+            ['board-hud',451,6,1404,65,440,114],['drive-hud',451,122,1404,65,440,114],
+            ['bonus-hud',451,238,1404,65,440,266],['large-hud',451,505,1404,65,440,204],
         ]);
-        sheet('handoff',913,956,[['next',14,8,1420,46,440,936],['compact',445,10,60,55,458,326],
+        sheet('handoff',913,956,[['next',14,8,1398,46,440,936],['compact',445,10,1404,55,458,326],
             ['compact',445,349,1410,467,470,604]]);
         return output;
     }, {images, frames});

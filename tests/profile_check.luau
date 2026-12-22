@@ -23,26 +23,26 @@ local function expect(session, trips, ratings, level)
 end
 
 for _,row in {
-    {24,5,"comfort","comfort"},
-    {25,3.00,"comfort","comfort"},
-    {25,3.01,"comfort","comfort_plus"},
-    {25,3.04,"comfort","comfort_plus"},
-    {49,5,"comfort_plus","comfort_plus"},
-    {50,3.50,"comfort_plus","comfort_plus"},
-    {50,3.51,"comfort_plus","business"},
-    {50,3.52,"comfort","business"},
-    {50,3.21,"business","business"},
-    {50,3.20,"business","comfort_plus"},
-    {50,2.81,"business","comfort_plus"},
-    {50,2.80,"business","comfort"},
-    {25,2.81,"comfort_plus","comfort_plus"},
-    {25,2.80,"comfort_plus","comfort"},
-    {25,2.804,"comfort_plus","comfort"},
-    {50,3.204,"business","comfort_plus"},
-    {50,3.504,"comfort_plus","comfort_plus"},
-    {50,3.506,"comfort_plus","business"},
-    {50,3.004,"comfort","comfort"},
-    {50,nil,"comfort","comfort"},
+    {49,5,"comfort","comfort"},
+    {50,3.00,"comfort","comfort"},
+    {50,3.01,"comfort","comfort_plus"},
+    {50,3.04,"comfort","comfort_plus"},
+    {99,5,"comfort_plus","comfort_plus"},
+    {100,3.50,"comfort_plus","comfort_plus"},
+    {100,3.51,"comfort_plus","business"},
+    {100,3.52,"comfort","business"},
+    {100,3.21,"business","business"},
+    {100,3.20,"business","comfort_plus"},
+    {100,2.81,"business","comfort_plus"},
+    {100,2.80,"business","comfort"},
+    {50,2.81,"comfort_plus","comfort_plus"},
+    {50,2.80,"comfort_plus","comfort"},
+    {50,2.804,"comfort_plus","comfort"},
+    {100,3.204,"business","comfort_plus"},
+    {100,3.504,"comfort_plus","comfort_plus"},
+    {100,3.506,"comfort_plus","business"},
+    {100,3.004,"comfort","comfort"},
+    {100,nil,"comfort","comfort"},
 } do
     assert(Profile.level(row[1],row[2],row[3]) == row[4])
 end
@@ -57,7 +57,7 @@ do
     expect(Profile.open(host),50,"","comfort")
     local before = p.state
     local paid = {result="bank",stars=5}
-    expect({state=Profile.advance(before,paid)},51,"5","business")
+    expect({state=Profile.advance(before,paid)},51,"5","comfort_plus")
     assert(p.state == before and before.trips == 50)
     assert(p.record(paid))
     assert(p.record({result="bank",stars=1,earlyStop=true}))
@@ -79,9 +79,9 @@ do
     expect(p,13,initial,"comfort")
     assert(p.state.rating == 3 and data[KEY] and data[BACKUP] == data[KEY])
     local legacyReads = host.reads[LEGACY]
-    for i=14,50 do
+    for i=14,100 do
         assert(p.record({result="wallet",stars=5}))
-        local expected = if i < 25 then "comfort" elseif i < 50 then "comfort_plus" else "business"
+        local expected = if i < 50 then "comfort" elseif i < 100 then "comfort_plus" else "business"
         expect(Profile.open(host),i,initial..string.rep("5",i-13),expected)
     end
     assert(host.reads[LEGACY] == legacyReads and data[LEGACY] == initial)
@@ -365,3 +365,30 @@ for _,fault in {"drop","truncate","changed","foreign"} do
     assert(host.writes == writes)
 end
 print("PASS incomplete migration retains a verified copy and never revives a missing primary")
+
+for _,v in {{25,"comfort_plus","comfort"},{50,"business","comfort_plus"},{99,"business","comfort_plus"}} do
+    local h,data=fixture()
+    data[KEY]="2:"..v[1]..":"..v[2]..":555:"
+    local profile=Profile.open(h)
+    expect(profile,v[1],"555",v[3])
+    assert(not profile.error and h.writes==0)
+    profile.beginDay(1000)
+    expect(Profile.open(h),v[1],"555",v[3])
+end
+do
+    local h,data=fixture()
+    data[KEY]="2:119:business:555:D:100:19:0:"
+    local profile=Profile.open(h)
+    local write=h.set
+    h.set=function() return false end
+    assert(not profile.reserveBonus(100) and not profile.state.day.pending)
+    h.set=write
+    assert(profile.reserveBonus(100))
+    local reopened=Profile.open(h)
+    assert(reopened.state.day.pending and not reopened.reserveBonus(100))
+    reopened.beginDay(99)
+    assert(reopened.state.day.start==100)
+    reopened.beginDay(1540)
+    assert(reopened.state.day.count==0 and not reopened.state.day.pending)
+end
+print("PASS 25/50 save compatibility, pre-credit write failure, pending on reload and clock rollback")

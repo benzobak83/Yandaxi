@@ -1,5 +1,11 @@
 -- Offline command stream and layout checks. Pass --args ru or en to inspect a sample.
 local UI = require("../scripts/lib/yandaxi_ui")
+local function driverKey(u,v)
+    for name,c in UI.driverCells do
+        if math.round(u*2048)==c[1] and math.round(v*2048)==c[2] then return name end
+    end
+    error("unrecognized driver sprite")
+end
 local Display = require("../scripts/lib/yandaxi_display")
 local Atlas = require("../scripts/lib/yandaxi_atlas")
 local preview = ...
@@ -38,7 +44,6 @@ local function render(ride,lang,page,pad)
             assert(not clip)
             bounds(x,y,width,height)
             clip={x,y,width,height}
-            if page=="offer" and height==70 then fillWidth=width end
             trace("clip",x,y,width,height)
         end,
         pop_clip_rect=function()
@@ -48,6 +53,8 @@ local function render(ride,lang,page,pad)
         end,
         draw_rect=function(...)
             bounds(...)
+            local _,_,width,height=...
+            if page=="offer" and math.abs(height-3*386/392)<0.001 then fillWidth=width end
             trace("rect",...)
         end,
         draw_image=function(path,x,y,width,height,r,g,b,a)
@@ -60,6 +67,10 @@ local function render(ride,lang,page,pad)
             end
             if not clip then
                 bounds(x,y,width,height)
+            elseif name=="atlas_driver_"..lang then
+                local key=driverKey((clip[1]-x)/width,(clip[2]-y)/height)
+                images["driver_"..key]=true
+                if key=="urgent" then table.insert(tiles,clip) end
             elseif name=="r_rates" then
                 local row=math.round((clip[2]-y)*4/height)
                 assert(row>=0 and row<=3 and (page=="receipt" or page=="record"))
@@ -83,12 +94,9 @@ local function render(ride,lang,page,pad)
                 if page~="income" or clip[3]<352 then table.insert(tiles,clip) end
             elseif name=="digits" or name=="hud_bill_paid" then
                 if page=="mini" then
-                    local left,right=clip[1]-1440,clip[1]+clip[3]-1440
-                    if name=="hud_bill_paid" then
-                        assert(left>41 and right<202,"total touches plus or payment method")
-                    elseif clip[2]<86+90 then
-                        assert((left>90 and right<180) or (left>284 and right<373),"fare or tip touches caption")
-                    end
+                    local left,right=clip[1]-1416,clip[1]+clip[3]-1416
+                    if clip[2]<150 then assert(left>260 and right<402)
+                    else assert((left>98 and right<190) or (left>302 and right<402)) end
                 end
                 local slot=math.round((clip[1]-x)*17/width)+1
                 local glyphs="0123456789$.,kms~"
@@ -113,7 +121,7 @@ local function render(ride,lang,page,pad)
         assert(UI.draw(canvas,ride,pad,0,0,1,1,lang))
     end
     if page=="offer" and ride.remaining>0 then
-        assert(fillWidth and math.abs(fillWidth-209*ride.remaining/ride.offerDuration)<0.01)
+        assert(fillWidth and math.abs(fillWidth-174*386/392*ride.remaining/ride.offerDuration)<0.01)
     end
     assert(not clip)
     for _,place in places do
@@ -123,7 +131,7 @@ local function render(ride,lang,page,pad)
                 page.." city sprite over address")
         end
     end
-    if (page~="profile" and not hud) or folded then
+    if (page~="profile" and page~="home" and not hud) or folded then
         local count=if page=="income" then math.min(3,#ride.history) else 1
         local row=if page=="record" or page=="income" then ride.history[ride.cursor]
             elseif page=="receipt" then ride.receipt else ride
@@ -143,22 +151,22 @@ local function tripPrompts(lang)
         ride.driverWait=left
         local expected=string.format("0%02d",math.ceil(left))
         local _,numbers,images,tiles,sprites=render(ride,lang,"timer","none")
-        assert(numbers=="0124"..expected and not images.r_zone_stop and not images.r_zone_move)
-        assert(#sprites==1 and sprites[1].v==2 and tiles[1][2]+tiles[1][4]<sprites[1].rect[2])
+        assert(numbers=="01240"..expected and not images.r_zone_stop and not images.r_zone_move)
+        assert(images.driver_msg_driverWait and #sprites==0 and #tiles==1)
         local _,phone,_,_,row=render(ride,lang,"drive","xbox")
         assert(phone:sub(-3)==expected and row[1].v==2 and row[1].rect[2]==683)
     end
     ride.urgent,ride.distance,ride.driverWait=false,600,9.1
     local _,countdown=render(ride,lang,"timer","none")
-    assert(countdown=="010")
+    assert(countdown=="0010")
     ride.urgent,ride.seconds,ride.rushWon=true,0,false
     local _,late=render(ride,lang,"timer","none")
-    assert(late=="0000010")
+    assert(late=="00000010")
     ride.distance,ride.seconds,ride.urgent,ride.earlyStop=0,nil,false,true
     assert(UI.hint(ride)=="driverWait")
     ride.driverWait,ride.tripMeters=nil,nil
-    local _,digits,_,_,task=render(ride,lang,"timer","none")
-    assert(digits=="" and #task==1 and task[1].v==66)
+    local _,digits,warning,_,task=render(ride,lang,"timer","none")
+    assert(digits=="" and #task==0 and warning.driver_msg_earlyStop)
     local _,_,_,_,phone=render(ride,lang,"drive","dualsense")
     assert(phone[1].v==66)
     ride.reason="move"
@@ -169,7 +177,8 @@ local function tripPrompts(lang)
     bill.urgent,bill.tripMeters=false,nil
     bill.earlyStop,bill.why,bill.review,bill.rushWon=true,"damage","damage",false
     for _,page in {"receipt","record","mini"} do
-        local _,_,_,tiles,tag=render(ride,lang,page,"none")
+        local _,_,shown,tiles,tag=render(ride,lang,page,"none")
+        if page=="mini" then assert(shown.driver_msg_partial) continue end
         assert(#tag==1 and tag[1].v==130)
         local t=tag[1].rect
         for _,other in tiles do
@@ -188,13 +197,9 @@ local function tripPrompts(lang)
     ride.phase="checking"
     assert(not UI.hint(ride))
     ride.receipt,ride.elapsed=nil,0
-    local _,_,_,_,first=render(ride,lang,"timer","none")
-    ride.elapsed=0.4
-    local _,_,_,_,nextFrame=render(ride,lang,"timer","none")
-    assert(#first==4 and first[1].v==170 and first[1].rect[3]==176)
-    assert(first[2].u==194 and first[2].alpha>first[3].alpha and nextFrame[2].alpha<nextFrame[3].alpha)
-    assert(first[2].rect[2]<nextFrame[2].rect[2])
-    print("PASS",lang,"driver countdown, rush clearance, safe stop, partial fare and animated search")
+    local _,_,search=render(ride,lang,"timer","none")
+    assert(search.driver_msg_orderSearch and search.driver_banner)
+    print("PASS",lang,"driver countdown, rush clearance, safe stop, partial fare and search notice")
 end
 
 if preview then
@@ -217,12 +222,44 @@ end
 
 for _,lang in {"ru","en"} do
     tripPrompts(lang)
+    do
+        local r=fixture()
+        for _,n in {1,1.5,2,3} do
+            r.demand=n
+            for _,page in {"offer","folded"} do
+                local _,_,seen=render(r,lang,page,"xbox")
+                local device=if page=="offer" then "phone" else "xbox"
+                assert(seen["driver_buttons"..device..(if n==1 then "0" else "1")])
+                if n==1 then assert(not seen.driver_surge)
+                else assert(seen.driver_surge and seen["driver_factor"..math.round(n*10)]) end
+            end
+        end
+        local state={trips=42,level="comfort",day={start=720,count=7}}
+        r.profile,r.gameMinute={state=state},800
+        r.preview={tariff="comfort",vehicleStatus={model="car",baseClass="business",modelId=7,reasons={}}}
+        local _,_,seen=render(r,lang,"home","none")
+        assert(seen.driver_goal50 and seen.driver_day and seen.driver_before and seen.driver_car7)
+        state.level,state.trips="comfort_plus",50
+        local _,_,nextTier=render(r,lang,"home","none")
+        assert(nextTier.driver_goal100 and not nextTier.driver_goal50)
+        state.level,state.trips,state.day.count="business",100,20
+        local _,_,highest=render(r,lang,"home","none")
+        assert(highest.driver_top and highest.driver_earned and not highest.driver_goal100)
+        r.gameMinute=2160
+        local _,_,expired=render(r,lang,"home","none")
+        assert(expired.driver_start and not expired.driver_earned)
+        r.receipt.bonus,r.receipt.amount=1000,1356
+        local _,digits,bill=render(r,lang,"mini","none")
+        assert(bill.driver_msg_bonusWin and digits:find("$1356$256$1000$100",1,true))
+        local _,_,paid=render(r,lang,"receipt","none")
+        assert(paid.driver_rewardWin)
+    end
     local ride=fixture()
     local dec=if lang=="ru" then "," else "."
     for _,pad in {"none","xbox","dualsense"} do
         local _,offer=render(ride,lang,"offer",pad)
         local _,folded=render(ride,lang,"folded",pad)
-        assert(offer==folded and offer=="0124~532m~12"..dec.."3km1"..dec.."512s",offer)
+        assert(offer==folded and offer=="~532m~12"..dec.."3km012412s",offer)
     end
     for _,page in {"offer","folded"} do
         local full,_,_,badges=render(ride,lang,page,"none")
@@ -233,8 +270,8 @@ for _,lang in {"ru","en"} do
             end
             return false
         end
-        assert(hasBadge(badges,84,36) and hasBadge(badges,128,36))
-        assert(not hasBadge(badges,350,48))
+        assert(hasBadge(badges,84*1.08,36*1.08) and hasBadge(badges,128,36))
+        assert(hasBadge(badges,356,39))
         local unique={}
         for _,name in {"economy","comfort","comfort_plus","business"} do
             ride.tariff=name
@@ -246,7 +283,7 @@ for _,lang in {"ru","en"} do
         ride.tariff=nil
         ride.locked,ride.urgent=true,false
         local _,_,_,normal=render(ride,lang,page,"none")
-        assert(not hasBadge(normal,350,48))
+        assert(not hasBadge(normal,356,39))
         ride.urgent=true
     end
     for _,page in {"pickup","board","drive","exit","profile","income"} do
@@ -258,13 +295,13 @@ for _,lang in {"ru","en"} do
         ride.seconds=seconds
         local _,digits,images,tiles=render(ride,lang,"timer","none")
         assert(digits==(if seconds>0 then "012437m" else "000037m"))
-        assert(images.r_zone_drive and #tiles==1 and tiles[1][2]+tiles[1][4]<1080*0.12)
+        assert(images.driver_msg_drive and #tiles==1 and tiles[1][2]+tiles[1][4]<1080*0.12)
     end
     ride.seconds,ride.rushWon=0,false
     local missed,late=render(ride,lang,"drive","none")
     ride.rushWon=true
     local _,remaining,zone,won=render(ride,lang,"timer","none")
-    assert(zone.r_zone_drive and remaining=="37m" and #won==0)
+    assert(zone.driver_msg_drive and remaining=="37m" and #won==0)
     local inTime,phone=render(ride,lang,"drive","none")
     assert(inTime~=missed and late=="0000"..phone,late.." "..phone)
     ride.rushWon=nil
@@ -277,7 +314,7 @@ for _,lang in {"ru","en"} do
     assert(partial:find("~532m",1,true) and not partial:find("km",1,true))
     ride.urgent=true
     local noTime,shown=render(ride,lang,"offer","none")
-    assert(noTime~=ordinary and shown==partial)
+    assert(noTime~=ordinary and shown==partial:sub(1,-4).."0000"..partial:sub(-3))
     local reviews={}
     for i,review in {"great","damage","speed","turn","damage_speed","damage_turn","rush"} do
         ride.receipt.review=review
@@ -301,10 +338,11 @@ for _,lang in {"ru","en"} do
     for _,stage in {"wait","search","walk","enter","blocked","checking","stop"} do
         ride.phase,ride.boardStage,ride.passengerDistance,ride.boardRemaining="board",stage,12,10
         local _,last=render(ride,lang,"timer","none")
-        assert(last=="12m10s",last)
+        local waiting=stage=="wait" or stage=="walk"
+        assert(last==(if waiting then "10s12m" else "10s"),last)
         ride.boardRemaining=10.01
         local _,before=render(ride,lang,"timer","none")
-        assert(before=="12m")
+        assert(before==(if waiting then "12m" else ""),before)
     end
     ride=fixture()
     for _,payment in {"bank","wallet"} do
@@ -314,7 +352,7 @@ for _,lang in {"ru","en"} do
             local base,tip=price[1],price[2]
             ride.receipt.base,ride.receipt.tip,ride.receipt.amount=base,tip,base+tip
             local _,money,seen=render(ride,lang,"mini","none")
-            assert(seen.hud_bill_plus and seen["hud_bill_"..payment])
+            assert(seen.driver_bill_tip and seen["driver_msg_"..payment])
             assert(money=="$"..(base+tip).."$"..base.."$"..tip.."4"..dec.."90",money)
         end
     end
@@ -361,13 +399,13 @@ for _,lang in {"ru","en"} do
         screen.hud(UI,ride,"none",lang,"controls")
         if page=="checking" then
             screen.hud(UI,ride,"none",lang,"banner")
-            assert(trip==4)
+            assert(trip==0)
         end
         if page=="offer" then screen.hud(UI,ride,"none",lang,"offer") end
         if page=="drive" then
             ride.driverWait=30
             screen.hud(UI,ride,"none",lang,"banner")
-            assert(trip==5 and screen.draw(UI,ride,"none",lang) and trip==6)
+            assert(trip==0 and screen.draw(UI,ride,"none",lang) and trip==1)
             ride.driverWait=nil
             local before=city
             screen.hud(UI,ride,"none",lang,"timer")

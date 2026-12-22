@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0-career.5 · Local driver career build
+
+- Added 160 vehicle classifications. All 46 sports models have a Business base class even with only a front passenger seat. Damage affects future quotes. Dirt has no penalty.
+- City shows the car, next fare class, driver progress and daily bonus. Comfort+ and Business now require 50 and 100 paid trips with the existing rating requirements. Existing profiles keep their trips and ratings.
+- The first accepted order starts a 24-hour game clock. The twentieth full paid trip includes a single $1,000 bonus. Cancelling and going offline preserve progress.
+- Both offer cards highlight high demand in purple. Top-right directions, passenger reactions, receipts and career notices share one slot.
+
 ## 0.5.0-passenger.1 · Local passenger HUD
 
 - Replaced dialogue captions with three-second passenger reactions above the minimap in English and Russian. Warnings remain visible if speech is unavailable. Greetings and farewells use voice only.

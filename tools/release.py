@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = "Yandaxi-0.5.0-passenger.1.zip"
+NAME = "Yandaxi-0.5.0-career.5.zip"
 PLUGIN = "plugins/yandaxi-locale.asi"
 FILES = ["INSTALL.txt", "LICENSE", "THIRD_PARTY_NOTICES.md", "scripts/yandaxi.luau"]
 FILES += [f"scripts/lib/yandaxi_{module}.luau" for module in (
@@ -16,6 +16,7 @@ FILES += [f"scripts/lib/yandaxi_{module}.luau" for module in (
 )]
 MEDIA = "scripts/media/yandaxi/"
 FILES += [MEDIA + "pixel.png", MEDIA + "dev_ru.png", MEDIA + "dev_en.png", MEDIA + "atlas_trip.png"]
+FILES += [MEDIA + f"atlas_driver_{lang}.png" for lang in ("ru","en")]
 FILES += [MEDIA + f"atlas_city_{lang}.png" for lang in ("ru","en")]
 FILES += [MEDIA + f"atlas_{lang}{page}.png" for lang in ("ru","en") for page in (1,2)]
 FILES += [MEDIA + f for f in ("order.wav", "Ober-LICENSE.txt", "VISE-LICENSE.txt", "OFL.txt")]

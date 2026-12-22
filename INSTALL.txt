@@ -1,4 +1,4 @@
-YANDAXI TAXI 0.5.0-passenger.1   |   Windows x64   |   GTA VI 1.0.2.1
+YANDAXI TAXI 0.5.0-career.5   |   Windows x64   |   GTA VI 1.0.2.1
 
 РУССКИЙ
 
@@ -48,13 +48,24 @@ YANDAXI TAXI 0.5.0-passenger.1   |   Windows x64   |   GTA VI 1.0.2.1
 до бонуса за срочность). Первый пограничный поворот вызовет просьбу
 ехать мягче. За повтор или занос можно потерять звезду.
 
-Для Комфорта+ нужны 25 полных оплаченных рейсов и рейтинг выше 3,00,
-для Бизнеса — 50 рейсов и выше 3,50. Доступ закрывается при снижении
+В «Городе» видны модель, класс машины и тариф следующего заказа.
+При повышенном спросе кнопка «Принять» становится фиолетовой.
+Повреждения кузова могут снизить тариф следующего заказа.
+Цена уже принятого заказа сохраняется. Грязь на тариф не влияет.
+
+За 20 полных оплаченных рейсов за 24 игровых часа даётся $1 000.
+Отсчёт начинается с принятия первого заказа. Смена и отмены не
+сбрасывают счётчик. Если игра не подтверждает выплату, проверьте
+баланс. Повторно премия за этот период не начисляется.
+
+Для Комфорта+ нужны 50 полных оплаченных рейсов и рейтинг выше 3,00,
+для Бизнеса — 100 рейсов и выше 3,50. Доступ закрывается при снижении
 до 2,80 и 3,20 соответственно. Старые оценки дают начальный стаж до 100.
 Вне линии откройте профиль и нажмите ↓. Выберите сброс кнопкой E / →,
 отпустите кнопки и удерживайте Enter / A / × три секунды. Отпускание
 прервёт сброс. Сбросятся рейтинг, стаж, допуски, история и статистика
 смены всех персонажей. Деньги и настройки сохранятся.
+Сброс не открывает повторную премию за те же сутки.
 
 Все эксперименты уже включены. Чтобы изменить их, в профиле
 нажмите Q и E вместе или ↑ на крестовине. Выбирайте строку
@@ -121,13 +132,23 @@ See your payment after drop-off. Earnings shows the calculation and tips
 ($1 to $10 before the rush bonus). The first borderline turn prompts a
 warning. A repeat or a slide can cost a star.
 
-Comfort+ needs 25 fully paid trips and a rating above 3.00. Business
-needs 50 and above 3.50. Access ends at 2.80 and 3.20 respectively.
+City shows the car, its class and the next fare class. High demand
+turns the Accept button purple. Body damage can lower the next
+fare class. The accepted quote stays fixed. Dirt has no fare penalty.
+
+Complete 20 fully paid trips within 24 in-game hours for $1,000.
+The first accepted order starts the clock. Leaving a shift and
+cancellations keep your progress. If payment is unconfirmed,
+check your balance. The bonus will not be issued twice.
+
+Comfort+ needs 50 fully paid trips and a rating above 3.00. Business
+needs 100 and above 3.50. Access ends at 2.80 and 3.20 respectively.
 Previous ratings count as up to 100 initial trips. While offline, open
 Profile and press Down. Select reset with E / Right, release all buttons,
 then hold Enter / A / × for three seconds. Release to cancel. This clears
 ratings, experience, access, history and shift totals for all characters.
-Money and settings stay intact.
+Money and settings stay intact. Reset cannot unlock a second bonus
+in the same window.
 
 All experiments are on by default. In Profile press Q and E
 together or D-pad Up. Use Q / E or Left / Right to select, Enter / A to

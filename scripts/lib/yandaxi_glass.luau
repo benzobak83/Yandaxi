@@ -51,7 +51,7 @@ function Glass.draw(hud,UI,ride,pad,pose,language)
     local y = pose.y*k-(if cab then 535 else 531)*s
     local width = if cab then 568 else 627
     local sx,sy = if cab then width*s/560 else width*s/620, if cab then s else 950*s/946
-    local clip,offer,dim
+    local clip,offer,dim=nil,ride.phase=="offer",if ride.confirm then 0.55 else 1
     local proxy = {
         viewport_size = function() return 410,838 end,
         push_clip_rect = function(l,t,w,h) clip={l=l,t=t,w=w,h=h} end,
@@ -91,6 +91,14 @@ function Glass.draw(hud,UI,ride,pad,pose,language)
             return hud.draw_image(projected,x,y,width*s,950*s,0.83*dim,0.83*dim,0.86*dim,1)
         end
         r,g,b = r*0.83*dim,g*0.83*dim,b*0.86*dim
+        if clip and name:find("atlas_") then
+            local cx,cy,cw,ch = bounds(clip.l,clip.t,clip.w,clip.h)
+            hud.push_clip_rect(cx,cy,cw,ch)
+            local ok=hud.draw_image(path,cx-(clip.l-l)*cw/clip.w,cy-(clip.t-t)*ch/clip.h,
+                w*cw/clip.w,h*ch/clip.h,r,g,b,a)
+            hud.pop_clip_rect()
+            return ok
+        end
         if clip then
             local col,row = math.round((clip.l-l)/clip.w),math.round((clip.t-t)/clip.h)
             local cols,rows = math.round(w/clip.w),math.round(h/clip.h)
@@ -109,7 +117,7 @@ function Glass.draw(hud,UI,ride,pad,pose,language)
         local cx,cy,cw,ch = bounds(l,t,w,h)
         if clip then hud.push_clip_rect(cx,cy,cw*clip.w/w,ch) end
         local ok = true
-        if cab then
+        if cab or (not clip and w~=350) then
             hud.draw_rect(cx,cy,cw,ch,r*0.83*dim,g*0.83*dim,b*0.86*dim,a,radius*cw/w)
         else
             ok = hud.draw_image("media/yandaxi/glass/rect_"..w..".png",cx,cy,cw,ch,

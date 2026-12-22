@@ -54,6 +54,25 @@ local function new(parts, host, dispatch)
         return nil
     end
 
+    -- Gregorian day number, zero-based game month. Avoid a wall-clock
+    -- fallback: pausing, sleeping and changing shifts must use game time.
+    function world.gameMinute()
+        local h = optional("CLOCK::GET_CLOCK_HOURS","->i32")
+        local m = optional("CLOCK::GET_CLOCK_MINUTES","->i32")
+        local d = optional("CLOCK::GET_CLOCK_DAY_OF_MONTH","->i32")
+        local month = optional("CLOCK::GET_CLOCK_MONTH","->i32")
+        local year = optional("CLOCK::GET_CLOCK_YEAR","->i32")
+        if not (year and month and d and h and m) or year<1 or year>9999
+            or month<0 or month>11 or d<1 or d>31 or h<0 or h>23 or m<0 or m>59
+            or year%1~=0 or month%1~=0 or d%1~=0 or h%1~=0 or m%1~=0 then return nil end
+        local leap = year%4==0 and (year%100~=0 or year%400==0)
+        if d>({31,if leap then 29 else 28,31,30,31,30,31,31,30,31,30,31})[month+1] then return nil end
+        local y = year - (if month<2 then 1 else 0)
+        local days = 365*y+math.floor(y/4)-math.floor(y/100)+math.floor(y/400)
+            +math.floor((153*((month+10)%12)+2)/5)+d-1
+        return days*1440+h*60+m
+    end
+
     local api = {
         host=host, native=native, position=position, exists=exists, optional=optional,
         noEntity=NO_ENTITY, distance=parts.dispatch.distance, samePair=parts.dispatch.samePair,

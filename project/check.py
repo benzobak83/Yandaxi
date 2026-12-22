@@ -187,7 +187,7 @@ def main():
             check(name, lambda: suite(name))
         for name in PYTHON:
             check(name + ".py", lambda: command(sys.executable, "-B", f"tests/{name}.py").strip())
-    for sheet in ("city_ui", "dev_controls", "trip_ui"):
+    for sheet in ("city_ui", "dev_controls", "trip_ui", "driver_ui"):
         check(sheet + ".sprites", lambda: command(sys.executable, "-B", f"tools/{sheet}.py", "--check").strip())
     check("analyze", lambda: command(tool("luau-analyze"), "scripts", "tests",
                                       "tools/frames.luau", "tools/career_frames.luau",

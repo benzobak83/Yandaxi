@@ -296,9 +296,9 @@ print("PASS Career one combined downgrade, Economy floor, independent wash and r
 do
     local s = career()
     s.rules.canWash,s.dirt = false,95
-    assert(s.status().class=="business" and s.status().reasons[1]=="dirt_hint")
+    assert(s.status().class=="business" and #s.status().reasons==0)
     s.rules.canWash,s.rules.dirtMax = true,nil
-    assert(s.status().class=="business" and s.status().reasons[1]=="dirt_hint")
+    assert(s.status().class=="business" and #s.status().reasons==0)
     s.rules.dirtMax = 100
     for _,bad in {-1,101,0/0,math.huge,false,"unknown"} do
         s.body,s.engine,s.dirt = bad,bad,bad
@@ -309,7 +309,7 @@ do
     s.body,s.dirt = 0.5,90
     assert(s.status().class=="comfort_plus")
     s.missing,s.fail = "VEHICLE::GET_VEHICLE_BODY_HEALTH","VEHICLE::GET_VEHICLE_DIRT_LEVEL"
-    assert(s.status().class=="business" and #s.status().reasons==0)
+    assert(s.status().class=="comfort_plus" and #s.status().reasons==2)
     s.missing,s.fail,s.body,s.dirt = nil,nil,0.75,70
     assert(table.concat(s.status().reasons,",")=="dirty,body")
     s.missing,s.fail = "VEHICLE::GET_VEHICLE_CLASS","ENTITY::GET_ENTITY_MODEL"
@@ -361,20 +361,22 @@ do
     local w=Game.new(s.host,s.dispatch)
     s.class,s.seats=1,3
     for model,expected in {
-        ["0xBF0A70C52349C98F"]="economy",["0xAFB9906D03F76A66"]="economy",
-        ["0xD955DFF62D34D472"]="comfort",["0xFC18BB001EEEAB2F"]="comfort_plus",
-        ["0x503D4B6178ED53FF"]="comfort_plus",["0x40992EE4E6B8203D"]="comfort_plus",
-        ["0xdfedafe6af0544ca"]="business",["0xE72C86983FEF4C16"]="economy",
+        ["0xBF0A70C52349C98F"]="economy",["0xAFB9906D03F76A66"]="comfort",
+        ["0xD955DFF62D34D472"]="comfort",["0xFC18BB001EEEAB2F"]="business",
+        ["0x503D4B6178ED53FF"]="business",["0x40992EE4E6B8203D"]="business",
+        ["0xdfedafe6af0544ca"]="business",["0xE72C86983FEF4C16"]="comfort",
     } do
         s.model=model
         assert(w.vehicleStatus(s.player).class==expected,model)
     end
+    s.seats,s.model=1,"0x503D4B6178ED53FF"
+    assert(w.vehicleStatus(s.player).class=="business" and w.vehicleStatus(s.player).modelId)
     s.model,s.class="0xDFEDAFE6AF0544CA",6
     s.seats=1
     assert(w.vehicleStatus(s.player).class=="economy")
     s.seats,s.body,s.dirt=3,0.65,100
     local status=w.vehicleStatus(s.player)
-    assert(status.class=="comfort_plus" and table.concat(status.reasons,",")=="dirt_hint,body")
+    assert(status.class=="comfort_plus" and table.concat(status.reasons,",")=="body")
     s.model,s.class,s.body=A,1,1
     assert(w.vehicleStatus(s.player).class=="comfort")
     s.class=7

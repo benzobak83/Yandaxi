@@ -12,7 +12,7 @@ local RANK = {economy=1, comfort=2, comfort_plus=3, business=4}
 export type Phase = "home" | "checking" | "offer" | "pickup" | "board" | "drive" | "exit" | "cancel" | "receipt"
 export type Receipt = {
     id:number, from:number, to:number, why:string?, result:"unknown" | "bank" | "wallet",
-    income:number, base:number, tip:number, stars:number?, amount:number, rating:number?,
+    window:number?, bonus:number?, bonusDeferred:boolean?, income:number, base:number, tip:number, stars:number?, amount:number, rating:number?,
     tripMeters:number?, tripEstimate:boolean?, demand:number?, multiplier:number?,
     tripSource:string?, fareType:string?, quotedBase:number?, ratingBefore:number?,
     tariff:string?, tariffFactor:number?, vehicleStatus:{[string]:any}?, level:string?, reasons:{string}?, blocked:boolean?,
@@ -70,7 +70,9 @@ function Ride.preview(r,player)
         table.insert(reasons,"level")
         table.freeze(reasons)
     end
-    return {tariff=tariff, vehicleStatus=table.freeze(vehicle), level=level,
+    local usual = if RANK[vehicle.baseClass] and RANK[vehicle.baseClass]<RANK[level] then vehicle.baseClass else level
+    local reduced = RANK[tariff]<RANK[usual] and (table.find(reasons,"body")~=nil or table.find(reasons,"dirty")~=nil)
+    return {tariff=tariff, reduced=reduced, vehicleStatus=table.freeze(vehicle), level=level,
         reasons=reasons, blocked=vehicle.blocked==true}
 end
 
@@ -197,7 +199,10 @@ local function quote(r,player)
         r.limit = city.rush(meters,options.urgent)
         r.seconds, r.urgent = r.limit, r.limit~=nil
     end
-    if not w.capacity(r.amount + city.maxTip(r.urgent)) then return "money" end
+    local day = r.profile and r.profile.state.day
+    local now = day and w.gameMinute and w.gameMinute()
+    local reserve = if now and now>=day.start and now<day.start+1440 and day.count==19 and not day.pending then 1000 else 0
+    if not w.capacity(r.amount + city.maxTip(r.urgent) + reserve) then return "money" end
     r.client = city.customer()
     return nil
 end
@@ -231,7 +236,20 @@ local function settle(r,player)
     -- after a real write cannot trigger another attempt on a future frame.
     r.phase, r.receipt, r.passenger = "receipt", receipt, false
     r.world.remember(true)
-    local ok, result = pcall(r.world.credit,receipt.amount)
+    local day = r.profile and r.profile.state.day
+    local now = day and r.world.gameMinute and r.world.gameMinute()
+    if not receipt.earlyStop and now and now>=day.start and now<day.start+1440 then
+        receipt.window = day.start
+        if day.count==19 and not day.pending then
+            if r.profile.reserveBonus(day.start) then
+                receipt.bonus = 1000
+                receipt.amount += 1000
+            else
+                receipt.bonusDeferred = true
+            end
+        end
+    end
+    local ok, result, detail = pcall(r.world.credit,receipt.amount)
     if ok and (result == "bank" or result == "wallet") then
         receipt.result = result
         r.income += receipt.amount
@@ -239,6 +257,11 @@ local function settle(r,player)
         r.count += 1
         table.insert(r.history,1,receipt)
         if #r.history > 30 then table.remove(r.history) end
+    end
+    if receipt.result=="unknown" then
+        if receipt.bonus and ok and detail=="rejected" then r.profile.rejectBonus(receipt.window) end
+        receipt.bonus,receipt.bonusDeferred=nil,nil
+        receipt.amount=base+tip
     end
     if r.profile then
         r.profile.record(receipt)
@@ -576,6 +599,9 @@ local function update(r, player, dt, command)
             finish(r, if expired then "expired" else "skipped")
         elseif command == "accept" then
             if not w.route(false) then return cancel(r,"road") end
+            if r.profile and r.profile.beginDay and w.gameMinute then
+                r.profile.beginDay(w.gameMinute())
+            end
             r.phase, r.scan, r.signalled = "pickup", 0, false
             r.waiting = nil
             r.stageTime, r.replacements, r.boardTime, r.failedSeat = 0, 0, nil, nil

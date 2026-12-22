@@ -4,10 +4,10 @@ local Profile = {}
 local KEY, BACKUP, LEGACY = "driver_profile_v2", "driver_profile_backup_v2", "driver_ratings_v1"
 
 function Profile.level(trips, rating, previous)
-    if not rating or trips < 25 then return "comfort" end
+    if not rating or trips < 50 then return "comfort" end
     -- Match the phone's displayed hundredths, keeping the raw mean for quotes.
     local shown = tonumber(string.format("%.2f",rating))
-    if trips >= 50 and (shown > 3.50 or previous == "business" and shown > 3.20) then
+    if trips >= 100 and (shown > 3.50 or previous == "business" and shown > 3.20) then
         return "business"
     end
     local hadPlus = previous == "comfort_plus" or previous == "business"
@@ -15,13 +15,13 @@ function Profile.level(trips, rating, previous)
     return "comfort"
 end
 
-local function snapshot(trips, ratings, previous)
+local function snapshot(trips, ratings, previous, day)
     local sum = 0
     for i=1,#ratings do sum += string.byte(ratings,i)-48 end
     local rating = if #ratings > 0 then sum/#ratings else nil
     return table.freeze({
         trips=trips, ratings=ratings, rating=rating,
-        level=Profile.level(trips,rating,previous),
+        level=Profile.level(trips,rating,previous), day=day,
     })
 end
 
@@ -39,23 +39,47 @@ function Profile.advance(state, receipt)
     elseif not full then
         return state
     end
-    return snapshot(state.trips + (if full then 1 else 0),ratings,state.level)
+    local day = state.day
+    if full and day and receipt.window == day.start and day.count<20 then
+        local count = day.count
+        if count<19 or (day.pending and receipt.bonus==1000) then
+            day = table.freeze({start=day.start, count=count+1, pending=false})
+        end
+    end
+    return snapshot(state.trips + (if full then 1 else 0),ratings,state.level,day)
 end
 
 -- The final delimiter detects a truncated window. An empty v2 record after
 -- reset is authoritative even when the legacy key still holds old ratings.
 local function encode(state)
-    return "2:"..state.trips..":"..state.level..":"..state.ratings..":"
+    local raw = "2:"..state.trips..":"..state.level..":"..state.ratings..":"
+    local day = state.day
+    if day then
+        raw ..= "D:"..day.start..":"..day.count..":"..(if day.pending then "1:" else "0:")
+    end
+    return raw
 end
 
 local function decode(raw)
-    if type(raw) ~= "string" or #raw > 140 then return nil end
-    local count, level, ratings = raw:match("^2:(%d+):([a-z_]+):([1-5]*):$")
+    if type(raw) ~= "string" or #raw > 170 then return nil end
+    local count, level, ratings, tail = raw:match("^2:(%d+):([a-z_]+):([1-5]*):(.*)$")
     local trips = tonumber(count)
     if not trips or #count > 12 or #ratings > 100 then return nil end
-    local state = snapshot(trips,ratings,level)
-    -- Reject inconsistent unlocks, unknown versions and noncanonical counts.
+    local day
+    if tail~="" then
+        local start, n, pending = tail:match("^D:(%d+):(%d+):([01]):$")
+        if not start or #start>12 or #n>2 or tonumber(n)>20 or (pending=="1" and n~="19") then return nil end
+        -- Reset may keep an already paid/reserved window, never unearned progress.
+        if tonumber(n)>trips and n~="20" and pending~="1" then return nil end
+        day=table.freeze({start=tonumber(start),count=tonumber(n),pending=pending=="1"})
+    end
+    local state = snapshot(trips,ratings,level,day)
     if encode(state) == raw then return state end
+    -- Pre-career.5 used 25/50. Validate the original level with those
+    -- thresholds before recomputing it, preserving every trip and star.
+    if not day and tostring(trips)==count and Profile.level(2*trips,state.rating,level)==level then
+        return state
+    end
     return nil
 end
 
@@ -160,6 +184,38 @@ function Profile.open(storage)
         return true
     end
 
+    -- An accepted order opens a fixed 24-hour window. Neither going
+    -- offline nor losing a passenger restarts it. Time is in game minutes.
+    function session.beginDay(now)
+        if not now then return end
+        local old = session.state
+        if old.day and now<old.day.start+1440 then return end
+        local day = table.freeze({start=now,count=0,pending=false})
+        session.state = snapshot(old.trips,old.ratings,old.level,day)
+        save(session.state)
+    end
+
+    -- Fence the single combined payout before contacting the account.
+    -- If the credit outcome is unknown, never repeat a possible payment.
+    function session.reserveBonus(start)
+        local old = session.state
+        local d = old.day
+        if not d or d.start~=start or d.count~=19 or d.pending then return false end
+        local day = table.freeze({start=start,count=19,pending=true})
+        local reserved = snapshot(old.trips,old.ratings,old.level,day)
+        if not save(reserved) then return false end
+        session.state = reserved
+        return true
+    end
+
+    function session.rejectBonus(start)
+        local old = session.state
+        if not old.day or old.day.start~=start or not old.day.pending then return end
+        local day = table.freeze({start=start,count=19,pending=false})
+        session.state = snapshot(old.trips,old.ratings,old.level,day)
+        save(session.state)
+    end
+
     -- Keep normal trip feedback in memory even if storage is unavailable.
     -- A later successful save includes pending trips without replaying credit.
     function session.record(receipt)
@@ -174,8 +230,10 @@ function Profile.open(storage)
     function session.reset(offline, confirmed)
         -- A failed migration has no verified v2 primary.
         if offline ~= true or confirmed ~= true or legacy ~= nil then return false end
-        if not save(EMPTY) then return false end
-        session.state = EMPTY
+        local d=session.state.day
+        local cleared=if d and (d.pending or d.count==20) then snapshot(0,"",nil,d) else EMPTY
+        if not save(cleared) then return false end
+        session.state = cleared
         return true
     end
 
