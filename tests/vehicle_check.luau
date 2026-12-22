@@ -191,7 +191,7 @@ print("PASS locked price, one simulated credit and fresh tariff on cab change at
 local sedan, sport = 101, 102
 local function career()
     local s = create()
-    s.model, s.dirt, s.speedReads = C,0,0
+    s.model, s.dirt, s.speedReads, s.dirtReads = C,0,0,0
     s.rules = {models={[A]="economy",[B]="comfort_plus",[C]="business"},
         classes={[sedan]="comfort",[sport]="economy"},dirtMax=100,canWash=true}
     s.host.vehicleRules = s.rules
@@ -205,6 +205,7 @@ local function career()
             return s.class
         elseif name=="VEHICLE::GET_VEHICLE_DIRT_LEVEL" then
             assert(arg==s.vehicle and sig=="h->f32")
+            s.dirtReads+=1
             return s.dirt
         elseif name=="VEHICLE::GET_VEHICLE_MODEL_ESTIMATED_MAX_SPEED" then
             s.speedReads+=1
@@ -267,51 +268,31 @@ print("PASS Career requires a real rear row regardless of transient occupancy")
 
 do
     local s,w = career()
-    s.dirt,s.body = 79.99,0.70
-    local clean = s.status()
-    assert(clean.class=="business" and #clean.reasons==0)
-    s.dirt,s.body = 80,0.699
-    local both = s.status()
-    assert(both.baseClass=="business" and both.class=="comfort_plus" and not both.blocked)
-    assert(table.concat(both.reasons,",")=="dirty,body")
-    s.dirt,s.body = 60,0.80
-    w.release()
-    assert(table.concat(s.status().reasons,",")=="dirty,body")
-    s.dirt = 59.99
-    assert(s.status().class=="comfort_plus" and table.concat(s.status().reasons)=="body")
-    s.body = 0.801
-    assert(s.status().class=="business" and #s.status().reasons==0)
-    assert(clean.class=="business" and #clean.reasons==0 and #both.reasons==2)
-    s.dirt = 80
-    for _,pair in {{C,"comfort_plus"},{B,"comfort"},{"0xFA00000000000002","economy"},{A,"economy"}} do
+    -- Even an old host supplying a dirt scale and wash flag cannot affect fares.
+    for _,pair in {{C,"business"},{B,"comfort_plus"},{"0xFA00000000000002","comfort"},{A,"economy"}} do
         s.model,s.class = pair[1],sedan
-        assert(s.status().class==pair[2] and table.find(s.status().reasons,"dirty"))
-        s.dirt=0
-        assert(s.status().class==s.status().baseClass)
-        s.dirt=80
+        for _,value in {1,0.7,0.699,0.56,0.01,0.75,0.81,1} do
+            s.body,s.engine,s.dirt = value,value,100
+            local car = s.status()
+            assert(car.class==pair[2] and car.baseClass==pair[2] and not car.blocked)
+            assert(#car.reasons==(if pair[2]=="economy" then 1 else 0))
+            assert(s.dirtReads==0)
+            w.release()
+        end
     end
 end
-print("PASS Career one combined downgrade, Economy floor, independent wash and repair thresholds")
+print("PASS Career keeps all four classes across damage and recovery without sampling dirt")
 
 do
     local s = career()
-    s.rules.canWash,s.dirt = false,95
-    assert(s.status().class=="business" and #s.status().reasons==0)
-    s.rules.canWash,s.rules.dirtMax = true,nil
-    assert(s.status().class=="business" and #s.status().reasons==0)
-    s.rules.dirtMax = 100
     for _,bad in {-1,101,0/0,math.huge,false,"unknown"} do
         s.body,s.engine,s.dirt = bad,bad,bad
         local info = s.status()
         assert(info.class=="business" and not info.blocked and #info.reasons==0)
         assert(not info.body and not info.engine and not info.dirt)
     end
-    s.body,s.dirt = 0.5,90
-    assert(s.status().class=="comfort_plus")
-    s.missing,s.fail = "VEHICLE::GET_VEHICLE_BODY_HEALTH","VEHICLE::GET_VEHICLE_DIRT_LEVEL"
-    assert(s.status().class=="comfort_plus" and #s.status().reasons==2)
-    s.missing,s.fail,s.body,s.dirt = nil,nil,0.75,70
-    assert(table.concat(s.status().reasons,",")=="dirty,body")
+    s.missing,s.fail = "VEHICLE::GET_VEHICLE_BODY_HEALTH","VEHICLE::GET_VEHICLE_ENGINE_HEALTH"
+    assert(s.status().class=="business" and #s.status().reasons==0)
     s.missing,s.fail = "VEHICLE::GET_VEHICLE_CLASS","ENTITY::GET_ENTITY_MODEL"
     s.body,s.dirt = 1,0
     assert(s.status().class=="economy" and s.status().source=="unknown")
@@ -320,12 +301,12 @@ do
     s.fail,s.drivable = nil,nil
     assert(s.status().blocked and s.status().reasons[1]=="unavailable")
 end
-print("PASS Career advisory dirt without scale or wash, invalid channels and missing APIs")
+print("PASS Career invalid channels and missing APIs")
 
 do
     local s,w = career()
     s.body = 0.01
-    assert(not s.status().blocked and s.status().class=="comfort_plus")
+    assert(not s.status().blocked and s.status().class=="business")
     for _,case in {{"body",0},{"engine",0},{"drivable",false},{"dead",s.cab}} do
         local old = s[case[1]]
         s[case[1]] = case[2]
@@ -340,7 +321,7 @@ do
     assert(not w.prepare(s.player,0))
     local offer = s.status()
     s.body,s.dirt = 0.6,90
-    assert(s.status().class=="comfort_plus" and offer.class=="business" and #offer.reasons==0)
+    assert(s.status().class=="business" and offer.class=="business" and #offer.reasons==0)
     s.vehicle = "replacement cab"
     assert(s.status().blocked and s.status().reasons[1]=="differentCab")
     w.release()
@@ -376,7 +357,7 @@ do
     assert(w.vehicleStatus(s.player).class=="economy")
     s.seats,s.body,s.dirt=3,0.65,100
     local status=w.vehicleStatus(s.player)
-    assert(status.class=="comfort_plus" and table.concat(status.reasons,",")=="body")
+    assert(status.class=="business" and #status.reasons==0)
     s.model,s.class,s.body=A,1,1
     assert(w.vehicleStatus(s.player).class=="comfort")
     s.class=7

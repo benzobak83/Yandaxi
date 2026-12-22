@@ -125,15 +125,12 @@ def render(rows, lang):
     for key,pair in [("orders",("заказов","trips")),("order",("заказ","trip")),("few",("заказа","trips"))]:
         add(key,76,30)
         label(pair,0,15,17,76,GRAY,"l")
-    for key,pair in [("hurt",("Тариф снижен · почините кузов","Lower fare · repair the body")),
-                     ("wash",("Тариф снижен · помойте машину","Lower fare · wash the car")),
-                     ("good",("Машина обслужена","Vehicle serviced")),
-                     ("save",("Профиль не сохранён","Profile not saved")),
+    for key,pair in [("save",("Профиль не сохранён","Profile not saved")),
                      ("reward",("Премия за сутки  +$1 000","Daily bonus  +$1,000")),
                      ("rewardWin",("Вовремя · Премия +$1 000","On time · Daily bonus +$1,000")),
                      ("rewardLate",("Опоздание · Премия +$1 000","Late · Daily bonus +$1,000"))]:
-        add(key,350,36,"#dcf7ee" if key=="good" or key.startswith("reward") else "#ffebe7",12)
-        label(pair,175,18,18,334,MINT if key=="good" or key.startswith("reward") else "#ad352b")
+        add(key,350,36,"#dcf7ee" if key.startswith("reward") else "#ffebe7",12)
+        label(pair,175,18,18,334,MINT if key.startswith("reward") else "#ad352b")
     for key,s in [("slash","/"),("colon",":")]:
         add(key,12,32)
         label(s,6,16,20,12)
@@ -235,16 +232,13 @@ why_exit|Не удалось завершить поездку|Could not finish 
 why_road|Маршрут недоступен|Route unavailable
 why_full|Нет свободных мест|No seats available
 why_driver|Вы больше не за рулём|You are no longer driving
-why_damage|Машине нужен ремонт|Car needs repairs
+why_damage|Машина не на ходу|Vehicle disabled
 why_wanted|Вас разыскивает полиция|You are wanted
 why_mission|Началась миссия|Mission started
 why_unavailable|Заказы недоступны|Rides unavailable
 why_money|Проверьте игровой счёт|Check your balance
 why_vehicle|Нужна машина с местом|Passenger seat required
 why_offline|Заказы недоступны|Rides unavailable
-body|Повреждён кузов|Body damaged
-dirty|Машина загрязнена|Car is dirty
-repaired|Тариф восстановлен|Fare class restored
 leveldown|Допуск снижен|Driver tier lowered
 plus|Открыт «Комфорт+»|Comfort+ unlocked|50 поездок · рейтинг выше 3,00|50 trips · rating above 3.00
 business|Открыт «Бизнес»|Business unlocked|100 поездок · рейтинг выше 3,50|100 trips · rating above 3.50
@@ -264,12 +258,11 @@ unrated|Без оценки|No rating
     for key in ("economy","comfort","comfort_plus","business"):
         ru = next(n for n,v in TIERS.items() if v==key)
         en = key.replace("_plus","+").capitalize()
-        messages += f"next_{key}|Следующий тариф — «{ru}»|Next fare — {en}\n"
         messages += f"level_{key}|Теперь доступен «{ru}»|Available now — {en}\n"
     for line in messages.strip().splitlines():
         key,*parts=line.split("|")
         for i in range(len(parts)//2):
-            small=i or key.startswith(("why_","level_","next_")) or key in ("bonus","unrated","bonusWin","bonusLate","won","missed")
+            small=i or key.startswith(("why_","level_")) or key in ("bonus","unrated","bonusWin","bonusLate","won","missed")
             w=182 if not small and key in ("bank","wallet","partial") else 282
             add(("sub_" if i else "msg_")+key,w,26)
             label(tuple(parts[2*i:2*i+2]),1,13,18 if small else 22,w-3,GRAY if small else INK,"l")

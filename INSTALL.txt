@@ -1,4 +1,4 @@
-YANDAXI TAXI 0.5.0-career.7   |   Windows x64   |   GTA VI 1.0.2.1
+YANDAXI TAXI 0.5.0-career.8   |   Windows x64   |   GTA VI 1.0.2.1
 
 РУССКИЙ
 
@@ -43,15 +43,15 @@ YANDAXI TAXI 0.5.0-career.7   |   Windows x64   |   GTA VI 1.0.2.1
 После оплаты поиск продолжится сам. Чтобы уйти с линии,
 откройте Yandaxi Taxi и нажмите Enter / A на чеке или Delete / X во время поиска.
 
-Тариф зависит от машины, её состояния и допуска водителя. Сумма появится
+Тариф зависит от класса машины и допуска водителя. Сумма появится
 после высадки. В разделе «Доход» можно проверить расчёт и чаевые ($1–10
 до бонуса за срочность). Первый пограничный поворот вызовет просьбу
 ехать мягче. За повтор или занос можно потерять звезду.
 
 В «Городе» видны модель, класс машины и тариф следующего заказа.
 При повышенном спросе кнопка «Принять» становится фиолетовой.
-Повреждения кузова могут снизить тариф следующего заказа.
-Цена уже принятого заказа сохраняется. Грязь на тариф не влияет.
+Грязь и повреждения не снижают тариф. Если машина не на ходу,
+взять новый заказ нельзя.
 
 За 20 полных оплаченных рейсов за 24 игровых часа даётся $1 000.
 Отсчёт начинается с принятия первого заказа. Смена и отмены не
@@ -127,14 +127,14 @@ fare and one star with no tip or rush bonus.
 Orders resume after payment. To go offline, open Yandaxi Taxi and
 press Enter / A on the receipt or Delete / X while searching.
 
-Your vehicle, its condition and your driver level determine the tariff.
+Your vehicle class and driver level determine the tariff.
 See your payment after drop-off. Earnings shows the calculation and tips
 ($1 to $10 before the rush bonus). The first borderline turn prompts a
 warning. A repeat or a slide can cost a star.
 
 City shows the car, its class and the next fare class. High demand
-turns the Accept button purple. Body damage can lower the next
-fare class. The accepted quote stays fixed. Dirt has no fare penalty.
+turns the Accept button purple. Dirt and damage do not lower your
+fare class. A disabled vehicle cannot take new orders.
 
 Complete 20 fully paid trips within 24 in-game hours for $1,000.
 The first accepted order starts the clock. Leaving a shift and

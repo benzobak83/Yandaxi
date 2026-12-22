@@ -1786,16 +1786,13 @@ for _,mode in {"driver","wanted","damage","stall","late","mission","skip","expir
         local fare=p.view.amount
         s.body=0.65
         p.step(3900)
-        if mode=="condition" then
-            assert(drawn.notice and drawn.notice.kind=="tariff" and drawn.notice.reason=="body")
-            assert(p.view.preview.tariff=="comfort_plus" and p.view.tariff=="business")
-        else assert(not drawn.notice and p.view.preview.tariff=="comfort") end
+        local expected=if mode=="condition" then "business" else "comfort"
+        assert(not drawn.notice and p.view.preview.tariff==expected and p.view.tariff==expected)
         assert(p.view.amount==fare)
         s.body=0.9
         table.clear(drawn)
         p.step(650)
-        if mode=="condition" then assert(drawn.notice and drawn.notice.reason=="repaired")
-        else assert(not drawn.notice) end
+        assert(not drawn.notice and p.view.preview.tariff==expected and p.view.amount==fare)
         continue
     end
     if mode=="mission" then

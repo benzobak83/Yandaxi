@@ -70,9 +70,7 @@ function Ride.preview(r,player)
         table.insert(reasons,"level")
         table.freeze(reasons)
     end
-    local usual = if RANK[vehicle.baseClass] and RANK[vehicle.baseClass]<RANK[level] then vehicle.baseClass else level
-    local reduced = RANK[tariff]<RANK[usual] and (table.find(reasons,"body")~=nil or table.find(reasons,"dirty")~=nil)
-    return {tariff=tariff, reduced=reduced, vehicleStatus=table.freeze(vehicle), level=level,
+    return {tariff=tariff, vehicleStatus=table.freeze(vehicle), level=level,
         reasons=reasons, blocked=vehicle.blocked==true}
 end
 

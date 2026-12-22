@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0-career.8 · Local fare update
+
+- Vehicle class and driver level set the fare tier. Damage and dirt leave it unchanged. Removed maintenance tips and fare changes after repairs. Disabled vehicles still cannot take orders, and passengers still react to crashes.
+
 ## 0.5.0-career.7 · Local sports car fix
 
 - Fixed a false “no free seats” warning when a listed sports car reports extra seats and the free front seat requires direct entry. The passenger must still reach the door while the car is stopped.

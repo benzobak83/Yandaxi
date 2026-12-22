@@ -44,7 +44,7 @@ ride.preview.tariff="comfort_plus"
 ride.phase="checking"
 phone("search")
 hud("search-hud","banner")
-hud("tariff","notice",{kind="tariff",tariff=ride.tariff,reason="body",left=3})
+hud("promotion","notice",{kind="plus",left=3})
 ride.phase="offer"
 phone("offer")
 hud("offer-hud","offer")

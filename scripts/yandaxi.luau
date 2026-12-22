@@ -92,7 +92,7 @@ local function install(host, deps)
     local foldedArmed, foldedOffer, stow = false, false, false
     local devHeld, lastPreview = false, -math.huge
     local miniReceipt, notice, warnedOrder
-    local lastTariff, careerNotice, conditionNotice, saveNotice
+    local careerNotice, saveNotice
     local nextClock, hadError = 0,false
     local pose, handCamera, lastPose
     local menuControls = {}
@@ -346,7 +346,7 @@ local function install(host, deps)
                     if action=="reset" then
                         if Ride.resetProfile(ride) then
                             miniReceipt,notice,warnedOrder=nil,nil,nil
-                            careerNotice,conditionNotice,saveNotice,lastTariff=nil,nil,nil,nil
+                            careerNotice,saveNotice=nil,nil
                         end
                     end
                 end
@@ -393,7 +393,7 @@ local function install(host, deps)
         GameUI.update()
         if not launch and not exiting and not stow and state.page == "idle" and not Ride.active(ride)
             and not ride.reaction and (not screen or (not miniReceipt and not notice and not careerNotice
-            and not conditionNotice and not saveNotice)) then return end
+            and not saveNotice)) then return end
         now = host.stats().uptime_ms
         local loading = call("DLC::GET_IS_LOADING_SCREEN_ACTIVE", "->b") ~= false
             or call("STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS", "->b") ~= false
@@ -416,7 +416,7 @@ local function install(host, deps)
             -- same session, without repeatedly resetting the idle driver.
             if not unsafe and mission and notice and notice.reason=="mission" and not launch then return end
             notice, warnedOrder = nil,nil
-            lastTariff, careerNotice, conditionNotice, saveNotice = nil,nil,nil,nil
+            careerNotice, saveNotice = nil,nil
             lastPreview,nextClock=-math.huge,0
             if Ride.active(ride) then
                 if screen and not unsafe and mission and ride.phase~="cancel" then
@@ -508,7 +508,6 @@ local function install(host, deps)
                 if priorLevel~=level then
                     local kind=if level=="business" then "business" elseif level=="comfort_plus" and priorLevel=="comfort" then "plus" else "leveldown"
                     careerNotice={kind=kind,level=level,left=4}
-                    lastTariff,conditionNotice=nil,nil
                 end
             end
             if screen and not Phone.visible(state) then
@@ -525,30 +524,13 @@ local function install(host, deps)
             if event == "error" then log(err) end
         end
         -- Poll the next fare independently from the quote frozen at offer time.
-        -- One replaceable condition event prevents stale damage/repair pairs.
         if City and safe and Ride.preview then
             if now>=nextClock and ride.world.gameMinute then
                 ride.gameMinute=ride.world.gameMinute()
                 nextClock=now+500
             end
             if not ride.preview or now-lastPreview>=500 or ride.preview.level~=profile.state.level then
-                local terms=Ride.preview(ride,ped)
-                ride.preview,lastPreview=terms,now
-                local car=terms.vehicleStatus
-                local previous=lastTariff
-                if not car.model or terms.blocked or not previous or previous.cab~=car.cab or previous.model~=car.model or previous.level~=terms.level then
-                    conditionNotice=nil
-                elseif previous.reduced~=terms.reduced and previous.tariff~=terms.tariff then
-                    if conditionNotice and conditionNotice.left==4 and not conditionNotice.shown then
-                        conditionNotice=nil
-                    else
-                        local why=if not terms.reduced then "repaired" elseif table.find(car.reasons,"body") then "body" else "dirty"
-                        conditionNotice={kind="tariff",tariff=terms.tariff,reason=why,left=4}
-                    end
-                end
-                if not terms.blocked and car.model then
-                    lastTariff={cab=car.cab,model=car.model,level=terms.level,reduced=terms.reduced,tariff=terms.tariff}
-                elseif not ride.driverWait then lastTariff=nil end
+                ride.preview,lastPreview=Ride.preview(ride,ped),now
             end
         end
         if screen and profile.error and not hadError then saveNotice={kind="error",left=4} end
@@ -579,15 +561,13 @@ local function install(host, deps)
                 screen.hud(UI,ride,pad,language,"banner")
             elseif folded and notice then
                 screen.hud(UI,ride,pad,language,"notice",notice)
-            elseif (folded or visible) and not miniReceipt and (saveNotice or careerNotice or conditionNotice) then
-                local n=saveNotice or careerNotice or conditionNotice
+            elseif (folded or visible) and not miniReceipt and (saveNotice or careerNotice) then
+                local n=saveNotice or careerNotice
                 screen.hud(UI,ride,pad,language,"notice",n)
-                n.shown=true
                 n.left-=math.clamp(dt,0,0.25)
                 if n.left<=0 then
                     if n==saveNotice then saveNotice=nil
-                    elseif n==careerNotice then careerNotice=nil
-                    else conditionNotice=nil end
+                    else careerNotice=nil end
                 end
             elseif folded and hint then
                 screen.hud(UI,ride,pad,language,"banner")

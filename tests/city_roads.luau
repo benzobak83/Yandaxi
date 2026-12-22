@@ -250,7 +250,7 @@ do
     s.body = 0.6
     assert(w.roads(3).source=="curve")
     local offer = w.vehicleStatus(s.player)
-    assert(offer.class=="comfort_plus" and offer.reasons[1]=="body")
+    assert(offer.class=="business" and #offer.reasons==0)
     assert(original.class=="business" and #original.reasons==0)
     w.release()
     s.model,s.body = "unknown",1

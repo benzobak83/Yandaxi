@@ -116,7 +116,7 @@ module.exports = function offerCard(language) {
         ['road','Маршрут недоступен','Route unavailable'],
         ['full','Нет свободных мест','No free seats'],
         ['driver','Вы больше не за рулём',"You're no longer driving"],
-        ['damage','Нужен ремонт','Repair the vehicle'],
+        ['damage','Машина не на ходу','Vehicle disabled'],
         ['wanted','Вас разыскивает полиция','You’re wanted by the police'],
         ['mission','Началась миссия','Mission started'],
         ['unavailable','Заказы недоступны','Orders unavailable'],

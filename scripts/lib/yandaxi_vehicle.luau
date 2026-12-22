@@ -1,7 +1,7 @@
 -- Owns the selected cab, its doors and telemetry. Never chooses a passenger.
 export type DriverStatus = "ready" | "unavailable" | "dead" | "wanted" | "absent" | "differentCab" | "notDriving"
 
-local lower = {economy="economy", comfort="economy", comfort_plus="comfort", business="comfort_plus"}
+local tiers = {economy=true, comfort=true, comfort_plus=true, business=true}
 -- Generated fleet (tools/driver_ui.py)
 local fleet = {
     ["0xE10EC77986103679"]={id=1,tier="business",sport=false}, -- cavalcade3
@@ -187,7 +187,7 @@ local function baseClass(rules, model, class, kind, rear)
     local sport = type(tier)=="table" and tier.sport
     if type(tier)=="table" then tier=tier.tier end
     local source = "model"
-    if not lower[tier] then
+    if not tiers[tier] then
         tier = class and type(rules.classes)=="table" and rules.classes[class]
         if tier~="comfort" and tier~="economy" then return "economy", "unknown" end
         source = "class"
@@ -202,7 +202,6 @@ return function(world, api)
     -- host.vehicleRules is optional. Only verified u64 model keys can grant
     -- higher tiers. Numeric class codes map to economy or comfort at most.
     local rules = if api.host and type(api.host.vehicleRules)=="table" then api.host.vehicleRules else careerRules
-    local lastCab, lastModel, dirty, damaged
     local cab, comfort, selectedModel
     local capacity, bike, single = 0, false, false
     local function occupantAt(seat)
@@ -319,31 +318,6 @@ return function(world, api)
         return false
     end
 
-    local function condition(current,model,reasons)
-        -- VISE 0.9.0 documents normalized body and engine health. Never
-        -- infer a dirt scale from one observation or assume a wash exists.
-        local body = normalized(optional("VEHICLE::GET_VEHICLE_BODY_HEALTH","h->f32",current))
-        local engine = normalized(optional("VEHICLE::GET_VEHICLE_ENGINE_HEALTH","h->f32",current))
-        local dirtRaw = optional("VEHICLE::GET_VEHICLE_DIRT_LEVEL","h->f32",current)
-        local dirtMax = rules.dirtMax
-        local calibrated = type(dirtMax)=="number" and dirtMax>0 and dirtMax<math.huge
-        local dirt = if calibrated and dirtRaw then normalized(dirtRaw/dirtMax) else nil
-        if current~=lastCab or model~=lastModel then
-            lastCab,lastModel,dirty,damaged = current,model,false,false
-        end
-        -- Allow for f32 rounding at the inclusive and exclusive boundaries.
-        local eps = 1e-6
-        if not calibrated or rules.canWash~=true then dirty=false
-        elseif dirt then dirty = dirt>=0.8-eps or (dirty and dirt>=0.6-eps) end
-        if body then damaged = body<0.7-eps or (damaged and body<=0.8+eps) end
-        -- A gap in sampling neither creates a penalty nor clears hysteresis.
-        local wash = calibrated and dirty and rules.canWash==true
-        local repair = damaged
-        if wash then table.insert(reasons,"dirty") end
-        if repair then table.insert(reasons,"body") end
-        return wash or repair,body,engine,dirt
-    end
-
     -- Preview without acquiring a cab. After prepare, take one snapshot per
     -- offer and retain it in Ride. Later observations never modify that table.
     function world.vehicleStatus(player)
@@ -366,17 +340,19 @@ return function(world, api)
         local base, source = baseClass(rules,model,class,kind,rear)
         local reasons = {}
         if base=="economy" then table.insert(reasons,source) end
-        local downgrade,body,engine,dirt = condition(current,model,reasons)
+        -- Only a disabled vehicle blocks service. Trip damage is tracked by Quality.
+        local body = normalized(optional("VEHICLE::GET_VEHICLE_BODY_HEALTH","h->f32",current))
+        local engine = normalized(optional("VEHICLE::GET_VEHICLE_ENGINE_HEALTH","h->f32",current))
         local checked, drivable = pcall(driveable,current)
         local blockReason
         if body==0 or engine==0 or (checked and drivable==false) then blockReason = "repair"
         elseif not checked or drivable==nil then blockReason = "unavailable"
         elseif kind=="unsupported" or (count and count<1) then blockReason = "vehicle" end
         if blockReason then table.insert(reasons,1,blockReason) end
-        return {baseClass=base, class=if downgrade then lower[base] else base,
+        return {baseClass=base, class=base,
             reasons=reasons, blocked=blockReason~=nil, source=source, rear=rear,
             cab=current, model=model, modelId=if model and fleet[model] then fleet[model].id else nil,
-            vehicleClass=class, body=body, engine=engine, dirt=dirt}
+            vehicleClass=class}
     end
 
     function world.check(player, requireSeat, allowWalk)
