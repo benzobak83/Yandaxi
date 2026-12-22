@@ -102,7 +102,7 @@ local function new(parts, host, dispatch)
     end
 
     local function release(stale)
-        vehicle.release()
+        vehicle.release(stale)
         account.release()
         routes.release(stale)
         releasePassenger(stale)
