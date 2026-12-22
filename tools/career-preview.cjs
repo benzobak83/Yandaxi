@@ -81,6 +81,8 @@ async function preview(page, lang) {
             output[name]=c.toDataURL().split(',')[1];
         }
         sheet('order-41',1240,779,[['offer',20,20],['offer-hud',418,115,1425,502,422,477],['receipt',834,20]]);
+        sheet('career',822,779,[['home',16,20],['profile',420,20]]);
+        sheet('tiers',1226,779,[['profile-new',20,20],['profile-rating',420,20],['profile-top',820,20]]);
         sheet('dashboard',1226,779,[['home',20,20],['business',420,20],['plain',820,20]]);
         sheet('alerts',902,742,[
             ...['search-hud','promotion','approach','cancel','offline','late'].map((key,i)=>[key,8,6+i*116,1404,65,440,114]),

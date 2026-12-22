@@ -519,8 +519,7 @@ local function install(host, deps)
                     notice=nil
                 end
             end
-            if safe and (event == "listen" or (event == "alert" and ride.sound)) then alert() end
-            if command == "accept" and ride.tab == "profile" and not ride.sound then stopSound() end
+            if safe and event == "alert" and ride.sound then alert() end
             if event == "error" then log(err) end
         end
         -- Poll the next fare independently from the quote frozen at offer time.
@@ -540,7 +539,7 @@ local function install(host, deps)
             saveNotice={kind="retry",left=4}
         end
         hadError=profile.error~=nil
-        if ride.phase ~= "offer" and ride.tab ~= "profile" then stopSound() end
+        if ride.phase ~= "offer" then stopSound() end
         if state.held and screen and not screen.draw(UI,ride,pad,language) then reset() end
         hint = safe and state.page == "idle" and UI.hint(ride)
             and (ride.phase~="checking" or (not exiting and not miniReceipt and not notice))

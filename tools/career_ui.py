@@ -5,6 +5,39 @@ INK, MUTED, GRAY = "#171921", "#58647a", "#f1f3f5"
 YELLOW, GREEN, BLUE = "#ffda26", "#007854", "#1067ae"
 
 
+def sedan(draw, x, y, width, paint):
+    """Side view shared by the vehicle card and the driver tier illustration."""
+    scale = width * 2 / 310
+
+    def point(a, b):
+        return (round(2*x+a*scale), round(2*y+b*scale))
+
+    def shape(color, *pts):
+        draw.polygon([point(*p) for p in pts], color)
+
+    def oval(cx, cy, rx, ry, color):
+        draw.ellipse([point(cx-rx,cy-ry),point(cx+rx,cy+ry)], color)
+
+    oval(153,99,146,7,"#151925")
+    shape(paint,(7,81),(12,56),(58,47),(107,17),(125,13),(181,13),(195,16),
+          (243,48),(288,57),(301,67),(306,88),(250,92),(26,92),(6,87))
+    shape("#202738",(66,49),(112,20),(125,18),(181,18),(198,24),(234,49))
+    shape("#819abb",(79,45),(117,22),(139,22),(134,45))
+    shape("#819abb",(145,22),(181,22),(195,28),(221,45),(147,45))
+    for a in (101,152):
+        shape("#cfe6fc",(a,45),(a+23,22),(a+32,22),(a+9,45))
+    draw.line([point(16,59),point(294,59)],"#fff5ce",2)
+    draw.line([point(86,82),point(221,82)],"#596678",2)
+    for a in (94,148):
+        draw.line([point(a,55),point(a+11,55)],INK,3)
+    shape("#fe684a",(7,63),(32,63),(28,71),(8,71))
+    shape("#fff9cd",(268,62),(294,62),(301,70),(276,70))
+    draw.rectangle([point(6,85),point(305,91)],"#0d131e")
+    for a in (57,249):
+        for r, color in ((23,"#0e121c"),(14,"#a2aec4"),(10,"#424f63"),(4,"#dbe1ec")):
+            oval(a,83,r,r,color)
+
+
 def screens(media, ru, check):
     target = media if ru else media / "en"
 
@@ -82,22 +115,36 @@ def screens(media, ru, check):
 
     canvas = draw = None
     start(("Профиль", "Profile"))
-    landscape()
-    label(("Ваш тариф", "Your tier"), 32, 294, 22, INK, "l")
-    label(("Машина", "Vehicle"), 32, 341, 18, MUTED, "l")
-    label(("Допуск", "Driver"), 222, 341, 18, MUTED, "l")
-    box(30, 407, 350, 99, "#fff4cf", 16)
-    for i, title in enumerate([("Рейтинг водителя", "Driver rating"), ("Завершено поездок", "Full trips")]):
-        label(title, 32, 530+i*32, 20, INK, "l")
-    box(32, 584, 346, 1, "#dce1e6")
-    label(("Звук заказа", "Order sound"), 32, 688, 20, INK, "l")
-    label(("Сбросить прогресс", "Reset progress"), 205, 759, 22, GREEN)
+    box(30,132,350,135,YELLOW,22)
+    box(263,194,71,71,"#fff9db",36)
+    for i, h in enumerate((16,38,27,42,18,26,38,51,32,28,21)):
+        box(115+21*i,258-h,20,h,"#edaa35")
+    box(115,258,245,9,"#ce802a")
+    poly([(354,248),(360,248),(356,214)],"#ce802a")
+    for side in (-1,1):
+        for i in (0,1):
+            poly([(356,216),(356+side*9,201+14*i),(356+side*17,205+14*i),
+                  (356+side*22,213+14*i),(356+side*12,209+14*i)],"#ce802a")
+    sedan(draw,197,201,174,"#29354c")
+    label(("ВАШ ДОПУСК","YOUR DRIVER TIER"),48,158,15,"#604c03","l")
+    label(("Всего поездок","Total trips"),43,336,17,MUTED,"l")
+    label(("Рейтинг","Rating"),368,336,17,MUTED,"r")
+    box(30,370,350,207,GRAY,22)
+    # Status text varies with the tier, including the first trip and highest tier.
+    box(36,600,48,48,GRAY,15)
+    for pts in [[(60,612),(70,616),(69,627),(65,632),(60,635),(55,632),
+                 (51,627),(50,616),(60,612)],[(55,623),(59,627),(65,620)]]:
+        draw.line([(a*2,b*2) for a,b in pts],fill=MUTED,width=4,joint="curve")
+    for y in (676,732):
+        box(30,y,350,1,"#e1e4ea")
+    label(("Звук нового заказа","New order sound"),36,704,21,INK,"l")
+    label(("Начать карьеру заново","Restart career"),205,760,20,"#b34841")
     profile = canvas
 
     start(("Профиль", "Profile"))
     box(173, 141, 64, 64, "#ffe4de", 32)
     label(("!", "!"), 205, 170, 45, "#b72719")
-    label(("Начать заново?", "Start over?"), 205, 240, 33)
+    label(("Начать карьеру заново?", "Restart career?"), 205, 240, 29)
     label(("Для всех персонажей", "For all characters"), 205, 277, 20, MUTED)
     box(30, 307, 350, 218, GRAY, 20)
     for i, pair in enumerate([("Что сбросится", "What will be cleared"), ("Рейтинг", "Rating"),
@@ -163,13 +210,13 @@ def screens(media, ru, check):
     label(("Рейтинг после поездки", "New driver rating"), 33, 702, 20, MUTED, "l")
     save("r_bill")
 
-    for device, keys in (("kb", ("Down", "Enter", "Del", "Backspace")),
-                         ("xbox", ("D-pad", "A", "X", "B")), ("ps", ("D-pad", "X", "Sq", "O"))):
-        canvas = Image.new("RGBA", (1360, 96))
+    for device, keys in (("kb", ("Down", "Enter", "Backspace")),
+                         ("xbox", ("D-pad", "A", "B")), ("ps", ("D-pad", "X", "O"))):
+        canvas = Image.new("RGBA", (1040, 96))
         draw = ImageDraw.Draw(canvas)
-        box(0, 0, 680, 48, "#16171d", 14)
-        for key, x, width, title in zip(keys, (15, 173, 329, 477), (69, 64, 47, 105),
-                                         (("Сброс", "Reset"), ("Звук", "Sound"), ("Сигнал", "Preview"), ("Назад", "Back"))):
+        box(0, 0, 520, 48, "#16171d", 14)
+        for key, x, width, title in zip(keys, (15, 173, 319), (69, 64, 105),
+                                      (("Сброс", "Reset"), ("Звук", "Sound"), ("Назад", "Back"))):
             box(x, 9, width, 30, YELLOW, 7)
             if key == "D-pad":
                 box(x+33, 15, 3, 15, INK)

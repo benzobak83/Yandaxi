@@ -4,6 +4,7 @@ import csv
 from pathlib import Path
 import re
 from PIL import Image, ImageDraw, ImageFont
+from career_ui import sedan
 
 ROOT = Path(__file__).resolve().parents[1]
 MEDIA = ROOT/"scripts/media/yandaxi"
@@ -62,69 +63,100 @@ def render(rows, lang):
 
     image = d = None
     add("home",386,739,WHITE)
-    label(("Город","City"),18,35,29,181,anchor="l")
-    rect(18,73,350,112,"#252832",21)
-    label(("Ваша машина","Your vehicle"),34,95,16,215,"#cdd3e0","l")
-    rect(32,145,129,30,"#414653",10)
-    # A small taxi silhouette leaves the entire model name unobstructed.
-    poly([(229,153),(249,147),(272,129),(317,129),(340,148),(354,153),(354,164),(229,164)],GOLD)
-    poly([(256,147),(275,133),(290,133),(290,147)],"#464e61")
-    poly([(294,133),(315,133),(333,147),(294,147)],"#464e61")
-    rect(286,124,18,5,GOLD,2)
-    for x in (252,333):
-        rect(x-10,154,20,20,"#12151c",10)
-        rect(x-5,159,10,10,"#b8c5d6",5)
-    label(("Ваш тариф","Your fare class"),25,214,18,205,GRAY,"l")
-    rect(18,275,350,82,"#fff1b7",19)
-    rect(35,335,316,7,"#e8d997",3)
-    rect(18,370,350,112,"#dcf7ee",19)
-    rect(35,423,316,7,"#bcded5",3)
-    label("+$1 000",352,397,21,106,MINT,"r")
-    label(("За смену","Shift"),26,515,19,100,GRAY,"l")
+    label(("Город","City"),18,35,31,181,anchor="l")
+    rect(18,75,350,133,"#242834",22)
+    label(("Ваша машина","Your vehicle"),36,102,17,215,"#cad1e0","l")
+    sedan(d,201,142,161,GOLD)
+    label(("Ваш тариф","Your fare class"),25,239,17,202,GRAY,"l")
+    rect(278,241,83,34,"#f1f3f6",11)
+    rect(18,307,350,149,"#def8ed",22)
+    rect(36,409,314,10,"#bcded5",5)
+    label("+$1 000",350,337,22,104,MINT,"r")
     rect(18,590,350,58,GOLD,20)
     rect(18,664,350,56,"#f1f2f5",17)
     rect(133,664,120,56,GOLD,17)
     for x,pair in [(75,("Доход","Income")),(193,("Город","City")),(310,("Профиль","Profile"))]:
         label(pair,x,692,19,106)
+    for compact in (False, True):
+        add("shiftSmall" if compact else "shift",350,54 if compact else 88)
+        for x,title in [(0,("За смену","Shift earnings")),(180,("Выполнено","Completed"))]:
+            rect(x,0,170,54 if compact else 88,"#f1f3f6",16 if compact else 22)
+            label(title,x+15,14 if compact else 24,16 if compact else 17,140,GRAY,"l")
     for key,pair in [("online",("На линию","Go online")),("offline",("Сойти с линии","Go offline"))]:
         add(key,320,48)
         label(pair,160,24,25,300)
     for key,pair in [("off",("Вне линии","Offline")),("search",("Ищем заказ","Looking for a ride"))]:
         add(key,176,34)
-        label(pair,170,17,18,167,GRAY if key=="off" else MINT,"r")
+        tone = GRAY if key=="off" else MINT
+        label(pair,170,17,18,148,tone,"r")
+        width=d.textlength(pair[lang],font=ImageFont.truetype(str(MEDIA/"PTSans-Bold.ttf"),36))/2
+        rect(153-width,13,9,9,"#939cad" if key=="off" else MINT,5)
     for i,row in enumerate(rows,1):
-        add("car"+str(i),195,26)
-        label(row["Модель"],1,13,21,192,WHITE,"l")
+        add("car"+str(i),238,26)
+        label(row["Модель"],1,13,22,235,WHITE,"l")
     for key,pair in [("noCar",("Сядьте за руль","Get in the driver’s seat")),
                      ("other",("Автомобиль","Car")),("moto",("Мототакси","Motorcycle taxi"))]:
         add(key,310,32)
         label(pair,1,16,23,307,WHITE,"l")
     for ru,en in TIERS.items():
         name=(ru, en.replace("_plus","+").capitalize())
-        add("badge_"+en,128,30)
-        label(name,64,15,17,123,WHITE)
+        add("badge_"+en,149,34,"#404656",11)
+        label(("Класс · "+ru,"Class · "+name[1]),74,17,18,141,WHITE)
         add("large_"+en,218,40)
         label(name,1,20,31,215,INK,"l")
-    for key,pair in [("goal50",("До «Комфорт+»","To Comfort+")),("goal100",("До «Бизнеса»","To Business")),
-                     ("rate50",("Рейтинг выше 3,00","Rating above 3.00")),("rate100",("Рейтинг выше 3,50","Rating above 3.50"))]:
-        add(key,218,42)
-        label(pair,0,21,20,215,"#614513","l")
-    add("top",350,82,"#eee6ff",19)
-    label(("Высший допуск","Highest tier"),16,22,20,192,PURPLE,"l")
-    label(("Бизнес","Business"),333,22,21,122,PURPLE,"r")
-    label(("Поездок","Trips"),16,57,17,80,PURPLE,"l")
-    label(("Рейтинг выше 3,20","Keep rating above 3.20"),334,57,16,170,PURPLE,"r")
+        if en!="economy":
+            add("permit_"+en,242,52)
+            label(name,1,26,42,239,INK,"l")
+
+    for target,goal,threshold in [(50,("Комфорт+","Comfort+"),"3.00"),(100,("Бизнес","Business"),"3.50")]:
+        add("goal"+str(target),314,99)
+        label(("Следующий допуск","Next driver tier"),1,12,17,274,GRAY,"l")
+        d.line([(598,44),(598,10),(611,8),(622,12),(622,30),(610,26),(598,28)],fill=GRAY,width=3)
+        label(goal,1,56,32,190,INK,"l")
+        rect(0,82,314,11,"#d4d7dc",6)
+        for passed in (False,True):
+            add(("met" if passed else "need")+str(target),267,30)
+            color=MINT if passed else "#924516"
+            label(("Рейтинг выше "+threshold.replace(".",","),"Rating above "+threshold),1,15,20,211,color,"l")
+            if passed:
+                d.line([(498,30),(509,41),(529,16)],fill=MINT,width=5)
+    add("top",314,160)
+    label(("Высший допуск получен","Highest tier unlocked"),1,37,26,312,INK,"l")
+    rect(0,75,314,11,MINT,6)
+    label(("Все тарифы открыты","All fare classes unlocked"),1,120,21,312,MINT,"l")
+    for key,title,note in [
+        ("comfort",("Начальный допуск","Starting tier"),("Рейтинг не требуется","No rating required")),
+        ("comfort_plus",("Как сохранить «Комфорт+»","Keep Comfort+"),("Держите рейтинг выше 2,80","Keep your rating above 2.80")),
+        ("business",("Как сохранить «Бизнес»","Keep Business"),("Держите рейтинг выше 3,20","Keep your rating above 3.20"))]:
+        add("keep_"+key,278,56)
+        label(title,1,15,20,275,INK,"l")
+        label(note,1,40,18,275,GRAY,"l")
+    add("experience",312,34)
+    label(("Стаж набран","Trip target reached"),1,17,22,310,INK,"l")
+    add("more",46,34)
+    label(("Ещё",""),1,17,22,44,INK,"l")
+    for key,ru,en in [("tripOne","поездка","more trip"),("tripFew","поездки","more trips"),("tripMany","поездок","more trips")]:
+        add(key,142,34)
+        label((ru,en),1,17,22,139,INK,"l")
+    # Keep the whole bonus line in one sprite, including English word order.
+    for n in range(1,21):
+        noun="заказ" if n==1 else "заказа" if 2<=n<=4 else "заказов"
+        add("remaining"+str(n),250,42)
+        label((f"Ещё {n} {noun}",f"{n} more trip"+("s" if n>1 else "")),0,21,31,248,MINT,"l")
+    for key,pair in [("done",("Цель выполнена","Target reached")),("verify",("Выплата не подтверждена","Payment unconfirmed"))]:
+        add(key,314,42)
+        label(pair,0,21,30,312,MINT,"l")
     for key,pair in [("day",("Премия за сутки","Daily bonus")),("earned",("Премия получена","Bonus earned")),
                      ("pending",("Проверьте баланс","Check balance"))]:
         add(key,214,40)
-        label(pair,0,20,20,212,MINT,"l")
+        label(pair,0,20,20,199,MINT,"l")
     for key,pair in [("before",("До","Until")),("again",("Снова в","Again at")),
                      ("start",("С первого заказа · 24 ч","First order starts 24h")),("rewind",("Ждём возврата времени","Waiting for clock sync")),("noClock",("Время недоступно","Clock unavailable"))]:
         add(key,213,36)
         label(pair,0,18,17,211,MINT,"l")
     for key,pair in [("orders",("заказов","trips")),("order",("заказ","trip")),("few",("заказа","trips"))]:
-        add(key,76,30)
-        label(pair,0,15,17,76,GRAY,"l")
+        add(key,96,36)
+        label(pair,0,18,26,95,INK,"l")
     for key,pair in [("save",("Профиль не сохранён","Profile not saved")),
                      ("reward",("Премия за сутки  +$1 000","Daily bonus  +$1,000")),
                      ("rewardWin",("Вовремя · Премия +$1 000","On time · Daily bonus +$1,000")),
@@ -274,6 +306,11 @@ unrated|Без оценки|No rating
     # Pack by height. Coordinates are shared by both languages.
     sheet = Image.new("RGBA",(2048,2048))
     cells = {}
+    # Reserve the portrait column only until the shelves pass the City screen.
+    home = tiles.pop("home")
+    home_w,home_h=home.width//2,home.height//2
+    cells["home"] = (2,2,home_w,home_h)
+    sheet.paste(home.resize((home_w,home_h),Image.Resampling.LANCZOS),(2,2))
     shelves=[]
     for key,tile in sorted(tiles.items(),key=lambda item:-item[1].height):
         w,h=tile.width//2,tile.height//2
@@ -281,7 +318,7 @@ unrated|Без оценки|No rating
         if not shelf:
             y=shelves[-1][1]+shelves[-1][2]+4 if shelves else 2
             assert y+h+2<=2048,(key,y)
-            shelf=[2,y,h]
+            shelf=[home_w+6 if y<home_h+6 else 2,y,h]
             shelves.append(shelf)
         x,y=shelf[:2]
         cells[key]=(x,y,w,h)

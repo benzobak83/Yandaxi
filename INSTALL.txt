@@ -1,4 +1,4 @@
-YANDAXI TAXI 0.5.0-career.8   |   Windows x64   |   GTA VI 1.0.2.1
+YANDAXI TAXI 0.5.0-career.9   |   Windows x64   |   GTA VI 1.0.2.1
 
 РУССКИЙ
 
@@ -61,7 +61,10 @@ YANDAXI TAXI 0.5.0-career.8   |   Windows x64   |   GTA VI 1.0.2.1
 Для Комфорта+ нужны 50 полных оплаченных рейсов и рейтинг выше 3,00,
 для Бизнеса — 100 рейсов и выше 3,50. Доступ закрывается при снижении
 до 2,80 и 3,20 соответственно. Старые оценки дают начальный стаж до 100.
-Вне линии откройте профиль и нажмите ↓. Выберите сброс кнопкой E / →,
+В «Городе» видны премия и итоги смены. В профиле — стаж, рейтинг
+и условия допуска. Enter / A / × включает и выключает звук нового заказа.
+Чтобы начать карьеру заново, вне линии откройте профиль и нажмите ↓.
+Выберите сброс кнопкой E / →,
 отпустите кнопки и удерживайте Enter / A / × три секунды. Отпускание
 прервёт сброс. Сбросятся рейтинг, стаж, допуски, история и статистика
 смены всех персонажей. Деньги и настройки сохранятся.
@@ -143,8 +146,10 @@ check your balance. The bonus will not be issued twice.
 
 Comfort+ needs 50 fully paid trips and a rating above 3.00. Business
 needs 100 and above 3.50. Access ends at 2.80 and 3.20 respectively.
-Previous ratings count as up to 100 initial trips. While offline, open
-Profile and press Down. Select reset with E / Right, release all buttons,
+Previous ratings count as up to 100 initial trips. City shows the daily
+bonus and shift totals. Profile shows progress, rating and tier criteria.
+Enter / A / × toggles the new order sound. To restart your career, open
+Profile while offline and press Down. Select reset with E / Right, release all buttons,
 then hold Enter / A / × for three seconds. Release to cancel. This clears
 ratings, experience, access, history and shift totals for all characters.
 Money and settings stay intact. Reset cannot unlock a second bonus

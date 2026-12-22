@@ -128,12 +128,6 @@ def build(ru):
         ("level", "Повысьте стаж и рейтинг", "Build experience and rating"),
         ("vehicle", "Сядьте за руль подходящей машины", "Drive an eligible vehicle"),
         ("unavailable", "Проверка машины недоступна", "Vehicle check unavailable"),
-        ("ready", "Машина и допуск подходят", "Car and driver are eligible"),
-        ("error", "Профиль не сохранён", "Profile could not be saved"),
-        ("plusOpen", "Комфорт+ открыт · держите выше 2,80", "Comfort+ unlocked · stay above 2.80"),
-        ("plusLock", "Комфорт+ · 50 поездок и выше 3,00", "Comfort+ · 50 trips and above 3.00"),
-        ("bizOpen", "Бизнес открыт · держите выше 3,20", "Business unlocked · stay above 3.20"),
-        ("bizLock", "Бизнес · 100 поездок и выше 3,50", "Business · 100 trips and above 3.50"),
         ("curve", "Путь пассажира", "Passenger route"),
         ("fixed", "Фиксированная ставка", "Fixed rate"),
         ("fallback", "Нет длины · фиксированная ставка", "No distance · fixed rate"),
@@ -147,8 +141,8 @@ def build(ru):
     ]:
         width = 336 if max(len(ru_text), len(en_text))>21 else 228
         tile(key, width, 26)
-        tone = GREEN if key.endswith("Open") or key in ("bank", "wallet") else INK
-        if key in ("error", "unknownPay", "resetText"):
+        tone = GREEN if key in ("bank", "wallet") else INK
+        if key in ("unknownPay", "resetText"):
             tone = RUST
         text((ru_text, en_text), width//2, 12, 17, width-4, tone)
 

@@ -238,13 +238,33 @@ for _,lang in {"ru","en"} do
         r.profile,r.gameMinute={state=state},800
         r.preview={tariff="comfort",vehicleStatus={model="car",baseClass="business",modelId=7,reasons={}}}
         local _,_,seen=render(r,lang,"home","none")
-        assert(seen.driver_goal50 and seen.driver_day and seen.driver_before and seen.driver_car7)
+        assert(not seen.driver_goal50 and seen.driver_day and seen.driver_before and seen.driver_car7)
+        assert(seen.driver_remaining13 and seen.driver_shift)
+        local _,_,first=render(r,lang,"profile","none")
+        assert(first.driver_goal50 and first.driver_met50 and first.driver_keep_comfort)
+        assert(not first.driver_day and not first.driver_car7 and not first.driver_large_comfort)
         state.level,state.trips="comfort_plus",50
-        local _,_,nextTier=render(r,lang,"home","none")
-        assert(nextTier.driver_goal100 and not nextTier.driver_goal50)
-        state.level,state.trips,state.day.count="business",100,20
-        local _,_,highest=render(r,lang,"home","none")
-        assert(highest.driver_top and highest.driver_earned and not highest.driver_goal100)
+        local _,_,nextTier=render(r,lang,"profile","none")
+        assert(nextTier.driver_goal100 and nextTier.driver_keep_comfort_plus and not nextTier.driver_goal50)
+        state.trips,r.rating=99,3.51
+        local _,_,last=render(r,lang,"profile","none")
+        assert(last.driver_tripOne and last.driver_met100)
+        state.trips,r.rating=105,3.504
+        local _,_,waiting=render(r,lang,"profile","none")
+        assert(waiting.driver_experience and waiting.driver_need100 and not waiting.driver_met100)
+        state.level,state.trips,state.day.count,r.rating="business",105,20,4.9
+        local _,_,highest=render(r,lang,"profile","none")
+        assert(highest.driver_top and highest.driver_keep_business and not highest.driver_goal100)
+        local _,_,earned=render(r,lang,"home","none")
+        assert(earned.driver_earned and earned.driver_done and not earned.driver_top)
+        state.day.count,state.day.pending=19,true
+        local _,_,pending=render(r,lang,"home","none")
+        assert(pending.driver_verify and pending.driver_pending and not pending.driver_remaining1)
+        state.day.pending=false
+        r.preview.blocked=true
+        local _,_,blocked=render(r,lang,"home","none")
+        assert(blocked.driver_shiftSmall and blocked.driver_remaining1)
+        r.preview.blocked=false
         r.gameMinute=2160
         local _,_,expired=render(r,lang,"home","none")
         assert(expired.driver_start and not expired.driver_earned)

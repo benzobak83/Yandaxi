@@ -6,320 +6,357 @@ local UI = {}
 local driverCells: {[string]:{number}} = {
     home={2,2,386,739},
     bill={392,2,416,208},
-    banner={812,2,416,92},
-    metrics={1232,2,356,88},
-    top={1592,2,350,82},
-    phoneOrder={2,745,386,82},
-    buttonsphone0={392,745,356,70},
-    buttonsphone1={752,745,356,70},
-    surge={1112,745,356,52},
-    buttonskb0={1472,745,356,52},
-    buttonskb1={2,831,356,52},
-    buttonsxbox0={362,831,356,52},
-    buttonsxbox1={722,831,356,52},
-    buttonsps0={1082,831,356,52},
-    buttonsps1={1442,831,356,52},
-    icon_blue={1946,2,50,50},
-    icon_green={1832,745,50,50},
-    icon_red={1886,745,50,50},
-    icon_amber={1940,745,50,50},
-    icon_purple={1994,745,50,50},
-    online={2,887,320,48},
-    offline={326,887,320,48},
-    factor15={1802,831,82,44},
-    factor20={1888,831,82,44},
-    factor30={650,887,82,44},
-    goal50={736,887,218,42},
-    goal100={958,887,218,42},
-    rate50={1180,887,218,42},
-    rate100={1402,887,218,42},
-    large_economy={1624,887,218,40},
-    large_comfort={2,939,218,40},
-    large_comfort_plus={224,939,218,40},
-    large_business={446,939,218,40},
-    day={668,939,214,40},
-    earned={886,939,214,40},
-    pending={1104,939,214,40},
-    urgent={1322,939,356,39},
-    before={1682,939,213,36},
-    again={2,983,213,36},
-    start={219,983,213,36},
-    rewind={436,983,213,36},
-    noClock={653,983,213,36},
-    save={870,983,350,36},
-    reward={1224,983,350,36},
-    rewardWin={1578,983,350,36},
-    rewardLate={2,1023,350,36},
-    off={1846,887,176,34},
-    search={356,1023,176,34},
-    noCar={536,1023,310,32},
-    other={850,1023,310,32},
-    moto={1164,1023,310,32},
-    slash={2000,2,12,32},
-    colon={2016,2,12,32},
-    badge_economy={1899,939,128,30},
-    badge_comfort={1478,1023,128,30},
-    badge_comfort_plus={1610,1023,128,30},
-    badge_business={1742,1023,128,30},
-    orders={1932,983,76,30},
-    order={1874,1023,76,30},
-    few={1954,1023,76,30},
-    bill_fare={2,1063,105,30},
-    bill_tip={111,1063,105,30},
-    bill_rating={220,1063,105,30},
-    bill_bonus={329,1063,105,30},
-    addressA={438,1063,220,28},
-    addressB={662,1063,220,28},
-    car1={886,1063,195,26},
-    car2={1085,1063,195,26},
-    car3={1284,1063,195,26},
-    car4={1483,1063,195,26},
-    car5={1682,1063,195,26},
-    car6={2,1097,195,26},
-    car7={201,1097,195,26},
-    car8={400,1097,195,26},
-    car9={599,1097,195,26},
-    car10={798,1097,195,26},
-    car11={997,1097,195,26},
-    car12={1196,1097,195,26},
-    car13={1395,1097,195,26},
-    car14={1594,1097,195,26},
-    car15={1793,1097,195,26},
-    car16={2,1127,195,26},
-    car17={201,1127,195,26},
-    car18={400,1127,195,26},
-    car19={599,1127,195,26},
-    car20={798,1127,195,26},
-    car21={997,1127,195,26},
-    car22={1196,1127,195,26},
-    car23={1395,1127,195,26},
-    car24={1594,1127,195,26},
-    car25={1793,1127,195,26},
-    car26={2,1157,195,26},
-    car27={201,1157,195,26},
-    car28={400,1157,195,26},
-    car29={599,1157,195,26},
-    car30={798,1157,195,26},
-    car31={997,1157,195,26},
-    car32={1196,1157,195,26},
-    car33={1395,1157,195,26},
-    car34={1594,1157,195,26},
-    car35={1793,1157,195,26},
-    car36={2,1187,195,26},
-    car37={201,1187,195,26},
-    car38={400,1187,195,26},
-    car39={599,1187,195,26},
-    car40={798,1187,195,26},
-    car41={997,1187,195,26},
-    car42={1196,1187,195,26},
-    car43={1395,1187,195,26},
-    car44={1594,1187,195,26},
-    car45={1793,1187,195,26},
-    car46={2,1217,195,26},
-    car47={201,1217,195,26},
-    car48={400,1217,195,26},
-    car49={599,1217,195,26},
-    car50={798,1217,195,26},
-    car51={997,1217,195,26},
-    car52={1196,1217,195,26},
-    car53={1395,1217,195,26},
-    car54={1594,1217,195,26},
-    car55={1793,1217,195,26},
-    car56={2,1247,195,26},
-    car57={201,1247,195,26},
-    car58={400,1247,195,26},
-    car59={599,1247,195,26},
-    car60={798,1247,195,26},
-    car61={997,1247,195,26},
-    car62={1196,1247,195,26},
-    car63={1395,1247,195,26},
-    car64={1594,1247,195,26},
-    car65={1793,1247,195,26},
-    car66={2,1277,195,26},
-    car67={201,1277,195,26},
-    car68={400,1277,195,26},
-    car69={599,1277,195,26},
-    car70={798,1277,195,26},
-    car71={997,1277,195,26},
-    car72={1196,1277,195,26},
-    car73={1395,1277,195,26},
-    car74={1594,1277,195,26},
-    car75={1793,1277,195,26},
-    car76={2,1307,195,26},
-    car77={201,1307,195,26},
-    car78={400,1307,195,26},
-    car79={599,1307,195,26},
-    car80={798,1307,195,26},
-    car81={997,1307,195,26},
-    car82={1196,1307,195,26},
-    car83={1395,1307,195,26},
-    car84={1594,1307,195,26},
-    car85={1793,1307,195,26},
-    car86={2,1337,195,26},
-    car87={201,1337,195,26},
-    car88={400,1337,195,26},
-    car89={599,1337,195,26},
-    car90={798,1337,195,26},
-    car91={997,1337,195,26},
-    car92={1196,1337,195,26},
-    car93={1395,1337,195,26},
-    car94={1594,1337,195,26},
-    car95={1793,1337,195,26},
-    car96={2,1367,195,26},
-    car97={201,1367,195,26},
-    car98={400,1367,195,26},
-    car99={599,1367,195,26},
-    car100={798,1367,195,26},
-    car101={997,1367,195,26},
-    car102={1196,1367,195,26},
-    car103={1395,1367,195,26},
-    car104={1594,1367,195,26},
-    car105={1793,1367,195,26},
-    car106={2,1397,195,26},
-    car107={201,1397,195,26},
-    car108={400,1397,195,26},
-    car109={599,1397,195,26},
-    car110={798,1397,195,26},
-    car111={997,1397,195,26},
-    car112={1196,1397,195,26},
-    car113={1395,1397,195,26},
-    car114={1594,1397,195,26},
-    car115={1793,1397,195,26},
-    car116={2,1427,195,26},
-    car117={201,1427,195,26},
-    car118={400,1427,195,26},
-    car119={599,1427,195,26},
-    car120={798,1427,195,26},
-    car121={997,1427,195,26},
-    car122={1196,1427,195,26},
-    car123={1395,1427,195,26},
-    car124={1594,1427,195,26},
-    car125={1793,1427,195,26},
-    car126={2,1457,195,26},
-    car127={201,1457,195,26},
-    car128={400,1457,195,26},
-    car129={599,1457,195,26},
-    car130={798,1457,195,26},
-    car131={997,1457,195,26},
-    car132={1196,1457,195,26},
-    car133={1395,1457,195,26},
-    car134={1594,1457,195,26},
-    car135={1793,1457,195,26},
-    car136={2,1487,195,26},
-    car137={201,1487,195,26},
-    car138={400,1487,195,26},
-    car139={599,1487,195,26},
-    car140={798,1487,195,26},
-    car141={997,1487,195,26},
-    car142={1196,1487,195,26},
-    car143={1395,1487,195,26},
-    car144={1594,1487,195,26},
-    car145={1793,1487,195,26},
-    car146={2,1517,195,26},
-    car147={201,1517,195,26},
-    car148={400,1517,195,26},
-    car149={599,1517,195,26},
-    car150={798,1517,195,26},
-    car151={997,1517,195,26},
-    car152={1196,1517,195,26},
-    car153={1395,1517,195,26},
-    car154={1594,1517,195,26},
-    car155={1793,1517,195,26},
-    car156={2,1547,195,26},
-    car157={201,1547,195,26},
-    car158={400,1547,195,26},
-    car159={599,1547,195,26},
-    car160={798,1547,195,26},
-    pinA={1974,831,26,26},
-    pinB={2004,831,26,26},
-    msg_speed={997,1547,282,26},
-    sub_speed={1283,1547,282,26},
-    msg_turn={1569,1547,282,26},
-    sub_turn={2,1577,282,26},
-    msg_damage={288,1577,282,26},
-    sub_damage={574,1577,282,26},
-    msg_earlyStop={860,1577,282,26},
-    sub_earlyStop={1146,1577,282,26},
-    msg_orderSearch={1432,1577,282,26},
-    sub_orderSearch={1718,1577,282,26},
-    msg_pickup={2,1607,282,26},
-    sub_pickup={288,1607,282,26},
-    msg_drive={574,1607,282,26},
-    sub_drive={860,1607,282,26},
-    msg_wait={1146,1607,282,26},
-    sub_wait={1432,1607,282,26},
-    msg_stop={1718,1607,282,26},
-    sub_stop={2,1637,282,26},
-    msg_endStop={288,1637,282,26},
-    sub_endStop={574,1637,282,26},
-    msg_searching={860,1637,282,26},
-    sub_searching={1146,1637,282,26},
-    msg_checking={1432,1637,282,26},
-    sub_checking={1718,1637,282,26},
-    msg_walk={2,1667,282,26},
-    sub_walk={288,1667,282,26},
-    msg_blocked={574,1667,282,26},
-    sub_blocked={860,1667,282,26},
-    msg_full={1146,1667,282,26},
-    sub_full={1432,1667,282,26},
-    msg_move={1718,1667,282,26},
-    sub_move={2,1697,282,26},
-    msg_safe={288,1697,282,26},
-    sub_safe={574,1697,282,26},
-    msg_enter={860,1697,282,26},
-    sub_enter={1146,1697,282,26},
-    msg_exit={1432,1697,282,26},
-    sub_exit={1718,1697,282,26},
-    msg_cancelstop={2,1727,282,26},
-    sub_cancelstop={288,1727,282,26},
-    msg_driverWait={574,1727,282,26},
-    sub_driverWait={860,1727,282,26},
-    msg_late={1146,1727,282,26},
-    sub_late={1432,1727,282,26},
-    msg_cancel={1718,1727,282,26},
-    msg_offline={2,1757,282,26},
-    msg_why_blocked={288,1757,282,26},
-    msg_why_lost={574,1757,282,26},
-    msg_why_exit={860,1757,282,26},
-    msg_why_road={1146,1757,282,26},
-    msg_why_full={1432,1757,282,26},
-    msg_why_driver={1718,1757,282,26},
-    msg_why_damage={2,1787,282,26},
-    msg_why_wanted={288,1787,282,26},
-    msg_why_mission={574,1787,282,26},
-    msg_why_unavailable={860,1787,282,26},
-    msg_why_money={1146,1787,282,26},
-    msg_why_vehicle={1432,1787,282,26},
-    msg_why_offline={1718,1787,282,26},
-    msg_leveldown={2,1817,282,26},
-    msg_plus={288,1817,282,26},
-    sub_plus={574,1817,282,26},
-    msg_business={860,1817,282,26},
-    sub_business={1146,1817,282,26},
-    msg_retry={1432,1817,282,26},
-    sub_retry={1718,1817,282,26},
-    msg_error={2,1847,282,26},
-    sub_error={288,1847,282,26},
-    msg_uncertain={574,1847,282,26},
-    sub_uncertain={860,1847,282,26},
-    msg_bank={1855,1547,182,26},
-    sub_bank={1146,1847,282,26},
-    msg_wallet={1432,1847,182,26},
-    sub_wallet={1618,1847,282,26},
-    msg_partial={2,1877,182,26},
-    sub_partial={188,1877,282,26},
-    msg_bonusWin={474,1877,282,26},
-    msg_bonusLate={760,1877,282,26},
-    msg_won={1046,1877,282,26},
-    msg_missed={1332,1877,282,26},
-    msg_bonus={1618,1877,282,26},
-    msg_unrated={2,1907,282,26},
-    msg_level_economy={288,1907,282,26},
-    msg_level_comfort={574,1907,282,26},
-    msg_level_comfort_plus={860,1907,282,26},
-    msg_level_business={1146,1907,282,26},
-    edgeTop={1432,1907,392,25},
-    edgeBottom={2,1937,392,25},
+    top={812,2,314,160},
+    goal50={1130,2,314,99},
+    goal100={1448,2,314,99},
+    banner={392,214,416,92},
+    shift={812,214,350,88},
+    metrics={1166,214,356,88},
+    phoneOrder={1526,214,386,82},
+    buttonsphone0={392,310,356,70},
+    buttonsphone1={752,310,356,70},
+    keep_comfort={1766,2,278,56},
+    keep_comfort_plus={1112,310,278,56},
+    keep_business={1394,310,278,56},
+    shiftSmall={1676,310,350,54},
+    permit_comfort={392,384,242,52},
+    permit_comfort_plus={638,384,242,52},
+    permit_business={884,384,242,52},
+    surge={1130,384,356,52},
+    buttonskb0={1490,384,356,52},
+    buttonskb1={392,440,356,52},
+    buttonsxbox0={752,440,356,52},
+    buttonsxbox1={1112,440,356,52},
+    buttonsps0={1472,440,356,52},
+    buttonsps1={392,496,356,52},
+    icon_blue={1916,214,50,50},
+    icon_green={1970,214,50,50},
+    icon_red={1850,384,50,50},
+    icon_amber={1904,384,50,50},
+    icon_purple={1958,384,50,50},
+    online={752,496,320,48},
+    offline={1076,496,320,48},
+    factor15={1832,440,82,44},
+    factor20={1918,440,82,44},
+    factor30={1400,496,82,44},
+    remaining1={1486,496,250,42},
+    remaining2={1740,496,250,42},
+    remaining3={392,552,250,42},
+    remaining4={646,552,250,42},
+    remaining5={900,552,250,42},
+    remaining6={1154,552,250,42},
+    remaining7={1408,552,250,42},
+    remaining8={1662,552,250,42},
+    remaining9={392,598,250,42},
+    remaining10={646,598,250,42},
+    remaining11={900,598,250,42},
+    remaining12={1154,598,250,42},
+    remaining13={1408,598,250,42},
+    remaining14={1662,598,250,42},
+    remaining15={392,644,250,42},
+    remaining16={646,644,250,42},
+    remaining17={900,644,250,42},
+    remaining18={1154,644,250,42},
+    remaining19={1408,644,250,42},
+    remaining20={1662,644,250,42},
+    done={392,690,314,42},
+    verify={710,690,314,42},
+    large_economy={1028,690,218,40},
+    large_comfort={1250,690,218,40},
+    large_comfort_plus={1472,690,218,40},
+    large_business={1694,690,218,40},
+    day={392,736,214,40},
+    earned={610,736,214,40},
+    pending={828,736,214,40},
+    urgent={1046,736,356,39},
+    before={1406,736,213,36},
+    again={1623,736,213,36},
+    start={2,780,213,36},
+    rewind={219,780,213,36},
+    noClock={436,780,213,36},
+    orders={1916,552,96,36},
+    order={1916,598,96,36},
+    few={1916,644,96,36},
+    save={653,780,350,36},
+    reward={1007,780,350,36},
+    rewardWin={1361,780,350,36},
+    rewardLate={2,820,350,36},
+    off={1840,736,176,34},
+    search={1715,780,176,34},
+    badge_economy={1895,780,149,34},
+    badge_comfort={356,820,149,34},
+    badge_comfort_plus={509,820,149,34},
+    badge_business={662,820,149,34},
+    experience={815,820,312,34},
+    more={1994,496,46,34},
+    tripOne={1131,820,142,34},
+    tripFew={1277,820,142,34},
+    tripMany={1423,820,142,34},
+    noCar={1569,820,310,32},
+    other={2,860,310,32},
+    moto={316,860,310,32},
+    slash={2024,214,12,32},
+    colon={2030,310,12,32},
+    need50={630,860,267,30},
+    met50={901,860,267,30},
+    need100={1172,860,267,30},
+    met100={1443,860,267,30},
+    bill_fare={1916,690,105,30},
+    bill_tip={1883,820,105,30},
+    bill_rating={1714,860,105,30},
+    bill_bonus={1823,860,105,30},
+    addressA={2,896,220,28},
+    addressB={226,896,220,28},
+    car1={450,896,238,26},
+    car2={692,896,238,26},
+    car3={934,896,238,26},
+    car4={1176,896,238,26},
+    car5={1418,896,238,26},
+    car6={1660,896,238,26},
+    car7={2,928,238,26},
+    car8={244,928,238,26},
+    car9={486,928,238,26},
+    car10={728,928,238,26},
+    car11={970,928,238,26},
+    car12={1212,928,238,26},
+    car13={1454,928,238,26},
+    car14={1696,928,238,26},
+    car15={2,958,238,26},
+    car16={244,958,238,26},
+    car17={486,958,238,26},
+    car18={728,958,238,26},
+    car19={970,958,238,26},
+    car20={1212,958,238,26},
+    car21={1454,958,238,26},
+    car22={1696,958,238,26},
+    car23={2,988,238,26},
+    car24={244,988,238,26},
+    car25={486,988,238,26},
+    car26={728,988,238,26},
+    car27={970,988,238,26},
+    car28={1212,988,238,26},
+    car29={1454,988,238,26},
+    car30={1696,988,238,26},
+    car31={2,1018,238,26},
+    car32={244,1018,238,26},
+    car33={486,1018,238,26},
+    car34={728,1018,238,26},
+    car35={970,1018,238,26},
+    car36={1212,1018,238,26},
+    car37={1454,1018,238,26},
+    car38={1696,1018,238,26},
+    car39={2,1048,238,26},
+    car40={244,1048,238,26},
+    car41={486,1048,238,26},
+    car42={728,1048,238,26},
+    car43={970,1048,238,26},
+    car44={1212,1048,238,26},
+    car45={1454,1048,238,26},
+    car46={1696,1048,238,26},
+    car47={2,1078,238,26},
+    car48={244,1078,238,26},
+    car49={486,1078,238,26},
+    car50={728,1078,238,26},
+    car51={970,1078,238,26},
+    car52={1212,1078,238,26},
+    car53={1454,1078,238,26},
+    car54={1696,1078,238,26},
+    car55={2,1108,238,26},
+    car56={244,1108,238,26},
+    car57={486,1108,238,26},
+    car58={728,1108,238,26},
+    car59={970,1108,238,26},
+    car60={1212,1108,238,26},
+    car61={1454,1108,238,26},
+    car62={1696,1108,238,26},
+    car63={2,1138,238,26},
+    car64={244,1138,238,26},
+    car65={486,1138,238,26},
+    car66={728,1138,238,26},
+    car67={970,1138,238,26},
+    car68={1212,1138,238,26},
+    car69={1454,1138,238,26},
+    car70={1696,1138,238,26},
+    car71={2,1168,238,26},
+    car72={244,1168,238,26},
+    car73={486,1168,238,26},
+    car74={728,1168,238,26},
+    car75={970,1168,238,26},
+    car76={1212,1168,238,26},
+    car77={1454,1168,238,26},
+    car78={1696,1168,238,26},
+    car79={2,1198,238,26},
+    car80={244,1198,238,26},
+    car81={486,1198,238,26},
+    car82={728,1198,238,26},
+    car83={970,1198,238,26},
+    car84={1212,1198,238,26},
+    car85={1454,1198,238,26},
+    car86={1696,1198,238,26},
+    car87={2,1228,238,26},
+    car88={244,1228,238,26},
+    car89={486,1228,238,26},
+    car90={728,1228,238,26},
+    car91={970,1228,238,26},
+    car92={1212,1228,238,26},
+    car93={1454,1228,238,26},
+    car94={1696,1228,238,26},
+    car95={2,1258,238,26},
+    car96={244,1258,238,26},
+    car97={486,1258,238,26},
+    car98={728,1258,238,26},
+    car99={970,1258,238,26},
+    car100={1212,1258,238,26},
+    car101={1454,1258,238,26},
+    car102={1696,1258,238,26},
+    car103={2,1288,238,26},
+    car104={244,1288,238,26},
+    car105={486,1288,238,26},
+    car106={728,1288,238,26},
+    car107={970,1288,238,26},
+    car108={1212,1288,238,26},
+    car109={1454,1288,238,26},
+    car110={1696,1288,238,26},
+    car111={2,1318,238,26},
+    car112={244,1318,238,26},
+    car113={486,1318,238,26},
+    car114={728,1318,238,26},
+    car115={970,1318,238,26},
+    car116={1212,1318,238,26},
+    car117={1454,1318,238,26},
+    car118={1696,1318,238,26},
+    car119={2,1348,238,26},
+    car120={244,1348,238,26},
+    car121={486,1348,238,26},
+    car122={728,1348,238,26},
+    car123={970,1348,238,26},
+    car124={1212,1348,238,26},
+    car125={1454,1348,238,26},
+    car126={1696,1348,238,26},
+    car127={2,1378,238,26},
+    car128={244,1378,238,26},
+    car129={486,1378,238,26},
+    car130={728,1378,238,26},
+    car131={970,1378,238,26},
+    car132={1212,1378,238,26},
+    car133={1454,1378,238,26},
+    car134={1696,1378,238,26},
+    car135={2,1408,238,26},
+    car136={244,1408,238,26},
+    car137={486,1408,238,26},
+    car138={728,1408,238,26},
+    car139={970,1408,238,26},
+    car140={1212,1408,238,26},
+    car141={1454,1408,238,26},
+    car142={1696,1408,238,26},
+    car143={2,1438,238,26},
+    car144={244,1438,238,26},
+    car145={486,1438,238,26},
+    car146={728,1438,238,26},
+    car147={970,1438,238,26},
+    car148={1212,1438,238,26},
+    car149={1454,1438,238,26},
+    car150={1696,1438,238,26},
+    car151={2,1468,238,26},
+    car152={244,1468,238,26},
+    car153={486,1468,238,26},
+    car154={728,1468,238,26},
+    car155={970,1468,238,26},
+    car156={1212,1468,238,26},
+    car157={1454,1468,238,26},
+    car158={1696,1468,238,26},
+    car159={2,1498,238,26},
+    car160={244,1498,238,26},
+    pinA={2012,384,26,26},
+    pinB={2004,440,26,26},
+    msg_speed={486,1498,282,26},
+    sub_speed={772,1498,282,26},
+    msg_turn={1058,1498,282,26},
+    sub_turn={1344,1498,282,26},
+    msg_damage={1630,1498,282,26},
+    sub_damage={2,1528,282,26},
+    msg_earlyStop={288,1528,282,26},
+    sub_earlyStop={574,1528,282,26},
+    msg_orderSearch={860,1528,282,26},
+    sub_orderSearch={1146,1528,282,26},
+    msg_pickup={1432,1528,282,26},
+    sub_pickup={1718,1528,282,26},
+    msg_drive={2,1558,282,26},
+    sub_drive={288,1558,282,26},
+    msg_wait={574,1558,282,26},
+    sub_wait={860,1558,282,26},
+    msg_stop={1146,1558,282,26},
+    sub_stop={1432,1558,282,26},
+    msg_endStop={1718,1558,282,26},
+    sub_endStop={2,1588,282,26},
+    msg_searching={288,1588,282,26},
+    sub_searching={574,1588,282,26},
+    msg_checking={860,1588,282,26},
+    sub_checking={1146,1588,282,26},
+    msg_walk={1432,1588,282,26},
+    sub_walk={1718,1588,282,26},
+    msg_blocked={2,1618,282,26},
+    sub_blocked={288,1618,282,26},
+    msg_full={574,1618,282,26},
+    sub_full={860,1618,282,26},
+    msg_move={1146,1618,282,26},
+    sub_move={1432,1618,282,26},
+    msg_safe={1718,1618,282,26},
+    sub_safe={2,1648,282,26},
+    msg_enter={288,1648,282,26},
+    sub_enter={574,1648,282,26},
+    msg_exit={860,1648,282,26},
+    sub_exit={1146,1648,282,26},
+    msg_cancelstop={1432,1648,282,26},
+    sub_cancelstop={1718,1648,282,26},
+    msg_driverWait={2,1678,282,26},
+    sub_driverWait={288,1678,282,26},
+    msg_late={574,1678,282,26},
+    sub_late={860,1678,282,26},
+    msg_cancel={1146,1678,282,26},
+    msg_offline={1432,1678,282,26},
+    msg_why_blocked={1718,1678,282,26},
+    msg_why_lost={2,1708,282,26},
+    msg_why_exit={288,1708,282,26},
+    msg_why_road={574,1708,282,26},
+    msg_why_full={860,1708,282,26},
+    msg_why_driver={1146,1708,282,26},
+    msg_why_damage={1432,1708,282,26},
+    msg_why_wanted={1718,1708,282,26},
+    msg_why_mission={2,1738,282,26},
+    msg_why_unavailable={288,1738,282,26},
+    msg_why_money={574,1738,282,26},
+    msg_why_vehicle={860,1738,282,26},
+    msg_why_offline={1146,1738,282,26},
+    msg_leveldown={1432,1738,282,26},
+    msg_plus={1718,1738,282,26},
+    sub_plus={2,1768,282,26},
+    msg_business={288,1768,282,26},
+    sub_business={574,1768,282,26},
+    msg_retry={860,1768,282,26},
+    sub_retry={1146,1768,282,26},
+    msg_error={1432,1768,282,26},
+    sub_error={1718,1768,282,26},
+    msg_uncertain={2,1798,282,26},
+    sub_uncertain={288,1798,282,26},
+    msg_bank={574,1798,182,26},
+    sub_bank={760,1798,282,26},
+    msg_wallet={1046,1798,182,26},
+    sub_wallet={1232,1798,282,26},
+    msg_partial={1518,1798,182,26},
+    sub_partial={1704,1798,282,26},
+    msg_bonusWin={2,1828,282,26},
+    msg_bonusLate={288,1828,282,26},
+    msg_won={574,1828,282,26},
+    msg_missed={860,1828,282,26},
+    msg_bonus={1146,1828,282,26},
+    msg_unrated={1432,1828,282,26},
+    msg_level_economy={1718,1828,282,26},
+    msg_level_comfort={2,1858,282,26},
+    msg_level_comfort_plus={288,1858,282,26},
+    msg_level_business={574,1858,282,26},
+    edgeTop={860,1858,392,25},
+    edgeBottom={1256,1858,392,25},
 }
 -- End driver cells
 UI.driverCells = table.freeze(driverCells)
@@ -437,25 +474,19 @@ local cityCells: {[string]:{number}} = {
     level={2,774,336,26},
     vehicle={342,774,336,26},
     unavailable={682,774,336,26},
-    ready={2,804,336,26},
-    error={342,804,336,26},
-    plusOpen={682,804,336,26},
-    plusLock={2,834,336,26},
-    bizOpen={342,834,336,26},
-    bizLock={682,834,336,26},
-    fallback={2,864,336,26},
-    unknownPay={342,864,336,26},
+    fallback={2,804,336,26},
+    unknownPay={342,804,336,26},
     class={782,704,228,26},
-    repair={682,864,228,26},
-    curve={2,894,228,26},
-    fixed={234,894,228,26},
-    before={466,894,228,26},
-    bank={698,894,228,26},
-    wallet={2,924,228,26},
-    resetText={234,924,228,26},
-    backText={466,924,228,26},
-    tariffText={698,924,228,26},
-    again={2,954,228,26},
+    repair={682,804,228,26},
+    curve={2,834,228,26},
+    fixed={234,834,228,26},
+    before={466,834,228,26},
+    bank={698,834,228,26},
+    wallet={2,864,228,26},
+    resetText={234,864,228,26},
+    backText={466,864,228,26},
+    tariffText={698,864,228,26},
+    again={2,894,228,26},
 }
 
 local function decimal(value:string,language:string?):string
@@ -862,67 +893,126 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
         return ok
     end
     local draw=driver(ui,x,y,k,language)
+    local function counter(n:number,total:number,cy:number)
+        panel.fit(tostring(math.min(n,total)),299,cy,20,43)
+        draw("slash",319,cy-16)
+        panel.fit(tostring(total),353,cy,20,42)
+    end
+    local function progress(n:number,total:number,top:number,career:boolean)
+        local width=314*k*math.clamp(n/total,0,1)
+        if width>0 then
+            ui.draw_rect(x+48*k,y+top*k,width,10*k,if career then 0.84 else 0,
+                if career then 0.57 else 0.49,if career then 0 else 0.37,1,math.min(5*k,width/2))
+        end
+    end
+    local function plural(n:number,one:string,few:string,many:string):string
+        if n==1 or (language=="ru" and n%10==1 and n%100~=11) then return one end
+        if language=="ru" and n%10>=2 and n%10<=4 and (n%100<12 or n%100>14) then return few end
+        return many
+    end
     local function dashboard(searching:boolean)
-        local state=if ride.profile then ride.profile.state else {level="comfort",trips=0}
         local terms=ride.preview or ride
         local car=terms.vehicleStatus
         draw("home",12,61)
         draw(if searching then "search" else "off",198,80)
         local key=if not car or not car.model then "noCar" elseif car.modelId then "car"..car.modelId
             elseif car.source=="bike" then "moto" else "other"
-        draw(key,46,168)
-        if car and car.model then draw("badge_"..car.baseClass,44,206) end
-        if terms.blocked then panel.center("closed",99,311)
-        else draw("large_"..tier(terms),37,289) end
-        rating(ride.rating,338,301)
-        image("e04_star",274,287,26,28)
-        local function counter(n:number,total:number,cy:number)
-            panel.fit(tostring(math.min(n,total)),299,cy,20,43)
-            draw("slash",319,cy-16)
-            panel.fit(tostring(total),353,cy,20,42)
-        end
-        local function progress(f:number,top:number,r:number,g:number,b:number)
-            if f>0 then ui.draw_rect(x+47*k,y+top*k,316*k*math.min(1,f),7*k,r,g,b,1,3*k) end
-        end
-        if state.level=="business" then
-            draw("top",30,336)
-            panel.fit(tostring(state.trips),153,393,18,77)
+        draw(key,47,172)
+        if car and car.model then draw("badge_"..car.baseClass,46,211) end
+        if terms.blocked then panel.center("closed",99,330)
+        else draw("large_"..tier(terms),37,308) end
+        if ride.rating then
+            image("e04_star",297,308,21,22)
+            panel.fit(decimal(string.format("%.2f",ride.rating),language),343,319,19,49)
         else
-            local target=if state.level=="comfort" then 50 else 100
-            draw((if state.trips>=target then "rate" else "goal")..target,47,344)
-            counter(state.trips,target,365)
-            progress(state.trips/target,396,0.84,0.57,0)
+            panel.center("missing",332,319)
         end
-        local day,now=state.day,ride.gameMinute
+        local day,now=ride.profile and ride.profile.state.day,ride.gameMinute
         if day and now and now>=day.start+1440 then day=nil end
         local count=if day then day.count else 0
-        draw(if day and day.pending then "pending" elseif count==20 then "earned" else "day",47,438)
-        counter(count,20,516)
-        progress(count/20,484,0,0.49,0.37)
-        if not now then draw("noClock",47,498)
-        elseif day and now<day.start then draw("rewind",47,498)
-        elseif not day then draw("start",47,498)
+        local pending=day and day.pending
+        draw(if pending then "pending" elseif count==20 then "earned" else "day",48,378)
+        draw(if pending then "verify" elseif count==20 then "done" else "remaining"..(20-count),48,421)
+        progress(count,20,470,false)
+        counter(count,20,498)
+        if not now then draw("noClock",48,480)
+        elseif day and now<day.start then draw("rewind",48,480)
+        elseif not day then draw("start",48,480)
         else
-            draw(if count==20 then "again" else "before",47,498)
-            local cx=if count==20 then 150 else 110
-            draw("colon",cx-6,500)
-            panel.timer(day.start%1440,cx,516,19,false)
+            draw(if count==20 then "again" else "before",48,480)
+            local cx=if count==20 then 150 elseif language=="ru" then 103 else 118
+            draw("colon",cx-6,482)
+            panel.timer(day.start%1440,cx,498,19,false)
         end
-        local countShift=ride.count or 0
-        panel.fit(tostring(countShift),150,576,20,44)
-        local unit="orders"
-        if countShift==1 or (language=="ru" and countShift%10==1 and countShift%100~=11) then unit="order"
-        elseif language=="ru" and countShift%10>=2 and countShift%10<=4 and (countShift%100<12 or countShift%100>14) then unit="few" end
-        draw(unit,176,561)
-        panel.fit("$"..ride.income,315,576,23,126)
+        -- Make room for a reason without hiding shift totals or the action.
+        local compact=(ride.reason and not searching) or (ride.profile and ride.profile.error~=nil) or terms.blocked
+        draw(if compact then "shiftSmall" else "shift",30,if compact then 524 else 539)
         if ride.reason and not searching then
             local name=if ride.reason=="cancelled" then "v2_cancelled" else "state_"..ride.reason
-            image(name,86,581,238,70)
-        elseif ride.profile and ride.profile.error then draw("save",30,600)
+            image(name,86,579,238,70)
+        elseif ride.profile and ride.profile.error then draw("save",30,596)
         elseif terms.blocked then
-            panel.center(limitation((terms.reasons or {})[1] or "vehicle"),205,619)
+            panel.center(limitation((terms.reasons or {})[1] or "vehicle"),205,614)
         end
+        local cy=if compact then 561 else 596
+        local size=if compact then 22 else 29
+        local amount=tostring(ride.count or 0)
+        local length=math.min(43,numberWidth(amount,size))
+        panel.fit(amount,225+length/2,cy,size,43)
+        local scale=if compact then 0.8 else 1
+        draw(plural(ride.count or 0,"order","few","orders"),232+length,cy-18*scale,scale)
+        local income="$"..ride.income
+        local font=if compact then 23 else 32
+        panel.fit(income,45+math.min(141,numberWidth(income,font))/2,cy,font,141)
         draw(if searching then "offline" else "online",45,656)
+    end
+    local function career()
+        local state=if ride.profile then ride.profile.state else {level="comfort",trips=0}
+        local trips,level=state.trips,state.level
+        local score=if ride.rating then string.format("%.2f",ride.rating) else nil
+        draw("permit_"..level,47,163)
+        local total=tostring(trips)
+        panel.fit(total,43+math.min(156,numberWidth(total,32))/2,309,32,156)
+        if score then
+            image("e04_star",275,295,26,28)
+            panel.fit(decimal(score,language),336,309,32,70)
+        else
+            panel.center("missing",339,309)
+        end
+        if level=="business" then
+            draw("top",48,393)
+        else
+            local target=if level=="comfort" then 50 else 100
+            local remaining=target-trips
+            draw("goal"..target,48,388)
+            counter(trips,target,444)
+            progress(trips,target,470,true)
+            if remaining>0 then
+                local left=48
+                if language=="ru" then
+                    draw("more",left,490)
+                    left+=46
+                end
+                local width=numberWidth(tostring(remaining),22)
+                panel.fit(tostring(remaining),left+width/2,507,22,44)
+                draw(plural(remaining,"tripOne","tripFew","tripMany"),left+width+6,490)
+            else
+                draw("experience",48,490)
+            end
+            -- Match Profile.level: compare the displayed hundredths, strictly above.
+            local met=score~=nil and (tonumber(score) or 0)>(if target==50 then 3 else 3.5)
+            draw((if met then "met" else "need")..target,48,531)
+            if score then
+                numberLabel(ui,x,y,k,decimal(score,language),339,546,20,false,language,nil,met)
+            else
+                panel.center("missing",339,546)
+            end
+        end
+        if ride.resetFailed or (ride.profile and ride.profile.error) then
+            draw("save",89,606,0.8)
+        else
+            draw("keep_"..level,96,596)
+        end
     end
     local phase = ride.phase
     local page = ride.tab or phase
@@ -948,26 +1038,9 @@ function UI.draw(ui:any, ride:any, pad:string, rx:any, ry:any, rw:any, rh:any, l
         prompt,base = "v2_back",215
     elseif page=="profile" then
         if not profileScreen(false) then return false end
-        local state=if ride.profile then ride.profile.state else {level="comfort",trips=0}
-        local terms=ride.preview or ride
-        local car=terms.vehicleStatus
-        panel.center(if terms.blocked then "closed" else tier(terms),294,294,1.23)
-        panel.center(if car then car.baseClass else tier(terms),96,376)
-        panel.center(state.level,286,376)
-        local reasons=terms.reasons or {}
-        if #reasons==0 then panel.center("ready",205,456) end
-        local rows=math.min(4,#reasons)
-        for i=1,rows do
-            panel.center(limitation(reasons[i]),205,407+(i-0.5)*99/rows,if rows==4 then 0.93 else 1)
-        end
-        rating(ride.rating,315,530)
-        if ride.rating and not image("e04_star",346,516,26,28) then return false end
-        panel.fit(tostring(state.trips),323,562,22,108)
-        panel.center(if state.level=="comfort" then "plusLock" else "plusOpen",205,608)
-        panel.center(if state.level=="business" then "bizOpen" else "bizLock",205,642)
-        if not image(if ride.sound then "v2_on" else "v2_off",316,673,54,32) then return false end
-        if ride.resetFailed or (ride.profile and ride.profile.error) then panel.center("error",205,723) end
-        prompt,base = "v2_profile",680
+        career()
+        if not image(if ride.sound then "v2_on" else "v2_off",324,689,50,30) then return false end
+        prompt,base = "v2_profile",520
     elseif page=="income" then
         if not image("v2_income",0,0,410,838) then return false end
         local total="$"..ride.income

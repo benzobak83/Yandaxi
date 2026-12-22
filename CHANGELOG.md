@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-career.9 · Local City and Profile update
+
+- City shows the current fare class, daily bonus progress and shift totals. Profile shows the driver tier, total trips, rating and the conditions to unlock or keep a tier.
+- Profile now has one sound toggle. Removed manual playback and renamed the reset action to “Restart career”. The confirmation and three-second hold remain.
+
 ## 0.5.0-career.8 · Local fare update
 
 - Vehicle class and driver level set the fare tier. Damage and dirt leave it unchanged. Removed maintenance tips and fare changes after repairs. Disabled vehicles still cannot take orders, and passengers still react to crashes.

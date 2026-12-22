@@ -1188,13 +1188,17 @@ do
     press(p,"A")
     assert(shows(p,"v2_off"))
     press(p,"X")
-    assert(p.plays==1)
-    press(p,"B")
-    assert(p.render()==home and p.stops==1)
+    assert(p.plays==0 and shows(p,"v2_off"))
     press(p,"A")
-    assert(shows(p,"search") and shows(p,"offline") and p.plays==1)
+    press(p,"X")
+    assert(p.plays==0 and shows(p,"v2_on"))
+    press(p,"A")
+    press(p,"B")
+    assert(p.render()==home and p.stops==0)
+    press(p,"A")
+    assert(shows(p,"search") and shows(p,"offline") and p.plays==0)
     p.step(2000)
-    assert(shows(p,"phoneOrder") and not p.digits:find("$",1,true) and p.plays==1)
+    assert(shows(p,"phoneOrder") and not p.digits:find("$",1,true) and p.plays==0)
     press(p,"A")
     local s=p.sim
     s.at(1)
@@ -1258,12 +1262,23 @@ do
     p.keys.E=true
     p.step()
     assert(shows(p,"v2_kb_profile"))
+    local played=p.plays
     p.keys.E=false
+    p.step()
+    p.keys.DELETE=true
+    p.step()
+    assert(p.plays==played and shows(p,"v2_on"))
+    p.keys.DELETE=false
     p.step()
     p.keys.BACKSPACE=true
     assert(p.step()==home)
 end
 print("PASS search, immediate boarding, ride, continued search, manual cancel, income, tariff and sound controls")
+
+local function firstTierDigits(trips, rating)
+    -- Total and average, progress out of 50, trips remaining and rating check.
+    return trips..rating..trips.."50"..(50-trips)..rating
+end
 
 for _,keys in {false,true} do
     local p=rig()
@@ -1294,7 +1309,7 @@ for _,keys in {false,true} do
     p.begin()
     p.finish()
     press(p,"DPAD_RIGHT")
-    assert(shows(p,"e04_star") and p.digits=="3,502")
+    assert(shows(p,"e04_star") and p.digits==firstTierDigits(2,"3,50"))
     press(p,"B")
     press(p,"A")
     p.step(2000)
@@ -1325,7 +1340,7 @@ for _,keys in {false,true} do
     press(p,"B")
     press(p,"B")
     press(p,"DPAD_RIGHT")
-    assert(shows(p,"e04_star") and p.digits=="4,003")
+    assert(shows(p,"e04_star") and p.digits==firstTierDigits(3,"4,00"))
     p.unload("reload")
     p.init()
     p.begin()
@@ -1335,7 +1350,7 @@ for _,keys in {false,true} do
     assert(shows(p,"v2_empty"))
     press(p,"B")
     press(p,"DPAD_RIGHT")
-    assert(p.digits==(if keys then "3,502" else "4,003"))
+    assert(p.digits==(if keys then firstTierDigits(2,"3,50") else firstTierDigits(3,"4,00")))
     assert(saves==1 and s.writes==1 and s.balance==134 and s.draws==1)
 end
 for _,invalid in {false,5,{}, "0","15x",string.rep("1",101),"error"} do
@@ -1378,7 +1393,7 @@ for _,failed in {false,true} do
     p.step()
     press(p,"A")
     press(p,"DPAD_RIGHT")
-    assert(shows(p,"e04_star") and p.digits=="5,001" and s.writes==1 and s.balance==132)
+    assert(shows(p,"e04_star") and p.digits==firstTierDigits(1,"5,00") and s.writes==1 and s.balance==132)
     assert(saved==(if failed then nil else "2:1:comfort:5:"))
 end
 print("PASS failed profile read prevents writes, first-use nil allows saving")

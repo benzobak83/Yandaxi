@@ -438,8 +438,6 @@ local function account(r, command)
     elseif r.tab == "profile" then
         if command == "accept" then
             r.sound = not r.sound
-        elseif command == "skip" then
-            return "listen"
         elseif not r.city and (command == "left" or command == "right") then
             r.economy = not r.economy
         end
