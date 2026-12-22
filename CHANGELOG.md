@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0-career.6 · Local notification fix
+
+- Added a white margin around the five top-right notification and mini-receipt icons to prevent dark seams when the HUD scales.
+
 ## 0.5.0-career.5 · Local driver career build
 
 - Added 160 vehicle classifications. All 46 sports models have a Business base class even with only a front passenger seat. Damage affects future quotes. Dirt has no penalty.

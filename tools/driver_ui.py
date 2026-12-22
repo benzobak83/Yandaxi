@@ -183,8 +183,12 @@ def render(rows, lang):
                     inset=w+7
                 label(pair,x+(width+inset)/2,h/2,20 if phone else 18,width-inset-8,c)
     colors={"blue":"#1868b9","green":MINT,"red":"#bf372c","amber":"#af5a07","purple":PURPLE}
+    bg={"blue":"#e6f3ff","green":"#dcf7ee","red":"#ffebe7","amber":"#fff0c7","purple":"#f0e5ff"}
     for key,c in colors.items():
-        add("icon_"+key,50,50,{"blue":"#e6f3ff","green":"#dcf7ee","red":"#ffebe7","amber":"#fff0c7","purple":"#f0e5ff"}[key],17)
+        # Both popup and mini-receipt are white. Keep the rounded edge inside
+        # the sampled quad, away from the atlas cut at fractional HUD scales.
+        add("icon_"+key,50,50,WHITE)
+        rect(2,2,46,46,bg[key],16)
         if key=="green":
             d.line([25,51,43,69,76,32],fill=c,width=6)
         elif key=="purple":
@@ -289,6 +293,9 @@ unrated|Без оценки|No rating
         x,y=shelf[:2]
         cells[key]=(x,y,w,h)
         sheet.paste(tile.resize((w,h),Image.Resampling.LANCZOS),(x,y))
+        if key.startswith("icon_"):
+            # Cover the last resampling fringe and the neighbouring atlas texel.
+            ImageDraw.Draw(sheet).rectangle((x-1,y-1,x+w,y+h),outline=WHITE,width=2)
         shelf[0]+=w+4
     return sheet,cells
 
@@ -302,6 +309,12 @@ def main(check):
         previous=cells
         out=MEDIA/f"atlas_driver_{lang}.png"
         if check:
+            for name,(x,y,w,h) in cells.items():
+                if name.startswith("icon_"):
+                    # Both sides of the UV cut must be solid white on all edges.
+                    box=sheet.crop((x-1,y-1,x+w+1,y+h+1))
+                    box.paste(WHITE,(2,2,w,h))
+                    assert box.getextrema()==((255,255),)*4, name
             with Image.open(out) as old:
                 assert old.tobytes()==sheet.tobytes(),out
         else:
