@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-career.4 · Local driver career build
+
+- Pickup location and time of day now influence who gets in. Expect more office workers near banks and more sportswear at the gym. Passengers are drawn randomly from 269 candidate models, subject to outfit availability.
+- Yandaxi avoids the last 20 passengers when enough alternatives are available. Cancelled pickups do not count.
+
 ## 0.5.0-career.3 · Local driver career build
 
 - Fares go to your wallet when BuckMe is empty, even if the balance reaches zero during the trip. This fixes missing payments on VISE 0.9.5 (#3).
