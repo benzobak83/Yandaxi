@@ -119,6 +119,9 @@ local function start(host, Game, Ride, allowMission, scenario, seed, tipRoll)
             return native.resolve(name)
         end
         local function isolatedCall(name,signature,...)
+            -- Only the disposable seeded run fixes the cosmetic clock and hour.
+            if seed and name=="MISC::GET_GAME_TIMER" then return seed end
+            if seed and name=="CLOCK::GET_CLOCK_HOURS" then return 12 end
             if name=="VISE::_ADD_CASH" then
                 local key, amount = ...
                 if signature~="u32,i64->i64" or select("#",...)~=2
@@ -143,12 +146,14 @@ local function start(host, Game, Ride, allowMission, scenario, seed, tipRoll)
         end
         local function nearby(here)
             local x,y,z = here.x,here.y,here.z
-            return {x=x,y=y,z=z,label=1},{x=x+8,y=y,z=z,label=2}
+            -- Simulate a bank in the office district at the safe QA kerb.
+            return {x=x,y=y,z=z,label=91,area=24},{x=x+8,y=y,z=z,label=2}
         end
         local function minimum(low) return low end
         local dispatch,random = nearby,minimum
         local world = Game.new({native={call=isolatedCall,resolve=isolatedResolve,
-            handle_valid=native.handle_valid},log=host.log}, function(here)
+            handle_valid=native.handle_valid},log=host.log,
+            time=if seed then {clock=function() return 0 end} else host.time}, function(here)
             if scenario and not result.preset then
                 -- Always keep both QA stops within reach. Never teleport to catalogue points.
                 result.preset = {seed=seed,pickup=1,destination=2,tipRoll=tipRoll}

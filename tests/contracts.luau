@@ -20,7 +20,9 @@ end
 assert(#models>=150 and #models<=300 and known==24 and unique==17)
 for _,style in {"local","office","street","sport","beach","tourist","club","luxury","rural","industrial","airport","port"} do
     assert(styles[style]>=2,style)
+    styles[style]=nil
 end
+assert(next(styles)==nil,"unknown passenger style")
 print("PASS unique civilian models, 24 fallback pairs and 17 outfit IDs")
 
 local a,b = create(),create()

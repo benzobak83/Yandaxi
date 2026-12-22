@@ -1,7 +1,10 @@
 """Check the QA runner itself, without launching a game or invoking Zig."""
 import contextlib
+import hashlib
 import io
 import json
+import re
+import runpy
 from pathlib import Path
 import sys
 import tempfile
@@ -25,6 +28,23 @@ def relative_imports(path, prefix="./lib/"):
 
 
 class Architecture(unittest.TestCase):
+    def test_passenger_sources(self):
+        catalog = runpy.run_path(str(check.ROOT / "tools/passenger_models.py"))
+        rows = catalog["civilian_rows"]("""
+            {"a_m_x_aa_hiphop_casual_mixed_mid_00", 5u, 0x0000000000000001ULL}
+            {"s_f_x_aa_officeworkermid_00", 7u, 0x0000000000000002ULL}
+            {"a_f_x_aa_genpop_swim_mixed_mid_00", 6u, 0x0000000000000003ULL}
+            {"s_m_x_aa_prisoner_00", 7u, 0x0000000000000004ULL}
+            {"a_m_x_aa_genpop_casual_mixed_mid_00", 7u, 0x0000000000000005ULL}
+            {"a_f_x_aa_hiphop_casual_mixed_mid_00", 1u, 0x0000000000000006ULL}
+        """)
+        self.assertEqual(set(rows), {"a_m_x_aa_hiphop_casual_mixed_mid_00", "s_f_x_aa_officeworkermid_00"})
+        # Pin the original 24 model/outfit pairs independently of the generator.
+        data = (check.ROOT / "scripts/lib/yandaxi_models.luau").read_text(encoding="utf-8")
+        pairs = re.findall(r'model="0x[0-9A-F]+", outfit=0x[0-9A-F]+', data)
+        digest = hashlib.sha256("".join(sorted(pairs)).encode()).hexdigest()
+        self.assertEqual(digest, "5d9757a5fe831d27f976ea8c9b43b7edfdb62bafa575076907be14505b79a14f")
+
     def test_imports_independent_of_package_list(self):
         manifest = check.manifest()
         files = set(manifest["FILES"])

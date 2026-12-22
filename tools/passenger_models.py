@@ -91,10 +91,7 @@ local models: {Model} = {
 """
 
 
-def generate(root):
-    source = (root / SOURCE).read_text(encoding="utf-8")
-    if hashlib.sha256(source.encode()).hexdigest() != DIGEST:
-        raise ValueError("Expected the VISE v0.9.1 ped catalog")
+def civilian_rows(source):
     styles = {(kind, family): style for kind, groups in (("a", AMBIENT), ("s", WORKERS))
               for style, families in groups.items() for family in families.split()}
     rows = {}
@@ -113,6 +110,14 @@ def generate(root):
         outfit = f"outfit=0x{KNOWN[name]:08X}, " if name in KNOWN else ""
         rows[name] = (f'    {{model="{model}", {outfit}style="{style}"}}, '
                       f'-- vise-validate: model-hash ({name})\n')
+    return rows
+
+
+def generate(root):
+    source = (root / SOURCE).read_text(encoding="utf-8")
+    if hashlib.sha256(source.encode()).hexdigest() != DIGEST:
+        raise ValueError("Expected the VISE v0.9.1 ped catalog")
+    rows = civilian_rows(source)
     if not KNOWN.keys() <= rows.keys() or not 150 <= len(rows) <= 300:
         raise ValueError((len(rows), KNOWN.keys() - rows.keys()))
     print(f"{len(rows)} civilians, {len(KNOWN)} known pairs, {len(set(KNOWN.values()))} outfit IDs")
