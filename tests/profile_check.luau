@@ -77,7 +77,7 @@ do
     local host, data = fixture(initial)
     local p = Profile.open(host)
     expect(p,13,initial,"comfort")
-    assert(p.state.rating == 3 and data[KEY] and host.writes == 1)
+    assert(p.state.rating == 3 and data[KEY] and data[BACKUP] == data[KEY])
     local legacyReads = host.reads[LEGACY]
     for i=14,50 do
         assert(p.record({result="wallet",stars=5}))
@@ -168,7 +168,7 @@ do
     local set = host.set
     host.set = function() return false end
     local p = Profile.open(host)
-    assert(p.error == "write" and not p.reset(true,true))
+    assert(p.error == "backup" and not p.reset(true,true))
     expect(p,2,"45","comfort")
     assert(data[KEY] == nil and data[LEGACY] == "45")
     host.set = set
@@ -189,14 +189,21 @@ do
 end
 print("PASS profile preserves failed migration source and saves pending trips on recovery")
 
-for _,fault in {"read","backup","refuse","drop","corrupt","throw","verify","rollback"} do
+for _,fault in {"read","backup","refuse","drop","corrupt","throw","verify","unreadable","rollback"} do
     local host, data = fixture("345")
     local p = Profile.open(host)
     local prior, raw, get, set = p.state, data[KEY], host.get, host.set
-    local attempts = 0
+    data[BACKUP] = "2:2:comfort:34:"
+    local attempts, checks = 0, 0
     function host.get(key)
-        if key == KEY and (fault == "read" or fault == "verify" and attempts == 1) then
-            error("unreadable")
+        if key == KEY then
+            if fault == "read" then error("unreadable") end
+            if attempts == 1 then
+                checks += 1
+                if fault == "unreadable" or fault == "verify" and checks == 1 then
+                    return nil,"unreadable"
+                end
+            end
         end
         return get(key)
     end
@@ -204,10 +211,7 @@ for _,fault in {"read","backup","refuse","drop","corrupt","throw","verify","roll
         if key == BACKUP and fault == "backup" then return true end
         if key == KEY then
             attempts += 1
-            if fault == "rollback" then
-                data[KEY] = "broken"
-                return false
-            end
+            if fault == "rollback" and attempts == 2 then return false end
             if attempts == 1 then
                 if fault == "refuse" then return false end
                 if fault == "drop" then return true end
@@ -215,7 +219,7 @@ for _,fault in {"read","backup","refuse","drop","corrupt","throw","verify","roll
                     data[KEY] = "broken"
                     return true
                 end
-                if fault == "throw" then
+                if fault == "throw" or fault == "rollback" then
                     data[KEY] = value
                     error("post-write")
                 end
@@ -226,13 +230,138 @@ for _,fault in {"read","backup","refuse","drop","corrupt","throw","verify","roll
     end
     assert(not p.reset(true,true) and p.error and p.state == prior)
     if fault == "read" or fault == "backup" then assert(attempts == 0) end
-    if fault == "rollback" then
+    if fault == "rollback" or fault == "unreadable" or fault == "corrupt" then
         assert(p.error == "recovery" and data[BACKUP] == raw)
-        assert(not p.reset(true,true) and attempts == 2)
-        data[KEY] = data[BACKUP] -- explicit recovery only
+        assert(not p.reset(true,true) and attempts == (if fault == "rollback" then 2 else 1))
+        -- The primary is ambiguous. Prove the recovery copy works without
+        -- modifying it or pretending the failed operation restored the key.
+        local recovery, copy = fixture(nil)
+        copy[KEY] = data[BACKUP]
+        expect(Profile.open(recovery),3,"345","comfort")
+    else
+        host.get, host.set = get, set
+        assert(data[KEY] == raw)
+        expect(Profile.open(host),3,"345","comfort")
     end
-    host.get, host.set = get, set
-    assert(data[KEY] == raw)
-    expect(Profile.open(host),3,"345","comfort")
+    if fault == "verify" or fault == "throw" then assert(attempts == 2) end
 end
 print("PASS profile verifies backup and reset, protects session on failure and retains recovery copy")
+
+for _,when in {"backup","verify","throw","rollback","unreadable"} do
+    local host, data = fixture("345")
+    local p = Profile.open(host)
+    local prior, get, set = p.state, host.get, host.set
+    local foreign = "2:4:comfort:3455:"
+    local attempts = 0
+    function host.set(key,value)
+        set(key,value)
+        if key == BACKUP and when == "backup" then data[KEY] = foreign end
+        if key == KEY then
+            attempts += 1
+            if when == "verify" or when == "throw" then data[KEY] = foreign end
+            if when == "throw" or when == "rollback" then error("post-write") end
+        end
+    end
+    function host.get(key)
+        local value = get(key)
+        if key == KEY and attempts == 1 then
+            if when == "rollback" then data[KEY] = foreign end
+            if when == "unreadable" then
+                data[KEY] = foreign
+                return nil,"offline"
+            end
+        end
+        return value
+    end
+    assert(not p.reset(true,true) and p.state == prior and p.error)
+    assert(attempts == (if when == "backup" then 0 else 1) and data[KEY] == foreign)
+    host.get, host.set = get, set
+    local writes = host.writes
+    assert(not p.record({result="bank",stars=1}) and not p.reset(true,true))
+    assert(host.writes == writes)
+    expect(Profile.open(host),4,"3455","comfort")
+end
+print("PASS profile never rolls back another writer during backup, verification or compensation")
+
+for _,fault in {KEY,BACKUP,"afterBackup"} do
+    local host, data = fixture("54")
+    local p = Profile.open(host)
+    local get, writes, original = host.get, host.writes, data[KEY]
+    function host.get(key)
+        if key == fault or fault == "afterBackup" and key == KEY and host.writes > writes then
+            return nil,"busy"
+        end
+        return get(key)
+    end
+    assert(not p.record({result="bank",stars=3}) and p.error == "read")
+    assert(host.writes == writes + (if fault == "afterBackup" then 1 else 0))
+    assert(data[KEY] == original)
+    host.get = get
+    assert(p.record({result="wallet",stars=2}) and not p.error)
+    expect(Profile.open(host),4,"5432","comfort")
+end
+do
+    local host, data = fixture("54")
+    local p = Profile.open(host)
+    local get, writes, prior = host.get, host.writes, p.state
+    function host.get() error("busy") end
+    assert(not p.reset(true,true) and p.error == "read" and p.state == prior)
+    host.get = get
+    data[KEY] = "2:0:comfort::"
+    assert(not p.record({result="wallet",stars=2}) and p.error == "stale")
+    assert(host.writes == writes)
+    expect(Profile.open(host),0,"","comfort")
+end
+print("PASS profile saves pending trips after a transient preflight error only on the same source")
+
+for _,changed in {false,true} do
+    local host, data = fixture("45")
+    local get = host.get
+    function host.get(key)
+        if key == LEGACY and host.reads[key] then error("busy") end
+        return get(key)
+    end
+    local p = Profile.open(host)
+    assert(p.error == "read" and not p.reset(true,true) and host.writes == 0)
+    host.get = get
+    if changed then data[LEGACY] = "451" end
+    local ok = p.record({result="bank",stars=3})
+    if changed then
+        assert(not ok and p.error == "stale" and host.writes == 0)
+    else
+        assert(ok and not p.error and data[BACKUP] == "2:2:comfort:45:")
+        expect(Profile.open(host),3,"453","comfort")
+    end
+end
+print("PASS migration retry checks the original legacy ratings and keeps pending trips separate")
+
+for _,fault in {"drop","truncate","changed","foreign"} do
+    local host, data = fixture("45")
+    local set = host.set
+    local migrated = "2:2:comfort:45:"
+    function host.set(key,value)
+        if key == BACKUP then
+            set(key,value)
+            if fault == "changed" then data[LEGACY] = "451" end
+            if fault == "foreign" then data[KEY] = "2:0:comfort::" end
+        elseif fault ~= "drop" then
+            set(key,if fault == "truncate" then value:sub(1,-2) else value)
+        end
+    end
+    local p = Profile.open(host)
+    expect(p,2,"45","comfort")
+    assert(p.error and data[BACKUP] == migrated)
+    assert(data[LEGACY] == (if fault == "changed" then "451" else "45"))
+    assert(data[KEY] == (if fault == "foreign" then "2:0:comfort::"
+        elseif fault == "truncate" then migrated:sub(1,-2) else nil))
+    host.set = set
+    local writes = host.writes
+    assert(not p.reset(true,true) and not p.record({result="wallet",stars=2}))
+    local reopened = Profile.open(host)
+    expect(reopened,0,"","comfort")
+    if fault ~= "foreign" then
+        assert(reopened.error and not reopened.reset(true,true))
+    end
+    assert(host.writes == writes)
+end
+print("PASS incomplete migration retains a verified copy and never revives a missing primary")

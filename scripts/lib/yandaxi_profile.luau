@@ -68,8 +68,12 @@ end
 local function verifiedWrite(storage, key, value)
     local ok, result, err = pcall(storage.set,key,value)
     local readable, saved = read(storage,key)
-    return ok and result ~= false and not err and readable and saved == value,
-        if readable then saved else nil
+    return ok and result ~= false and not err and readable and saved == value, readable, saved
+end
+
+local function matches(storage, key, expected)
+    local ok, value = read(storage,key)
+    return ok and value == expected
 end
 
 local function load(storage)
@@ -99,35 +103,58 @@ function Profile.open(storage)
     if not problem and type(storage.set) ~= "function" then problem = "readonly" end
     local session = {state=state, error=problem}
 
+    local function fail(reason)
+        -- Only a known source can be checked again after a transient fault.
+        -- Open errors, conflicts and uncertain writes require a fresh session.
+        if reason == "stale" or reason == "recovery" or reason == "invalid" then
+            problem = reason
+        end
+        session.error = reason
+        return false
+    end
+
+    local function check(key, expected)
+        local ok, value = read(storage,key)
+        if not ok then return fail("read") end
+        if value ~= expected then return fail("stale") end
+        return true
+    end
+
     local function save(nextState)
         if problem then return false end
-        -- Recheck the shared source before changing either key. A stale
-        -- session must not undo a reset or replace a newer character's trips.
-        local _, err, current, old = load(storage)
-        if err or current ~= saved or old ~= legacy then
-            problem = err or "stale"
-            session.error = problem
-            return false
-        end
         local raw = encode(nextState)
-        if not decode(raw) then
-            session.error = "invalid"
+        if not decode(raw) then return fail("invalid") end
+
+        -- Recheck every part of the original source before the first write.
+        -- A valid primary supersedes legacy data and any older backup.
+        if saved then
+            if not read(storage,BACKUP) then return fail("read") end
+        elseif not check(LEGACY,legacy) or not check(BACKUP,nil) then
             return false
         end
-        -- The original legacy key already survives the first migration.
-        if saved and not verifiedWrite(storage,BACKUP,saved) then
-            session.error = "backup"
-            return false
+        if not check(KEY,saved) then return false end
+
+        -- Stage the original career even on migration. A partial primary
+        -- must leave a verified v2 copy, without replaying v1 on restart.
+        local backup = saved or (if legacy ~= nil then encode(state) else nil)
+        if backup then
+            if not verifiedWrite(storage,BACKUP,backup) then return fail("backup") end
+            -- A second writer may have changed the source during staging.
+            if legacy ~= nil and not check(LEGACY,legacy) then return false end
+            if not check(KEY,saved) then return false end
         end
-        local success, observed = verifiedWrite(storage,KEY,raw)
+        local success, verified, observed = verifiedWrite(storage,KEY,raw)
         if not success then
-            -- A setter can throw after writing. Compensate only our attempted
-            -- update, retaining the verified backup if rollback also fails.
-            if saved and observed ~= saved and not verifiedWrite(storage,KEY,saved) then
-                problem = "recovery"
+            if verified and observed == saved then return fail("write") end
+            -- A failed getter says nothing about the current value. Even
+            -- after a setter throws, compensate only a freshly confirmed
+            -- copy of our own write. Never repair unknown bytes in place.
+            if verified and observed ~= raw then
+                return fail(if decode(observed) then "stale" else "recovery")
             end
-            session.error = problem or "write"
-            return false
+            if saved and matches(storage,BACKUP,saved) and matches(storage,KEY,raw)
+                and verifiedWrite(storage,KEY,saved) then return fail("write") end
+            return fail("recovery")
         end
         saved, legacy, session.error = raw, nil, nil
         return true
@@ -145,7 +172,7 @@ function Profile.open(storage)
     -- The caller owns the separate release / hold screen. Clear history and
     -- shift statistics only on true. No money or settings are part of reset.
     function session.reset(offline, confirmed)
-        -- A failed migration has no verified v2 record to roll back to.
+        -- A failed migration has no verified v2 primary.
         if offline ~= true or confirmed ~= true or legacy ~= nil then return false end
         if not save(EMPTY) then return false end
         session.state = EMPTY
