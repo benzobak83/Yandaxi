@@ -40,6 +40,7 @@ return function(world, api, vehicle, routes, models)
         grumble={0x26EE6CFC,0xE49E566B,0xD24FF087},
         -- Use only existing ambient contexts. A voice may lack any of these.
         impact={0xE49E566B,0x26EE6CFC},
+        brake={0xE49E566B,0x26EE6CFC},
         waiting={0xD24FF087},
         protest={0x26EE6CFC,0xE49E566B},
         thanks={0x697B520F},

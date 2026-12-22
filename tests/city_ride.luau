@@ -317,7 +317,7 @@ for _,mode in {"late","moving","delay","no health","lost health","damage"} do
     assert(s.writes==1 and row==r.history[1] and r.count==1 and row.base==78)
     if mode~="late" and mode~="moving" then
         assert(row.rushWon and row.tip==100 and row.stars==5 and not row.why)
-        assert(row.review=="rush" and s.tipped==5 and s.saved=="45" and r.caption=="bye")
+        assert(row.review=="rush" and s.tipped==5 and s.saved=="45" and not r.reaction and r.farewell=="bye")
         if mode=="delay" then assert(row.seconds==2) end
     else
         assert(not row.rushWon and row.seconds==0 and row.tip==1 and row.stars==5 and s.saved=="45")
@@ -332,23 +332,23 @@ for _,mode in {"on time","late","late damage","ordinary"} do
     s.drive()
     s.vx,s.speed=7,13
     for _=1,3 do s.tick(0.2) end
-    assert(r.caption~="turn" and r.samples.motion.strikes==0)
+    assert(r.reaction~="turn" and r.samples.motion.strikes==0)
     s.tick(0.2)
-    assert(r.caption=="turn" and s.lines[1]==0x26EE6CFC)
+    assert(r.reaction=="turn" and s.lines[1]==0x26EE6CFC)
     s.vx,s.speed=0,36
     for _=1,36 do s.tick(0.2) end
-    assert(r.caption=="speed" and s.lines[2]==0x26EE6CFC)
+    assert(r.reaction=="speed" and s.lines[2]==0x26EE6CFC)
     s.speed=0
     if mode=="late damage" then s.body=0.96 end
     local row=s.drop(if mode=="on time" then 2 else 2.001)
     assert(s.writes==1 and s.tipped==row.stars and row==r.history[1])
     if mode=="ordinary" then
-        assert(not row.urgent and row.stars==3 and row.review=="speed" and r.caption=="curt")
+        assert(not row.urgent and row.stars==3 and row.review=="speed" and not r.reaction and r.farewell=="curt")
     elseif mode=="late damage" then
-        assert(not row.rushWon and row.stars==3 and row.review=="damage" and r.caption=="curt")
+        assert(not row.rushWon and row.stars==3 and row.review=="damage" and not r.reaction and r.farewell=="curt")
     else
         assert(row.rushWon==(mode=="on time") and row.stars==5 and s.saved=="45")
-        assert(not row.why and r.caption=="bye" and row.review==(if row.rushWon then "rush" else "great"))
+        assert(not row.why and not r.reaction and r.farewell=="bye" and row.review==(if row.rushWon then "rush" else "great"))
     end
 end
 print("PASS rush retains audible complaints without turn or speed penalties, ordinary rides retain penalties")

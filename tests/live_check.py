@@ -284,8 +284,9 @@ class Package(unittest.TestCase):
                 release.build(None, None)
             with zipfile.ZipFile(root / "dist" / release.NAME) as archive:
                 self.assertEqual(
-                    {name for name in archive.namelist() if "/caption_" in name},
-                    {f"scripts/media/yandaxi/caption_{key}.png" for key in ("bye", "curt", "damage", "speed", "turn")},
+                    {name for name in archive.namelist() if "/reaction_" in name or "/caption_" in name},
+                    {f"scripts/media/yandaxi/{folder}reaction_{key}.png" for folder in ("","en/")
+                     for key in ("stop", "damage", "speed", "turn")},
                 )
                 paths = "\n".join(archive.namelist()) + "\n" + archive.read("Install.ps1").decode("utf-8-sig")
                 self.assertNotRegex(paths.lower(), r"tests[/\\]|contributing\.md|live[_\.]|yandaxi_live|[/\\]\.data[/\\]")

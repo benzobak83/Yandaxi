@@ -35,7 +35,7 @@ To build the Windows ZIP, use Python 3.10 or later, Zig 0.15.2, and the [VISE 0.
 
 ```sh
 python tools/release.py --vise-sdk <path-to-extracted-SDK>/include
-python tests/installer.py dist/Yandaxi-0.5.0-career.4.zip
+python tests/installer.py dist/Yandaxi-0.5.0-passenger.1.zip
 ```
 
 The build compiles the locale plug-in, verifies the public alert WAV, and writes the ZIP and its SHA-256 checksum to `dist/`. Update the image list in `tools/release.py` when adding UI textures. The ZIP contains the mod files and the locale plug-in. It excludes game and loader binaries, settings, personal data, and saves.
@@ -63,7 +63,7 @@ The repository includes the generated PNG and WAV files. To regenerate screens, 
 - `node tools/export-screens.cjs --boarding` rebuilds the Russian boarding screen and receipt. Use `--seats` to rebuild the Russian seat availability notices.
 - `node tools/screenshots.cjs` runs `tools/frames.luau` and renders both ride classes for the web demo. Use `--en` to write the English frames to `docs/img/en/`.
 - `node tools/catalog.cjs <Ober-lib-directory> <world_poi_catalog.hpp>` updates the stop catalog. Run `node tools/export-screens.cjs --routes` afterward to keep the catalog and shared place-name atlas in sync. The [third-party notices](THIRD_PARTY_NOTICES.md) list the source versions.
-- `python tools/captions.py` renders the Russian passenger subtitles with Pillow and the bundled PT Sans Bold font.
+- `node tools/reactions.cjs` renders the Russian and English passenger notifications with Chrome and bundled PT Sans Bold. Run before `node tools/atlas.cjs`.
 - `python tools/chime.py` creates the WAV used by the game and the website.
 - `python -m http.server 8000 --bind 127.0.0.1 --directory docs` serves the demo [locally](http://127.0.0.1:8000/). GitHub Pages serves the `docs/` directory on `main`.
 

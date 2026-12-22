@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = "Yandaxi-0.5.0-career.4.zip"
+NAME = "Yandaxi-0.5.0-passenger.1.zip"
 PLUGIN = "plugins/yandaxi-locale.asi"
 FILES = ["INSTALL.txt", "LICENSE", "THIRD_PARTY_NOTICES.md", "scripts/yandaxi.luau"]
 FILES += [f"scripts/lib/yandaxi_{module}.luau" for module in (
@@ -36,8 +36,8 @@ SHARED_IMAGES = {"icon", "e04_star", "r_places", "v2_on", "v2_off"}
 image_names = [prefix + image for prefix, names in IMAGES.items() for image in names.split()]
 FILES += [MEDIA + name + ".png" for name in image_names]
 FILES += [MEDIA + "en/" + name + ".png" for name in image_names if name not in SHARED_IMAGES]
-FILES += [MEDIA + f"caption_{key}.png" for key in
-          ("bye", "curt", "speed", "turn", "damage")]
+FILES += [MEDIA + folder + f"reaction_{key}.png" for folder in ("", "en/")
+          for key in ("speed", "turn", "damage", "stop")]
 
 
 def build_locale_plugin(sdk_headers, zig):

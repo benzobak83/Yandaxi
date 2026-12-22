@@ -1,4 +1,4 @@
-"""Check the packed passenger subtitles offline. Requires Pillow like tools/captions.py."""
+"""Check the packed passenger notifications offline with Pillow."""
 from pathlib import Path
 import re
 
@@ -7,7 +7,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 MEDIA = ROOT / "scripts/media/yandaxi"
 ATLAS = (ROOT / "scripts/lib/yandaxi_atlas.luau").read_text("utf-8")
-CAPTIONS = {"bye", "curt", "damage", "speed", "turn"}
+REACTIONS = {"stop", "damage", "speed", "turn"}
 
 
 def check_language(lang):
@@ -28,10 +28,10 @@ def check_language(lang):
                 for left, top, right, bottom in boxes:
                     assert x >= right or y >= bottom or x+w <= left or y+h <= top, name
                 boxes.append((x, y, x + w, y + h))
-                if not name.startswith("caption_"):
+                if not name.startswith("reaction_"):
                     continue
-                key = name.removeprefix("caption_").removesuffix(".png")
-                assert (w, h) == (1152, 71), name
+                key = name.removeprefix("reaction_").removesuffix(".png")
+                assert (w, h) == (640, 93), name
                 tile = atlas.crop(boxes[-1]).convert("RGBA")
                 # Expect visible white lettering, with room on all four sides.
                 pixels = tile.get_flattened_data() if hasattr(tile, "get_flattened_data") else tile.getdata()
@@ -40,15 +40,16 @@ def check_language(lang):
                 assert all(0 < x < w-1 and 0 < y < h-1 for x, y in ink), (lang, name)
                 images[key] = tile.tobytes()
     assert len(seen) == len(cells)
-    assert images.keys() == CAPTIONS and len(set(images.values())) == len(CAPTIONS)
-    print("PASS", lang, len(seen), "atlas regions and", len(images), "distinct subtitles")
+    assert images.keys() == REACTIONS and len(set(images.values())) == len(REACTIONS)
+    print("PASS", lang, len(seen), "atlas regions and", len(images), "distinct notifications")
     return images
 
 
 if __name__ == "__main__":
     ru, en = check_language("ru"), check_language("en")
-    for key in CAPTIONS:
+    for key in REACTIONS:
         assert ru[key] != en[key], key
-        with Image.open(MEDIA / f"caption_{key}.png") as source:
-            assert source.size == (1440, 88)
-            source.verify()
+        for folder in (MEDIA, MEDIA / "en"):
+            with Image.open(folder / f"reaction_{key}.png") as source:
+                assert source.size == (800, 116)
+                source.verify()

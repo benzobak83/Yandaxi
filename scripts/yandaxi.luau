@@ -106,7 +106,7 @@ local function install(host, deps)
     local started, now = nil, 0
     local lastHud, viewportValid = -math.huge, false
     local interrupted, drawFailed, exiting = false, false, false
-    local pendingCleanup, hint, showCaption = false, false, false
+    local pendingCleanup, hint, hudSafe = false, false, false
     local passengerMarker
     local message = buffer.create(128)
     local call = native.call
@@ -362,7 +362,7 @@ local function install(host, deps)
     end
 
     local function tick(dt)
-        showCaption = false
+        hudSafe = false
         passengerMarker = nil
         wheelButtons, pendingButtons = pendingButtons, 0
         hint = false
@@ -387,7 +387,7 @@ local function install(host, deps)
         end
         GameUI.update()
         if not launch and not exiting and not stow and state.page == "idle" and not Ride.active(ride)
-            and not ride.caption and not miniReceipt and not notice then return end
+            and not ride.reaction and not miniReceipt and not notice then return end
         now = host.stats().uptime_ms
         local loading = call("DLC::GET_IS_LOADING_SCREEN_ACTIVE", "->b") ~= false
             or call("STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS", "->b") ~= false
@@ -475,10 +475,10 @@ local function install(host, deps)
                 if notice.left<=0 then notice=nil end
             end
         end
-        showCaption = safe
-        if safe and ride.caption then
-            ride.captionTime -= math.clamp(dt,0,0.25)
-            if ride.captionTime<=0 then ride.caption=nil end
+        hudSafe = safe
+        if safe and ride.reaction then
+            ride.reactionTime -= math.clamp(dt,0,0.25)
+            if ride.reactionTime<=0 then ride.reaction=nil end
         end
         -- A closed overlay, a ringing phone and the native home grid do not
         -- own the ride. Only the script-thread tick can advance it.
@@ -554,8 +554,8 @@ local function install(host, deps)
             elseif folded and hint then
                 screen.hud(UI,ride,pad,language,"banner")
             end
-            if folded and not hudLive and ride.caption then
-                screen.hud(UI,ride,pad,language,"caption")
+            if folded and not hudLive and ride.reaction then
+                screen.hud(UI,ride,pad,language,"reaction")
             end
         end
         if (screen or ui.draw_line) and ride.passenger and (ride.phase=="pickup" or ride.phase=="board") and not ride.confirm
@@ -585,15 +585,15 @@ local function install(host, deps)
         if passengerMarker and lastHud-now<=HEARTBEAT_MS and noCall() and (Phone.visible(state) or g.phone.is_open()==false) then
             pcall(UI.passengerMarker,ui,passengerMarker)
         end
-        if showCaption and ride.caption and lastHud-now<=HEARTBEAT_MS and noCall() and g.phone.is_open()==false then
-            pcall(UI.caption,ui,ride.caption,language)
+        if hudSafe and ride.reaction and lastHud-now<=HEARTBEAT_MS and noCall() and g.phone.is_open()==false then
+            pcall(UI.reaction,ui,ride.reaction,ride.reactionTime,language)
         end
         if screen then return end
         if not Phone.visible(state) then
             local w, h = ui.viewport_size()
             viewportValid = w > 0 and h > 0
             handCamera = Glass and Glass.supported(w,h)
-            if showCaption and ride.urgent and viewportValid and lastHud-now<=HEARTBEAT_MS
+            if hudSafe and ride.urgent and viewportValid and lastHud-now<=HEARTBEAT_MS
                 and g.phone.is_open()==false and noCall() then
                 pcall(UI.timer,ui,ride,w,h,language)
             end

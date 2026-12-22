@@ -162,8 +162,8 @@ function Display.new(host,atlas)
             UI.timer(surface,ride,1920,1080,language)
         elseif mode=="marker" then
             UI.passengerMarker(surface,pin)
-        elseif mode=="caption" then
-            surface.draw_image("media/yandaxi/caption_"..ride.caption..".png",600,850,720,44,1,1,1,1)
+        elseif mode=="reaction" then
+            UI.reaction(surface,ride.reaction,ride.reactionTime,language)
         end
     end
     local warned=false

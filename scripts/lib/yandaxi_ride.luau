@@ -75,6 +75,7 @@ function Ride.preview(r,player)
 end
 
 local function clearOrder(r)
+    r.reaction, r.reactionTime = nil,nil
     r.driverWait, r.earlyStop, r.kerb, r.partial = nil,nil,nil,nil
     if r.city then r.economy = false end
     r.locked = false
@@ -98,6 +99,7 @@ end
 -- Wait for a stop before requesting exit, and never settle this order.
 local function cancel(r, reason)
     Ride.trace(r,"cancel","reason="..reason)
+    r.reaction, r.reactionTime = nil,nil
     r.confirm = nil
     if r.phase=="pickup" or r.phase=="board" then
         r.world.endApproach()
@@ -142,7 +144,7 @@ function Ride.resetProfile(r)
     end
     r.ratings, r.rating, r.resetFailed = "",nil,nil
     r.history, r.receipt, r.count, r.cursor, r.income = {},nil,0,1,0
-    r.reason, r.caption = nil,nil
+    r.reason, r.reaction = nil,nil
     return true
 end
 
@@ -200,11 +202,10 @@ local function quote(r,player)
     return nil
 end
 
-local function speak(r,caption,line)
-    local ok,said = pcall(r.world.say,line)
-    if line=="impact" and not (ok and said==true) then return false end
-    r.caption, r.captionTime = caption, 2.8
-    return ok and said==true
+-- Report the driving event even if this voice is busy or lacks the line.
+local function warnPassenger(r,key,line)
+    r.reaction, r.reactionTime, r.complaintTimer = key, 3, 6
+    pcall(r.world.say,line)
 end
 
 local function settle(r,player)
@@ -289,12 +290,12 @@ local function confirmBoarding(r)
             return true
         end
         r.samples = r.quality.new(w)
-        r.caption, r.captionTime = nil, nil
+        r.reaction, r.reactionTime = nil, nil
         pcall(w.say,"hello")
         r.complaintTimer = 0
         r.distance = w.range(true)
         r.initialGap, r.crashes, r.lastCrash = r.distance, 0, nil
-        r.waitVoice, r.thanked = false,nil
+        r.waitVoice, r.thanked, r.brakeVoice = false,nil,false
         r.phase, r.reason, r.unseated, r.seatMissing = "drive", nil, 0, false
         r.elapsed = 0
         return true
@@ -660,8 +661,7 @@ local function update(r, player, dt, command)
                     r.lastCrash = r.elapsed
                     if r.crashes>=2 then
                         requestStop(r)
-                        pcall(w.say,"protest")
-                        r.complaintTimer = 6
+                        warnPassenger(r,"stop","protest")
                         return
                     end
                 end
@@ -692,12 +692,21 @@ local function update(r, player, dt, command)
             r.phase, r.elapsed, r.retry, r.duration, r.confirm = "exit", 0, 8, r.elapsed, nil
             local unhappy = not r.rushWon and r.quality.unhappy(r.samples,r.urgent)
             r.farewell = if unhappy then "curt" else "bye"
-            r.saidBye = speak(r,r.farewell,if r.thanked and not unhappy then "goodbye" else r.farewell)
-        elseif complaint and canComplain then
-            speak(r,complaint,line)
-            r.complaintTimer = 6
-        elseif not arrived and r.thanked==nil and r.distance>w.radius and r.distance<=45
-            and r.elapsed>=15 and r.samples.damageLoss==0 and r.samples.motion.strikes==0 and r.complaintTimer<=0
+            r.reaction, r.reactionTime = nil,nil
+            local ok,said = pcall(w.say,if r.thanked and not unhappy then "goodbye" else r.farewell)
+            r.saidBye = ok and said==true
+        elseif not r.earlyStop and complaint and (canComplain or major) then
+            warnPassenger(r,complaint,line)
+        elseif not r.earlyStop and not arrived and actual~=nil and r.samples.motion.braked
+            and not r.brakeVoice and r.elapsed>=6 and canComplain and r.distance>45 then
+            -- Audio only. Never reserve a complaint slot or change the score.
+            r.brakeVoice = true
+            r.brakeAt = r.elapsed
+            pcall(w.say,"brake")
+        elseif not r.earlyStop and not arrived and r.thanked==nil and r.distance>w.radius
+            and r.distance<=math.clamp(r.initialGap*0.15,45,120)
+            and (not r.brakeVoice or r.elapsed-r.brakeAt>=6)
+            and r.elapsed>=10 and r.samples.damageLoss==0 and r.samples.motion.strikes==0 and r.complaintTimer<=0
             and r.samples.health and actual~=nil and not w.stopped() then
             local ok,said = pcall(w.say,"thanks")
             r.thanked = ok and said==true

@@ -20,7 +20,7 @@ async function pack(images) {
     }
     const pages=[],rects={},rows=[];
     // Pack the receipt in unused row ends,
-    // spanning consecutive rows beside the subtitle strips when necessary.
+    // spanning consecutive rows beside the HUD strips when necessary.
     const group=name=>name.startsWith('hud_notice_') ? 2 : Number(name.startsWith('hud_bill_'));
     const order=(a,b)=>group(a.name)-group(b.name)||b.h-a.h||b.w-a.w;
     for(const {name,image,w,h} of items.sort(order)) {
@@ -68,24 +68,7 @@ async function pack(images) {
                 const name=path.basename(f);
                 if (/^(atlas_|dev_|icon|r_places|v2_home|v2_search|v2_income|e04_profile|r_bill|r_offer|r_board|r_drive|r_pickup)/.test(name))continue;
                 if (f.includes('/en/') && lang==='ru')continue;
-                if (name.startsWith('caption_') && lang==='en')continue;
                 images[name]='data:image/png;base64,'+fs.readFileSync(f).toString('base64');
-            }
-            if(lang==='en') {
-                const source=fs.readFileSync('scripts/lib/yandaxi_ui.luau','utf8').split('local dialogue:')[1].split('function UI.caption')[0];
-                for(const [,key,line] of source.matchAll(/(\w+)="([^"]+)"/g)) {
-                    images['caption_'+key+'.png']=await page.evaluate(line=>{
-                        const c=document.createElement('canvas');
-                        c.width=1440;c.height=88;
-                        const ctx=c.getContext('2d');
-                        ctx.fillStyle='rgba(8,8,10,.85)';
-                        ctx.roundRect(0,0,c.width,c.height,16);ctx.fill();
-                        ctx.fillStyle='white';ctx.font='500 37px Arial';
-                        ctx.textAlign='center';ctx.textBaseline='middle';
-                        ctx.fillText('Passenger   '+line,720,44,1380);
-                        return c.toDataURL();
-                    },line);
-                }
             }
             Object.assign(images,await page.evaluate(offerCard,lang));
             const {rects,pages}=await page.evaluate(pack,images);

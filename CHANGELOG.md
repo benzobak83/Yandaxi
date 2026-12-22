@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-passenger.1 · Local passenger HUD
+
+- Replaced dialogue captions with three-second passenger reactions above the minimap in English and Russian. Warnings remain visible if speech is unavailable. Greetings and farewells use voice only.
+- Passengers can react once to sustained hard braking and thank the driver earlier on a smooth approach. Both use existing ambient speech. Scoring and payouts are unchanged.
+
 ## 0.5.0-career.4 · Local driver career build
 
 - Pickup location and time of day now influence who gets in. Expect more office workers near banks and more sportswear at the gym. Passengers are drawn randomly from 269 candidate models, subject to outfit availability.

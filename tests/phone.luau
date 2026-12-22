@@ -216,15 +216,15 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
                 else
                     onScreen(x, y, w, h)
                 end
-                if path:find("media/yandaxi/caption_",1,true)==1 then
-                    r.subtitle=path
+                if path:find("/reaction_",1,true) then
+                    r.reaction=path
                 else
                     table.insert(r.images, path)
                 end
                 return not r.missing
             end,
             measure_text = function(t) return #t*5,20 end,
-            draw_text = function(_,_,t) r.subtitle=t end,
+            draw_text = function(_,_,t) r.reaction=t end,
             draw_rect = function(x,y,w,h,...)
                 if r.clip==1 and math.abs(w/h-209/70)<0.001 then r.bar=r.clipWidth end
                 onScreen(x,y,w,h,...)
@@ -245,7 +245,7 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
         },
     }
     function r.render()
-        r.subtitle=nil
+        r.reaction=nil
         table.clear(r.images)
         r.lines=0
         r.digits,r.labels = "",{}
@@ -1442,11 +1442,11 @@ do
     local s=p.sim
     s.inside,s.sitting,s.walking,s.mute=true,2,false,true
     p.step()
-    assert(not p.subtitle and s.greeted==1)
+    assert(not p.reaction and s.greeted==1)
     press(p,"B")
     s.at(2)
     p.step()
-    assert(p.subtitle=="media/yandaxi/caption_bye.png")
+    assert(not p.reaction)
     s.inside,s.sitting,s.walking=false,nil,true
     p.step()
     assert(s.writes==1 and p.plays==1)
@@ -1455,7 +1455,7 @@ do
     p.begin()
     assert(p.finish()==offer)
 end
-print("PASS subtitles with unavailable speech, automatic next offer with phone closed")
+print("PASS no farewell text with unavailable speech, automatic next offer with phone closed")
 
 -- Use the QA preset through the real install/tick/HUD chain. The first
 -- payment must reach the test ledger only. The underlying fake host records no cash calls.
@@ -1483,34 +1483,34 @@ for _,lang in {"ru","en"} do
         press(p,"B")
         s.inside,s.sitting,s.walking,s.mute=true,2,false,true
         p.step() -- board -> drive
-        assert(not p.subtitle and s.greeted==1)
+        assert(not p.reaction and s.greeted==1)
         for ms=125,16000,125 do
             p.step(125)
-            assert(not p.subtitle,lang.." "..seed.." "..ms)
+            assert(not p.reaction,lang.." "..seed.." "..ms)
             if ms==10000 then
                 p.paused=true
                 p.step(5000)
-                assert(not p.subtitle)
+                assert(not p.reaction)
                 p.paused=false
                 p.step(0)
-                assert(not p.subtitle)
+                assert(not p.reaction)
             end
         end
-        assert(not p.subtitle and ledger.payments==0)
+        assert(not p.reaction and ledger.payments==0)
         s.vx,s.speed=7,13
         p.step(800)
         s.vx,s.speed=0,0
-        local complaint=if lang=="ru" then "media/yandaxi/caption_turn.png"
-            else "Passenger  Easy on the turns, I get carsick!"
-        assert(p.subtitle==complaint)
+        local complaint=if lang=="ru" then "media/yandaxi/reaction_turn.png"
+            else "media/yandaxi/en/reaction_turn.png"
+        assert(p.reaction==complaint)
         p.paused=true
         p.step(5000)
-        assert(not p.subtitle)
+        assert(not p.reaction)
         p.paused=false
         p.step(0)
-        assert(p.subtitle==complaint)
+        assert(p.reaction==complaint)
         p.step(3000)
-        assert(not p.subtitle)
+        assert(not p.reaction)
         s.at(2)
         p.step()
         assert(ledger.payments==0)

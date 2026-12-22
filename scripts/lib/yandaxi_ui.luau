@@ -236,28 +236,15 @@ function UI.timer(ui:any,ride:Timer,w:number,h:number,language:string?)
     panel.timer(ride.seconds,241,29,30,false)
 end
 
-local dialogue: {[string]:string} = {
-    bye="Thanks, have a good one!",
-    curt="Well, thanks... Bye.",
-    speed="Could you slow down a little?",
-    turn="Easy on the turns, I get carsick!",
-    damage="Hey! Watch it!",
-}
-
-function UI.caption(ui:any,key:string,language:string?)
+-- The native sprite surface uses 1920x1080. The direct HUD reports pixels.
+-- Both use the same transparent 400x58 tile just above the minimap.
+function UI.reaction(ui:any,key:string,left:number,language:string?)
     local w,h = ui.viewport_size()
-    if not dialogue[key] or w<=0 or h<=0 then return end
-    -- The default HUD font lacks Cyrillic. Match tools/captions.py at half resolution.
-    if language=="ru" then
-        local k = math.min(h/1080, w*0.94/720)
-        ui.draw_image(root.."caption_"..key..".png",(w-720*k)/2,h*0.81-22*k,720*k,44*k,1,1,1,1)
-        return
-    end
-    local text = "Passenger  " .. dialogue[key]
-    local tw,th = ui.measure_text(text)
-    local x,y = (w-tw)/2,h*0.81-th/2
-    ui.draw_rect(x-12,y-6,tw+24,th+12,0.03,0.03,0.04,0.85,7)
-    ui.draw_text(x,y,text,1,1,1,1)
+    if w<=0 or h<=0 or left<=0 then return end
+    local k = math.min(h/1080,w/468)
+    local alpha = math.clamp(math.min(3-left,left)/0.2,0,1)
+    local x = (34-14*(1-alpha))*k
+    ui.draw_image(assets(language).."reaction_"..key..".png",x,h-277*k,400*k,58*k,1,1,1,alpha)
 end
 
 function UI.passengerMarker(ui:any,pin:any)

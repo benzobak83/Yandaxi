@@ -388,8 +388,8 @@ for _,lang in {"ru","en"} do
         end
         if page=="home" then assert(ids[1]==72) end
     end
-    ride.caption="damage"
-    screen.hud(UI,ride,"none",lang,"caption")
+    ride.reaction,ride.reactionTime="damage",2
+    screen.hud(UI,ride,"none",lang,"reaction")
     screen.hud(UI,ride,"none",lang,"marker",{x=.2,y=.3})
     screen.release()
     assert(#errors==0,errors[1])
@@ -458,14 +458,15 @@ for _,lang in {"ru","en"} do
     end
     assert(#paths==4)
     print("PASS",lang,"folded card anchor, tariff, pickup, endpoints, device buttons and countdown")
-    for _,key in {"speed","turn"} do
+    for _,key in {"speed","turn","damage","stop"} do
         table.clear(sprites)
-        screen.hud(UI,{caption=key},"none",lang,"caption")
-        assert(#sprites==1 and sprites[1].name=="caption_"..key..".png")
-        assert(sprites[1].w==720 and sprites[1].h==44)
+        screen.hud(UI,{reaction=key,reactionTime=2},"none",lang,"reaction")
+        assert(#sprites==1 and sprites[1].name=="reaction_"..key..".png")
+        assert(sprites[1].w==400 and sprites[1].h==58
+            and sprites[1].x==234 and sprites[1].y==832 and sprites[1].alpha==255)
     end
-    assert(#paths==4,"passenger subtitle loaded outside the language atlas")
-    print("PASS",lang,"passenger subtitle in native HUD")
+    assert(#paths==4,"passenger reaction loaded outside the language atlas")
+    print("PASS",lang,"passenger reaction in native HUD")
     for _,result in {"bank","wallet","unknown"} do
         table.clear(sprites)
         local bill={result=result,amount=26,base=24,tip=2,stars=if result=="wallet" then nil else 4}

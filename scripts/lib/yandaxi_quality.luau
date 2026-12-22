@@ -13,7 +13,7 @@ type Telemetry = {
     motion: () -> (number?,number?,number?),
 }
 type Motion = {time:number, fast:number, turn:number, cooldown:number, strikes:number,
-    x:number?, y:number?, direction:number, reason:string?,
+    x:number?, y:number?, braking:number?, braked:boolean?, direction:number, reason:string?,
     warning:("current"|"pending"|"given")?, turnState:("hard"|"requested"|"penalized")?}
 export type Samples = {
     world:Telemetry, motion:Motion, health:Health?, damageLoss:number, takingDamage:boolean,
@@ -48,6 +48,15 @@ local function sampleMotion(r: Samples,dt: number): string?
         return nil
     end
     local speed = math.sqrt(x*x+y*y)
+    -- Two consecutive deceleration samples avoid a single noisy velocity change.
+    -- This signal is only for passenger audio, independent of strikes.
+    local previous = if m.x and m.y then math.sqrt(m.x*m.x+m.y*m.y) else 0
+    if previous>=12 and previous-speed>=8*t and math.abs(side)<SLIDE_SPEED then
+        m.braking = (m.braking or 0)+t
+        m.braked = m.braking>=0.4 and m.braking>t
+    else
+        m.braking = 0
+    end
     local lateral = if m.x and m.y and speed>0 then (x*m.y-y*m.x)/(speed*t) else 0
     m.x,m.y=x,y
     m.cooldown=math.max(0,m.cooldown-t)
@@ -98,6 +107,7 @@ end
 -- Ride can reserve speech for an impact or a previous complaint. Coalesce
 -- borderline turns until the first request can actually be presented.
 function Quality.motion(r: Samples,dt: number, deferRequest: boolean?): string?
+    r.motion.braked = false
     local event = sampleMotion(r,dt)
     local warning = r.motion.warning
     if not deferRequest and event~="speed" and (warning=="current" or warning=="pending") then
