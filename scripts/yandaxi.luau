@@ -89,7 +89,7 @@ local function install(host, deps)
     local state = Phone.new()
     local screen = Display and Display.new(host,Atlas)
     local foldedArmed, foldedOffer, stow = false, false, false
-    local previousFare, devHeld
+    local devHeld, lastPreview = false, -math.huge
     local miniReceipt, notice, warnedOrder
     local pose, handCamera, lastPose
     local menuControls = {}
@@ -142,7 +142,7 @@ local function install(host, deps)
 
     local function reset()
         ride.resetPrompt, focusReply, resetHeld = nil, nil, false
-        previousFare, devHeld = nil, false
+        devHeld, lastPreview = false, -math.huge
         foldedArmed, foldedOffer, stow = false, false, false
         if screen then screen.detach() end
         pose = nil
@@ -339,17 +339,9 @@ local function install(host, deps)
         if Controls and Phone.visible(state) then
             local chord = (left and right) or (ride.tab=="profile" and down("DPAD_UP",0x0800))
             local open = chord and not devHeld and not back and not skip and not ok
-            -- Keyboard chords often span two frames. Restore the preference
-            -- changed by the first key only while it is still being held.
-            if ride.tab~="profile" or not (left or right) then
-                previousFare = nil
-            elseif open and previousFare~=nil then
-                ride.economy, previousFare = previousFare, nil
-            elseif command=="left" or command=="right" then
-                previousFare = ride.economy
-            end
             devHeld = chord
             command = Controls.input(ride,command,open)
+            if ride.tab=="profile" and (command=="left" or command=="right") then return nil end
         end
         return command
     end
@@ -457,8 +449,8 @@ local function install(host, deps)
         end
         if paused then return end
         if miniReceipt then
-            miniReceipt.left -= math.clamp(dt,0,0.25)
-            if miniReceipt.left <= 0 or Phone.visible(state) then miniReceipt = nil end
+            if safe then miniReceipt.left -= math.max(dt,0) end
+            if miniReceipt.left <= 0 then miniReceipt = nil end
         end
         if notice then
             if Phone.visible(state) then
@@ -480,13 +472,13 @@ local function install(host, deps)
         elseif Ride.active(ride) or (Phone.visible(state) and command) then
             local phase, timedOut = ride.phase, ride.rushWon==false
             -- Active-game deadlines must also account for a slow frame.
-            local timed = ride.phase=="pickup" or ride.phase=="board" or ride.phase=="drive"
+            local timed = ride.phase=="offer" or ride.phase=="pickup" or ride.phase=="board" or ride.phase=="drive"
             local event, err, settled = Ride.step(ride,ped,if timed then math.max(dt,0) else math.clamp(dt,0,0.25),command)
             -- Search clears the phone receipt after 2 s. Keep the completed fare
             -- independent of the next offer, even if its tariff changes.
             if settled then
                 notice=nil
-                if folded then miniReceipt = {bill=settled, rating=ride.rating, left=4} end
+                miniReceipt = {bill=settled, rating=ride.rating, left=4}
             end
             if screen and not Phone.visible(state) then
                 local kind, reason = noticeEvent(ride,phase,timedOut,warnedOrder==ride.id,settled)
@@ -510,7 +502,7 @@ local function install(host, deps)
             if folded and ride.urgent and ride.phase=="drive" then
                 screen.hud(UI,ride,pad,language,"timer")
             end
-            if folded and miniReceipt then
+            if miniReceipt and (folded or (Phone.visible(state) and ride.phase=="offer")) then
                 screen.hud(UI,ride,pad,language,"receipt",miniReceipt)
             elseif folded and notice then
                 screen.hud(UI,ride,pad,language,"notice",notice)
@@ -528,7 +520,7 @@ local function install(host, deps)
             end
         end
         if (screen or ui.draw_line) and ride.passenger and (ride.phase=="pickup" or ride.phase=="board") and not ride.confirm
-            and (hint or (safe and Phone.visible(state))) then
+            and (folded or hint or (safe and Phone.visible(state))) then
             local ok,pin = pcall(ride.world.passengerMarker)
             if ok then passengerMarker=pin end
             if screen and (not hudLive or not ui.draw_line) and passengerMarker and folded then

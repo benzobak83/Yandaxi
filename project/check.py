@@ -190,7 +190,8 @@ def main():
     for sheet in ("city_ui", "dev_controls", "trip_ui"):
         check(sheet + ".sprites", lambda: command(sys.executable, "-B", f"tools/{sheet}.py", "--check").strip())
     check("analyze", lambda: command(tool("luau-analyze"), "scripts", "tests",
-                                      "tools/frames.luau", "project/dispatch.luau", "project/experiments").strip())
+                                      "tools/frames.luau", "tools/career_frames.luau",
+                                      "project/dispatch.luau", "project/experiments").strip())
     if args.dispatch:
         check("dispatch", lambda: command(tool("luau"), "project/dispatch.luau").strip())
     if args.zip:

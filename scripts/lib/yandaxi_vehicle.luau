@@ -2,9 +2,25 @@
 export type DriverStatus = "ready" | "unavailable" | "dead" | "wanted" | "absent" | "differentCab" | "notDriving"
 
 local lower = {economy="economy", comfort="economy", comfort_plus="comfort", business="comfort_plus"}
+-- MM3 identities from VISE v0.9.0 vehicle_catalog.hpp, not the u32 preset ids.
+-- Taxi presets share their model with civilian variants. Be conservative for
+-- both. Yandaxi grants higher tariffs only with a usable rear row.
+local careerRules = {
+    models={
+        ["0xBF0A70C52349C98F"]="economy",      -- Stanier G2
+        ["0xAFB9906D03F76A66"]="economy",      -- Sojourn
+        ["0xE72C86983FEF4C16"]="economy",      -- Lowline (compact)
+        ["0xD955DFF62D34D472"]="comfort",      -- Impaler
+        ["0xFC18BB001EEEAB2F"]="comfort_plus", -- Schafter S
+        ["0x503D4B6178ED53FF"]="comfort_plus", -- Schafter V12
+        ["0x40992EE4E6B8203D"]="comfort_plus", -- Baller ST-D
+        ["0xDFEDAFE6AF0544CA"]="business",     -- Jubilee
+    },
+    classes={[1]="comfort",[2]="comfort",[8]="economy",[17]="economy"},
+}
 local function modelKey(model)
-    if type(model)=="string" and #model==18 and model:match("^0x[0-9A-F]+$")
-        and model~="0x0000000000000000" then return model end
+    if type(model)=="string" and #model==18 and model:match("^0x%x+$")
+        and model~="0x0000000000000000" then return "0x"..model:sub(3):upper() end
     return nil
 end
 
@@ -31,7 +47,7 @@ return function(world, api)
     local exists, optional, NO_ENTITY = api.exists, api.optional, api.noEntity
     -- host.vehicleRules is optional. Only verified u64 model keys can grant
     -- higher tiers. Numeric class codes map to economy or comfort at most.
-    local rules = if api.host and type(api.host.vehicleRules)=="table" then api.host.vehicleRules else {}
+    local rules = if api.host and type(api.host.vehicleRules)=="table" then api.host.vehicleRules else careerRules
     local lastCab, lastModel, dirty, damaged
     local cab, comfort, selectedModel
     local capacity, bike, single = 0, false, false

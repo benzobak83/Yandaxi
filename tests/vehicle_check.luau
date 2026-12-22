@@ -354,3 +354,30 @@ do
     assert(s.status().blocked and s.status().reasons[1]=="absent" and s.writes==0)
 end
 print("PASS Career critical damage blocks new orders, preview, fixed snapshot and cab replacement")
+
+do
+    local s=career()
+    s.host.vehicleRules=nil
+    local w=Game.new(s.host,s.dispatch)
+    s.class,s.seats=1,3
+    for model,expected in {
+        ["0xBF0A70C52349C98F"]="economy",["0xAFB9906D03F76A66"]="economy",
+        ["0xD955DFF62D34D472"]="comfort",["0xFC18BB001EEEAB2F"]="comfort_plus",
+        ["0x503D4B6178ED53FF"]="comfort_plus",["0x40992EE4E6B8203D"]="comfort_plus",
+        ["0xdfedafe6af0544ca"]="business",["0xE72C86983FEF4C16"]="economy",
+    } do
+        s.model=model
+        assert(w.vehicleStatus(s.player).class==expected,model)
+    end
+    s.model,s.class="0xDFEDAFE6AF0544CA",6
+    s.seats=1
+    assert(w.vehicleStatus(s.player).class=="economy")
+    s.seats,s.body,s.dirt=3,0.65,100
+    local status=w.vehicleStatus(s.player)
+    assert(status.class=="comfort_plus" and table.concat(status.reasons,",")=="dirt_hint,body")
+    s.model,s.class,s.body=A,1,1
+    assert(w.vehicleStatus(s.player).class=="comfort")
+    s.class=7
+    assert(w.vehicleStatus(s.player).class=="economy")
+end
+print("PASS shipped VISE model identities, conservative taxis, class fallback and rear access")

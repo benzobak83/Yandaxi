@@ -5,6 +5,9 @@
 #include <wchar.h>
 
 #define VIEW(text) {text, sizeof(text) - 1}
+/* VISE 0.7.1 through 0.9.0 share the same host table. This plugin uses
+ * the event bus only, no later draw or pause-menu extensions. */
+#define YANDAXI_ABI_MINOR 8
 
 static const vise_str_view_t request = VIEW("Yandaxi.locale.request.v1");
 static const vise_str_view_t response = VIEW("Yandaxi.locale.response.v1");
@@ -59,11 +62,13 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1 *host, vise_plugin_info_v1 *info)
 {
     if (!info)
         return VISE_ERR_INVALID_ARG;
-    if (!vise_host_compatible(host))
+    if (!host || host->size < sizeof(vise_host_api_v1) ||
+        host->abi_major != VISE_ABI_MAJOR || host->abi_minor < YANDAXI_ABI_MINOR ||
+        !host->subscribe_event || !host->unsubscribe_event || !host->emit_event)
         return VISE_ERR_ABI_MISMATCH;
 
     const vise_plugin_info_v1 descriptor = {
-        sizeof(descriptor), VISE_ABI_MAJOR, VISE_ABI_MINOR,
+        sizeof(descriptor), VISE_ABI_MAJOR, YANDAXI_ABI_MINOR,
         VIEW("Yandaxi Locale"), VIEW("1.3.0"), VIEW("Yandaxi")
     };
     *info = descriptor;

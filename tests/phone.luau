@@ -805,7 +805,7 @@ for _,profile in {{lang="ru"},{lang="ru",legacy="LA"},{lang="en",legacy="corrupt
     press(p,"DPAD_RIGHT")
     p.keys.Q=true
     p.step()
-    assert(p.view.economy)
+    assert(not p.view.economy) -- the first half of the developer chord cannot change tariff
     p.keys.E=true
     p.step()
     assert(not p.view.economy)
@@ -1467,6 +1467,17 @@ for _,result in {"bank","wallet","unknown","open","failedSearch"} do
     assert(s.writes==1)
     if result=="open" then
         assert(drawn.compact and not drawn.receipt)
+        p.step(2100)
+        local first=assert(drawn.receipt)
+        assert(first.bill.amount==34 and first.left>1.8 and first.left<2)
+        press(p,"B")
+        table.clear(drawn)
+        p.step()
+        assert(drawn.offer and drawn.receipt==first and s.writes==1)
+        p.step(2000)
+        table.clear(drawn)
+        p.step()
+        assert(not drawn.receipt and drawn.offer and s.writes==1)
     else
         local first=assert(drawn.receipt)
         assert(first.bill.result==(if result=="failedSearch" then "bank" else result))
