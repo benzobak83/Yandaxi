@@ -439,6 +439,15 @@ for _, mode in {"normal","noBank","uncertain","throw"} do
 end
 print("PASS confirmed exit, rear seat identity, BuckMe / wallet, uncertain result never retried")
 
+do
+    local s,r = rig()
+    s.balance = 0
+    s.drop()
+    assert(r.receipt.result=="wallet" and r.income==32 and s.balance==32)
+    assert(s.bucket==0x96F2DE61 and s.writes==1)
+end
+print("PASS passenger exit pays an empty wallet when BuckMe is empty")
+
 -- Van at pickup 131. A passenger on the driver's side must walk around
 -- to the free front seat, even when both rear seats report as accessible.
 for _,mode in {"front","occupied","taken","retry","deadline","switch","only"} do

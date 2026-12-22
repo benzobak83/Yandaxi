@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0-career.3 · Local driver career build
+
+- Fares go to your wallet when BuckMe is empty, even if the balance reaches zero during the trip. This fixes missing payments on VISE 0.9.5 (#3).
+
 ## 0.5.0-career.2 · Local driver career build
 
 - Rush orders can be accepted or skipped. The deadline stays with the order.

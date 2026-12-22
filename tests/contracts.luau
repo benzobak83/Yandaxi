@@ -32,6 +32,73 @@ second.release()
 assert(not next(b.active) and not second.capacity(1))
 print("PASS driver observations, unchanged cancellation and independent worlds")
 
+-- VISE 0.9.5 reads an empty bank as zero but only creates cash in a wallet.
+local payments = require("../scripts/lib/yandaxi_payments")
+local BANK, WALLET = 0x545AA73A, 0x96F2DE61
+local function paymentCase(failure)
+    local world, writes = {}, 0
+    local funds = {[BANK]=100, [WALLET]=0}
+    local account = payments(world,{
+        resolve=function() return true end,
+        call=function(_,_,key,delta)
+            if delta==0 then
+                if writes>0 and failure=="mismatch" then return 0 end
+                return funds[key]
+            end
+            writes+=1
+            if key==BANK and funds[key]==0 then return -1 end
+            funds[key]+=delta
+            return if failure=="uncertain" then -1 else funds[key]
+        end,
+    })
+    return world, account, funds, function() return writes end
+end
+
+for _,stage in {"prepare","quote","arrival"} do
+    local world, account, funds, writes = paymentCase(nil)
+    if stage=="prepare" then funds[BANK]=0 end
+    assert(not account.prepare(1))
+    if stage=="quote" then funds[BANK]=0 end
+    assert(world.capacity(54))
+    assert(writes()==0)
+    if stage=="prepare" or stage=="quote" then
+        funds[BANK]=5 -- once selected, stay on the wallet
+    else
+        funds[BANK]=0
+    end
+    assert(world.credit(54)=="wallet",stage)
+    assert(writes()==1 and funds[WALLET]==54)
+end
+for _,wallet in {-1,999999946} do
+    for _,stage in {"prepare","quote","arrival"} do
+        local world, account, funds, writes = paymentCase(nil)
+        funds[WALLET]=wallet
+        if stage=="prepare" then
+            funds[BANK]=0
+            assert(account.prepare(54)=="money")
+        else
+            assert(not account.prepare(54))
+            if stage=="quote" then
+                funds[BANK]=0
+                assert(not world.capacity(54))
+            else
+                assert(world.capacity(54))
+                funds[BANK]=0
+                assert(world.credit(54)=="unknown")
+            end
+        end
+        assert(writes()==0)
+    end
+end
+for _,mode in {"confirmed","uncertain","mismatch"} do
+    local world, account, funds, writes = paymentCase(mode)
+    funds[BANK], funds[WALLET]=0,999999945
+    assert(not account.prepare(54) and world.capacity(54))
+    assert(world.credit(54)==(if mode=="confirmed" then "wallet" else "unknown"))
+    assert(writes()==1 and funds[WALLET]==999999999)
+end
+print("PASS empty BuckMe before quote or payout, wallet limits and single $54 write")
+
 local City = require("../scripts/lib/yandaxi_city")
 local city = City.new(function(low,high) return if high==100 then low else high end)
 for _,urgent in {false,true} do
