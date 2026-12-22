@@ -28,15 +28,21 @@ local function casting(timer,hour)
         if name=="VISE::_REQUEST_MODEL_OUTFIT" then
             table.insert(s.attempts,a)
             table.insert(s.ids,(...))
+            if s.requestErrors and s.requestErrors>0 then
+                s.requestErrors-=1
+                error("outfit request failed")
+            end
             s.noOutfit=s.available and s.available[a]~=(...)
         elseif name=="MISC::_HAS_OUTFIT_REQUEST_LOADED" and s.pollError then
             error("outfit poll failed")
+        elseif name=="STREAMING::HAS_MODEL_LOADED" and s.modelError then
+            error("model poll failed")
         end
         return s.call(name,sig,a,...)
     end
     local w=Game.new(s.host,s.dispatch)
     function s.begin(label,to,area)
-        s.attempts,s.ids={},{}
+        s.attempts,s.ids,s.now={},{},0
         s.pickup={x=1715.5,y=174.1,z=2.1,label=label,area=area}
         s.destination={x=1744.4,y=1317.8,z=2.9,label=to}
         s.x,s.y,s.z=s.pickup.x,s.pickup.y,s.pickup.z
@@ -44,18 +50,29 @@ local function casting(timer,hour)
         w.preparePassenger(0)
         return s.loading
     end
+    function s.poll(now,range)
+        assert(now>=s.now)
+        s.now,s.log=now,nil
+        return w.stagePassenger(s.player,range or 230,now)
+    end
+    function s.replace(n)
+        w.releasePassenger()
+        s.now=0
+        w.preparePassenger(n)
+    end
     function s.resolveLook()
-        for i=1,12 do
+        for _=1,16 do
             if s.loading then break end
             local before=#s.attempts
-            local ready,expired=w.stagePassenger(s.player,230,i*0.2)
+            local ready,expired=s.poll(s.now+0.2)
             assert(not ready and #s.attempts-before<=4)
+            if s.loading then assert(not s.log or not s.log:find("outfit unavailable")) end
             if expired then break end
         end
         return s.loading
     end
     function s.finish(seated)
-        assert(w.stagePassenger(s.player,0,0) and s.applied==s.fare and not s.hidden)
+        assert(s.poll(s.now+0.2,0) and s.applied==s.fare and not s.hidden)
         w.boardEvent("selected",0,0)
         if seated then
             s.inside,s.sitting=true,0
@@ -107,7 +124,7 @@ end
 do
     -- Timer 6 selects the venue, timer 1 the district, timer 0 general.
     for label,style in {[91]="office",[8]="sport",[273]="street",[2]="beach",[4]="industrial",
-        [212]="port",[277]="airport",[44]="rural",[180]="club",[140]="luxury",[129]="tourist"} do
+        [212]="port",[277]="airport",[44]="rural",[180]="club",[140]="luxury",[129]="tourist",[241]="local"} do
         assert(firstLook(6,12,label,24)==style)
         assert(firstLook(1,12,label,24)=="office")
     end
@@ -123,6 +140,26 @@ do
 end
 
 do
+    local function withTime(timer,clock,now)
+        local s=casting(timer,12)
+        s.host.time={clock=clock,now=now}
+        local first=s.begin(8,22,24)
+        assert(first and #s.attempts==1)
+        s.finish(false)
+        assert(#s.attempts==1 and s.timerReads==1)
+        return first
+    end
+    local function failed() error("clock unavailable") end
+    local six=withTime(6)
+    assert(six==withTime(6,failed) and six==withTime(6,function() return math.huge end))
+    assert(six==withTime(nil,function() return 0/0 end,function() return 6 end))
+    assert(six~=withTime(nil,failed,function() return 8 end))
+    assert(six~=withTime(6,function() return 0.000002 end))
+    assert(withTime(nil,failed,failed)==withTime(nil))
+    print("PASS injected steady clock and wall time, invalid or throwing time sources")
+end
+
+do
     local points=require("../scripts/lib/yandaxi_places")
     local areas,count={},0
     for _,p in points do
@@ -135,6 +172,10 @@ do
         assert(areas[p.area]==style)
     end
     assert(count==57 and #points==362)
+    for id,style in {[24]="office",[33]="beach",[20]="street",[22]="rural",[48]="industrial",
+        [25]="port",[18]="airport",[56]="sport",[46]="luxury",[5]="tourist",[47]="local"} do
+        assert(areas[id]==style)
+    end
     print("PASS all pickup points inherit a district, including label zero")
 end
 
@@ -185,11 +226,12 @@ do
 end
 
 do
-    local s,w=casting(6,12)
+    local s=casting(6,12)
     -- Beach has no legacy pairs. Learn the shuffled order with every
     -- request refused, then accept only the very last authentic ID.
     s.available={}
     assert(not s.begin(2,22,24) and #s.attempts==4)
+    assert(not s.poll(0,0) and #s.attempts==4)
     assert(not s.resolveLook() and #s.attempts==17+24 and not s.outfit and not s.loading)
     local candidate,ids,visited=s.attempts[1],{},{}
     for i,model in s.attempts do
@@ -202,37 +244,106 @@ do
         end
     end
     for _=1,5 do
-        local ready,expired=w.stagePassenger(s.player,230,4)
+        local ready,expired=s.poll(4)
         assert(not ready and expired and #s.attempts==41 and s.spawns==0)
     end
-    w.release()
+    s.replace(1)
+    assert(#s.attempts==45 and not s.loading)
+    s.available=known
+    s.replace(2)
+    assert(#s.attempts==46 and known[s.loading] and s.attempts[42]~=s.loading)
+    s.finish(true)
     local limited=casting(6,12)
     limited.available={[candidate]=s.ids[17]}
     assert(not limited.begin(2,22,24) and limited.resolveLook()==candidate and #limited.attempts==17)
     assert(limited.finish(true)==candidate and limited.freed==1)
-    local fallback=casting(6,12)
-    fallback.available=known
-    fallback.begin(2,22,24)
-    assert(known[fallback.resolveLook()] and #fallback.attempts==18)
-    fallback.finish(true)
+    for label,style in {[2]="tourist",[277]="tourist",[212]="industrial"} do
+        local fallback=casting(6,12)
+        fallback.available=known
+        fallback.begin(label,22,24)
+        assert(known[fallback.resolveLook()] and #fallback.attempts==18)
+        assert(catalog[fallback.loading].style==style)
+        fallback.finish(true)
+    end
     print("PASS bounded refusals, rare outfit compatibility and all 24 verified fallback pairs")
 end
 
 do
-    for _,mode in {"delayModel","lookPending","pollError"} do
-        local s,w=casting(6,12)
+    local s=casting(6,12)
+    s.requestErrors=1
+    assert(not s.begin(2,22,24) and #s.attempts==1)
+    assert(not s.poll(0) and #s.attempts==1)
+    assert(s.resolveLook() and #s.attempts==2 and s.attempts[1]==s.loading and s.ids[1]==s.outfitId)
+    s.finish(true)
+    s.requestErrors=3
+    assert(not s.begin(2,22,24) and not s.resolveLook() and #s.attempts==3)
+    local _,expired=s.poll(s.now+0.2)
+    assert(expired and not s.outfit and not s.loading)
+    s.replace(1)
+    assert(s.loading~=s.attempts[1] and known[s.loading]==s.outfitId)
+    s.finish(true)
+    print("PASS transient outfit exceptions retry the same pair within a bounded budget")
+end
+
+do
+    local s=casting(6)
+    local first=s.begin(0,22)
+    assert(known[first])
+    s.modelError=true
+    assert(not s.poll(4.9,0) and s.loading==first and not s.freed)
+    assert(not s.poll(5,0) and s.loading~=first and s.freed==1)
+    s.modelError=false
+    s.finish(true)
+    print("PASS ordinary known first model keeps five seconds even on a failed nearby poll")
+end
+
+do
+    local s,w=casting(6)
+    local first=s.begin(2,22,33)
+    local outfit=s.outfitId
+    assert(not known[first] and catalog[first].style=="beach")
+    s.finish(true)
+    -- With only that new pair compatible, the oldest seated model returns
+    -- after every legacy pair has been tried.
+    s.available={[first]=outfit}
+    s.begin(2,22,33)
+    assert(s.resolveLook()==first and s.outfitId==outfit and #s.attempts==42)
+    s.finish(true)
+    s.available=known
+    for _=1,20 do
+        s.begin(0,22)
+        assert(known[s.resolveLook()])
+        s.finish(true)
+    end
+    s.available={[first]=outfit}
+    s.begin(2,22,33)
+    assert(s.resolveLook()==first and s.outfitId==outfit and #s.attempts==18)
+    assert(s.attempts[1]~=first and catalog[s.attempts[1]].style=="beach")
+    s.finish(false)
+    w.forget()
+    s.available={}
+    s.begin(2,22,33)
+    assert(not s.resolveLook() and #s.attempts==41)
+    w.release()
+    print("PASS last seated outfit participates in oldest and matching fallback until save reset")
+end
+
+do
+    for _,mode in {"delayModel","lookPending","pollError","modelError"} do
+        local s=casting(6,12)
         local first=s.begin(2,22,24)
         s[mode]=true
-        assert(not w.stagePassenger(s.player,230,0.9) and s.loading==first)
-        assert(not w.stagePassenger(s.player,230,1) and s.freed==1 and known[s.loading])
+        assert(not s.poll(0.9) and s.loading==first)
+        assert(not s.poll(1) and s.freed==1 and known[s.loading])
         local second=s.loading
-        w.releasePassenger()
-        w.preparePassenger(1)
-        assert(s.freed==2 and known[s.loading] and s.loading~=second)
-        assert(s.timerReads==1 and s.clockReads==1 and #s.attempts==3)
+        assert(not s.poll(5.9) and s.freed==1 and s.loading==second)
+        assert(not s.poll(6) and s.freed==2 and known[s.loading] and s.loading~=second)
+        s.replace(1)
+        assert(s.freed==3 and known[s.loading] and s.loading~=second)
+        assert(s.timerReads==1 and s.clockReads==1 and #s.attempts==4)
         s[mode]=false
         s.finish(true)
-        assert(s.freed==3)
+        assert(s.freed==4)
     end
     print("PASS model and outfit timeouts, replacement without reroll and request cleanup")
 end

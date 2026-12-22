@@ -5,6 +5,7 @@ type Stage = {
     distant:boolean, early:boolean?, collision:number, seated:boolean?, departing:boolean?, screenChecked:boolean?,
     offset:number, replacing:boolean, retry:number, reported:{[string]:boolean},
     model:string?, requested:number?, loaded:boolean?, outfit:string?, dressed:string?,
+    outfitId:number?, probeErrors:number?,
     hint:Point?, wait:Point?, opposite:boolean?, point:Point?, target:Point?, car:Point?,
     path:number?, pathSeat:number?, blockedDoor:number?, since:number?, toCab:boolean?,
     blip:number?, marked:boolean?, doorTarget:Point?, doorRetry:number?, approaching:boolean?,
@@ -176,7 +177,7 @@ return function(world, api, vehicle, routes, models)
         rural={41,44,53,106,125,128,131,229,271,294},
         industrial={3,4,13,30,38,43,61,69,71,72,85,95,108,111,112,115,122,134,138,143,
             144,148,149,158,159,185,188,191,226,231,233,235,238,248,255,256,257,290,291,297,301,304},
-        airport={135,276,277,300}, port={48,66,74,118,212,232,269},
+        airport={135,276,277,300}, port={48,66,74,118,212,232,269}, ["local"]={241},
     })
     -- Secondary looks for daytime (06-19) and nightlife. With no clock
     -- keep the base mix. General draws also include every civilian family.
@@ -193,12 +194,20 @@ return function(world, api, vehicle, routes, models)
 
     -- Private Park-Miller stream. Mix the host's steady clock with the
     -- game timer, which is also available on older hosts.
+    local function readTime(fn)
+        if type(fn)~="function" then return 0 end
+        local ok,value=pcall(fn)
+        return if ok and type(value)=="number" and value>=0 and value<1e12 then value else 0
+    end
     local seed
     local function draw(n)
         if not seed then
-            local timer=optional("MISC::GET_GAME_TIMER","->i32") or 0
-            local clock=host.time and host.time.clock
-            local micros=if clock then math.floor(clock()*1e6) else 0
+            local timer:number?=optional("MISC::GET_GAME_TIMER","->i32")
+            local time=if type(host.time)=="table" then host.time else {}
+            if not timer or timer%1~=0 or timer< -2147483648 or timer>2147483647 then
+                timer=math.floor(readTime(time.now))
+            end
+            local micros=math.floor(readTime(time.clock)*1e6)
             seed=(timer+micros)%2147483646+1
             seed=seed*48271%2147483647
         end
@@ -214,46 +223,65 @@ return function(world, api, vehicle, routes, models)
         return list
     end
 
-    local cast, castOrder, choice
-    local recentCast = {}
+    local cast, castOrder, choice, style, backupStart
+    local recentCast, confirmed = {}, {}
     local function startCast()
         local roll=draw(100)
-        local style=if roll<=60 then venue[pickup.label] else nil
+        style=if roll<=60 then venue[pickup.label] else nil
         if not style and roll<=90 then style=district[pickup.area] end
         local hour=optional("CLOCK::GET_CLOCK_HOURS","->i32")
-        if style and hour and hour>=0 and hour<24 and draw(4)==1 then
+        if style and hour and hour%1==0 and hour>=0 and hour<24 and draw(4)==1 then
             style=secondary[style][if hour>=6 and hour<20 then 1 else 2]
         end
 
-        local fallbackStyle=({beach="tourist",airport="tourist",port="industrial"})[style] or style
-        local last, pool, matches, backup, other = {}, {}, {}, {}, {}
-        for i,index in recentCast do last[index]=i end
+        local last, pool, matches = {}, {}, {}
+        for _,index in recentCast do last[index]=true end
         for index,entry in models do
             if last[index] then continue end
             table.insert(pool,index)
             if entry.style==style then table.insert(matches,index) end
-            if entry.outfit then table.insert(if entry.style==fallbackStyle then backup else other,index) end
         end
         local candidates=if #matches>0 then matches else pool
         local first=candidates[draw(#candidates)]
-        castOrder,choice={},0
+        local outfit=models[first].outfit or outfits[draw(#outfits)]
+        castOrder,choice,backupStart={{index=first,outfit=outfit}},0,nil
+    end
+
+    -- Build the rest only after a refusal, timeout or replacement.
+    local function extendCast(tryAlternatives)
+        local first=castOrder[1]
         local function append(index,outfit)
             table.insert(castOrder,{index=index,outfit=outfit})
         end
-        -- Only one speculative model. Exhaust its shuffled authentic IDs
-        -- before falling back to verified pairs, retaining the order on replacement.
-        if models[first].outfit then
-            append(first,models[first].outfit)
-        else
-            for _,outfit in shuffle(table.clone(outfits)) do append(first,outfit) end
-        end
-        for _,list in {shuffle(backup),shuffle(other)} do
-            for _,index in list do
-                if index~=first then append(index,models[index].outfit) end
+        if tryAlternatives and not models[first.index].outfit then
+            local saved=confirmed[first.index]
+            if saved and saved~=first.outfit then append(first.index,saved) end
+            for _,outfit in shuffle(table.clone(outfits)) do
+                if outfit~=first.outfit and outfit~=saved then append(first.index,outfit) end
             end
         end
+        backupStart=#castOrder+1
+        local fallbackStyle=({beach="tourist",airport="tourist",port="industrial"})[style] or style
+        local last, cached, backup, other = {}, {}, {}, {}
+        for i,index in recentCast do last[index]=i end
+        for index,entry in models do
+            if last[index] or index==first.index then continue end
+            if entry.outfit then
+                table.insert(if entry.style==fallbackStyle then backup else other,index)
+            elseif confirmed[index] and entry.style==style then
+                table.insert(cached,index)
+            end
+        end
+        -- At most one proven contextual pair ahead of the legacy pool.
+        if #cached>0 then
+            local index=cached[draw(#cached)]
+            append(index,confirmed[index])
+        end
+        for _,list in {shuffle(backup),shuffle(other)} do
+            for _,index in list do append(index,models[index].outfit) end
+        end
         for i,index in recentCast do
-            if last[index]==i and models[index].outfit then append(index,models[index].outfit) end
+            if last[index]==i then append(index,models[index].outfit or confirmed[index]) end
         end
     end
 
@@ -298,21 +326,36 @@ return function(world, api, vehicle, routes, models)
     local function nextModel(now)
         unload()
         releaseLook()
-        -- VISE rejects incompatible pairs before loading anything. Probe
-        -- at most four per poll and stream only a model with a valid outfit.
+        -- Nearby acceptance also polls at zero. Never issue two batches
+        -- at the same timestamp, even if creation failed immediately.
+        if stage.requested==now then return end
+        stage.requested=now
         for _=1,4 do
-            if choice>=#castOrder then return end
-            choice+=1
-            local pair=castOrder[choice]
+            if choice==1 and not backupStart then extendCast(not castOrder[1].accepted) end
+            local pair=castOrder[choice+1]
+            if not pair then return end
             cast=pair.index
             local model=models[cast].model
-            stage.model,stage.requested=model,now
+            stage.model=model
             local ok,h=pcall(call,"VISE::_REQUEST_MODEL_OUTFIT","u64,u32->h",model,pair.outfit)
-            if ok and h and h~=NO_ENTITY and native.handle_valid(h) then
-                stage.outfit=h
+            if not ok then
+                -- Exceptions are transient. Keep this pair for the next poll.
+                stage.probeErrors=(stage.probeErrors or 0)+1
+                if stage.probeErrors>=3 then
+                    -- A persistently faulting face must not block every replacement.
+                    if not backupStart then extendCast(false) end
+                    choice=math.max(choice+1,backupStart-1)
+                end
+                return
+            end
+            stage.probeErrors=nil
+            choice+=1
+            if h and h~=NO_ENTITY and native.handle_valid(h) then
+                pair.accepted=true
+                stage.outfit,stage.outfitId,stage.reason=h,pair.outfit,nil
                 stage.loaded=pcall(call,"STREAMING::REQUEST_MODEL","u64->",model)
                 -- A timeout or replacement must move on to another face.
-                while choice<#castOrder and castOrder[choice+1].index==cast do choice+=1 end
+                if backupStart and choice<backupStart then choice=backupStart-1 end
                 return
             end
         end
@@ -554,7 +597,14 @@ return function(world, api, vehicle, routes, models)
         approachSpeed=nil
         stage = {offset=if replacements>0 then replacements+2 else 1, replacing=replacements>0,
             distant=replacements==0 and range>150,collision=0,retry=0,reported={}}
-        if replacements==0 or not castOrder then startCast() end
+        if replacements==0 or not castOrder then
+            startCast()
+        elseif backupStart and choice>=#castOrder then
+            -- Ride bounds replacements to three. Give each a fresh, short
+            -- window of verified pairs if the host refused the entire queue.
+            local start=backupStart+(replacements-1)*4
+            for i=start,math.min(start+3,#castOrder) do table.insert(castOrder,castOrder[i]) end
+        end
         nextModel(0)
         host.log(string.format("[Yandaxi] pickup %d preparing %s outfit=%s range=%.1f",world.from,
             tostring(stage.model),tostring(stage.outfit~=nil),range))
@@ -571,17 +621,20 @@ return function(world, api, vehicle, routes, models)
         if not native.resolve("VISE::_CREATE_PED") then return status("create unavailable") end
         if not stage.outfit then
             nextModel(now)
-            return status("outfit unavailable")
+            if not stage.outfit then return status("outfit unavailable") end
+            return nil
         end
-        local timeout=if cast==castOrder[1].index then 1 else 5
+        local timeout=if models[cast].outfit or confirmed[cast]==stage.outfitId then 5 else 1
         if not outfitReady() then
             if now-stage.requested>=timeout then nextModel(now) end
             return status("outfit streaming")
         end
-        if not stage.loaded or not call("STREAMING::HAS_MODEL_LOADED","u64->b",stage.model) then
-            -- VISE also requests the model itself. Do not lose the entire
-            -- pickup waiting for a streaming acknowledgement near the kerb.
-            if range>150 or now-stage.requested<1 then
+        local ok,loaded=false,false
+        if stage.loaded then ok,loaded=pcall(call,"STREAMING::HAS_MODEL_LOADED","u64->b",stage.model) end
+        if not ok or not loaded then
+            -- A normal negative acknowledgement near the kerb may rely on
+            -- VISE's own model request. A failed poll still has a deadline.
+            if not ok or range>150 or now-stage.requested<1 then
                 if now-stage.requested>=timeout then nextModel(now) end
                 return status("model streaming")
             end
@@ -707,7 +760,9 @@ return function(world, api, vehicle, routes, models)
 
     function world.stagePassenger(player,range,now)
         if fare then return true,false end
-        if not stage.outfit and choice>=#castOrder then return false,true end
+        if not stage.outfit and ((stage.probeErrors or 0)>=3 or (backupStart and choice>=#castOrder)) then
+            return false,true
+        end
         -- A late unrelated pedestrian must not satisfy a stale request.
         local limit = if stage.reason=="outfit refused" then 2 else 10
         local maxRange = if stage.early then EARLY_RADIUS+40 else 200
@@ -776,6 +831,7 @@ return function(world, api, vehicle, routes, models)
         if event=="seated" and fare and stage and not stage.seated then
             world.endApproach()
             stage.seated=true
+            if not models[cast].outfit then confirmed[cast]=stage.outfitId end
             table.insert(recentCast,cast)
             if #recentCast>20 then table.remove(recentCast,1) end
         end
@@ -1050,7 +1106,8 @@ return function(world, api, vehicle, routes, models)
         if stale then
             unload()
             table.clear(recentCast)
-            cast,castOrder,choice=nil,nil,nil
+            table.clear(confirmed)
+            cast,castOrder,choice,backupStart=nil,nil,nil,nil
             stage, fare, pendingSpawn = nil,nil,nil
         else
             world.releasePassenger()
