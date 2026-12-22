@@ -5,18 +5,18 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/benzobak83/Yandaxi/releases/download/v0.4.6-beta.2/Yandaxi-0.4.6-beta.2.zip">Download for Windows</a></strong> ·
+  <strong><a href="https://github.com/benzobak83/Yandaxi/releases">Download for Windows</a></strong> ·
   <a href="#install-in-three-steps">Installation</a> ·
   <a href="https://benzobak83.github.io/Yandaxi/">Website</a> ·
   <a href="https://benzobak83.github.io/Yandaxi/demo/?lang=en">Browser demo</a> ·
-  <a href="RELEASE.md">What’s new in 0.4.6-beta.2</a> ·
+  <a href="RELEASE.md">What’s new</a> ·
   <strong><a href="README.ru.md">Русский</a></strong>
 </p>
 
 **Yandaxi Taxi** is a taxi driver mod for GTA VI story mode. Take fares on your in-game phone, drive your own car or motorcycle and earn tips for a smooth ride.
 
 <p align="center">
-  <strong>362</strong> stops &nbsp; · &nbsp; <strong>24</strong> passenger models in 0.4.6-beta.2 &nbsp; · &nbsp; Up to <strong>3×</strong> demand &nbsp; · &nbsp; Tips up to <strong>$100</strong>
+  <strong>362</strong> stops &nbsp; · &nbsp; <strong>269</strong> models in the passenger catalog &nbsp; · &nbsp; Up to <strong>3×</strong> demand &nbsp; · &nbsp; Tips up to <strong>$100</strong>
 </p>
 
 ## Your passenger can be waiting when you pull up
@@ -33,7 +33,7 @@ You’ll meet more beachgoers along the coast and workers near warehouses. When 
 
 ## From offer to receipt on your in-game phone
 
-Check the pickup distance and trip length before you accept. In the 0.5.0 development build, the fare appears after drop-off. These screenshots show a ride from **24/7 to Starlet Motel** in 0.4.6-beta.2 with the app set to Russian.
+Check the pickup distance and trip length before you accept. The receipt shows your fare after drop-off. Here’s a ride from **24/7 to Starlet Motel** with the app set to Russian.
 
 <p align="center">
   <img width="32%" src="assets/readme/phone-offer.jpg" alt="Offer for $36, about 488 m to pickup and 1.8 km to the motel">
@@ -41,7 +41,7 @@ Check the pickup distance and trip length before you accept. In the 0.5.0 develo
   <img width="32%" src="assets/readme/phone-receipt.jpg" alt="Receipt for $36 with three stars and a passenger review">
 </p>
 
-> **$36 as quoted.** Ben gave the driver three stars and said the impact scared him. Open **Earnings** to revisit the receipts and reviews from your last 30 paid rides.
+> **The driver earned $36.** Ben gave the driver three stars and said the impact scared him. Open **Earnings** to revisit the receipts and reviews from your last 30 paid rides.
 
 <p align="center">
   <img width="49%" src="assets/readme/offer.gif" alt="A new offer arrives in the phone app">
@@ -76,13 +76,13 @@ Once your passenger gets in, the GPS switches to their destination. After drop-o
 
 **Requirements** · Windows x64, GTA VI 1.0.2.1, VODKA and [VISE 0.9.0 with Luau](https://github.com/letilav0/VISE/releases/tag/v0.9.0).
 
-1. Close the game. [Download the Yandaxi ZIP](https://github.com/benzobak83/Yandaxi/releases/download/v0.4.6-beta.2/Yandaxi-0.4.6-beta.2.zip) and extract it to a new folder.
+1. Close the game. [Download the Yandaxi ZIP](https://github.com/benzobak83/Yandaxi/releases) and extract it to a new folder.
 2. Run **Install.cmd**, choose **English** or **Русский**, then select **vodka.exe**. The installer copies the mod and enables the VISE overlay. It backs up `vise.ini` before changing it.
 3. Start the game in free roam. Get behind the wheel, open **Yandaxi Taxi** on your phone and tap **Go online**.
 
-**Make a separate save before your first trip.** This beta pays your character in-game money.
+**Make a separate save before your first trip.** Yandaxi pays your character in-game money.
 
-[Release files and SHA-256](https://github.com/benzobak83/Yandaxi/releases/tag/v0.4.6-beta.2) · [Instructions for 0.4.6-beta.2](https://github.com/benzobak83/Yandaxi/blob/v0.4.6-beta.2/INSTALL.txt)
+[Release files and SHA-256](https://github.com/benzobak83/Yandaxi/releases) · [Settings and controls](INSTALL.txt)
 
 ## Driver’s guide
 
@@ -115,7 +115,7 @@ To switch languages, run **Install.cmd** again and complete the installation. Wi
 | Skip, go offline or take another order | Delete | X | □ |
 | Open Earnings or Profile from Home | Q / E | ← / → | ← / → |
 | Browse receipts | Q / E | ← / → | ← / → |
-| Remove the deadline before accepting (0.4.6-beta.2) | Q | ← | ← |
+| Open the career reset confirmation in Profile | ↓ | ↓ | ↓ |
 | Open session settings from Profile | Q + E | ↑ | ↑ |
 | Toggle the order sound in Profile | Enter | A | × |
 | Cancel an accepted order | Delete twice | X twice | □ twice |
@@ -128,7 +128,7 @@ Arrows mean the D-pad. Release the button between presses. In the cancellation d
 <summary><b>Orders, ratings and custom alerts</b></summary>
 
 - Searches take 2–10 seconds. You still get an offer if the game can’t calculate a route. A `~` marks an estimated pickup distance. Dispatch avoids the last four routes, including reverse trips.
-- In 0.4.6-beta.2, choose your fare class in Profile. In 0.5.0, your vehicle class and driver tier determine it automatically. Trip length, rating and demand affect the fare.
+- Your vehicle class and driver tier determine your fare class automatically. Trip length, rating and demand affect the fare.
 - On ordinary trips, new damage, sustained skids, hard turns and driving over 120 km/h for three seconds can cost stars. Tips range from $1 to $10. On-time rush trips multiply any tip by 3–10.
 - Earnings shows 30 recent paid trips. Switching characters or restarting the script clears that history. Your rating uses up to 100 recent scores across all characters.
 - Replace `scripts/media/yandaxi/order.wav` with a 16-bit mono PCM WAV at 44.1 kHz to change the chime.
