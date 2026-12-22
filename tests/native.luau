@@ -7,9 +7,18 @@ local create = require("./fake_world")
 
 -- Keep the real model, outfit, spawn and seat checks. Only the native
 -- responses and pickup/destination are supplied by the offline fixture.
-local function casting()
+local function casting(timer,hour)
     local s=create()
+    s.clockReads,s.timerReads=0,0
     function s.host.native.call(name,sig,a,...)
+        if name=="MISC::GET_GAME_TIMER" then
+            s.timerReads+=1
+            return timer
+        end
+        if name=="CLOCK::GET_CLOCK_HOURS" then
+            s.clockReads+=1
+            return hour
+        end
         if name=="AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE" and s.contexts then
             assert(s.inside and a==s.fare and sig=="h,sbuf->b")
             local context=buffer.readu32((...),0x10)
@@ -18,20 +27,31 @@ local function casting()
         end
         if name=="VISE::_REQUEST_MODEL_OUTFIT" then
             table.insert(s.attempts,a)
-            s.noOutfit=s.available and not s.available[a]
+            table.insert(s.ids,(...))
+            s.noOutfit=s.available and s.available[a]~=(...)
         elseif name=="MISC::_HAS_OUTFIT_REQUEST_LOADED" and s.pollError then
             error("outfit poll failed")
         end
         return s.call(name,sig,a,...)
     end
     local w=Game.new(s.host,s.dispatch)
-    function s.begin(label,to)
-        s.attempts={}
-        s.pickup={x=1715.5,y=174.1,z=2.1,label=label}
+    function s.begin(label,to,area)
+        s.attempts,s.ids={},{}
+        s.pickup={x=1715.5,y=174.1,z=2.1,label=label,area=area}
         s.destination={x=1744.4,y=1317.8,z=2.9,label=to}
         s.x,s.y,s.z=s.pickup.x,s.pickup.y,s.pickup.z
         assert(not w.prepare(s.player,0))
         w.preparePassenger(0)
+        return s.loading
+    end
+    function s.resolveLook()
+        for i=1,12 do
+            if s.loading then break end
+            local before=#s.attempts
+            local ready,expired=w.stagePassenger(s.player,230,i*0.2)
+            assert(not ready and #s.attempts-before<=4)
+            if expired then break end
+        end
         return s.loading
     end
     function s.finish(seated)
@@ -68,115 +88,153 @@ do
     print("PASS greeting stops at first accepted context or runs out silently")
 end
 
-local catalog={}
-do
-    local s=casting()
-    for i=1,24 do
-        local model=s.begin(45,164)
-        assert(not table.find(catalog,model) and s.outfitId>0)
-        table.insert(catalog,model)
-        assert(s.finish(true)==model)
-    end
-    assert(catalog[1]=="0x1D63DA0DCFA98A51" and s.begin(45,164)==catalog[1])
-    s.finish(true)
-    assert(s.freed==25 and s.claims==25 and s.releases==25)
-    print("PASS 24 unique civilian models dressed and seated, then rotation wraps")
+local catalog,known={},{}
+for _,entry in require("../scripts/lib/yandaxi_models") do
+    catalog[entry.model]=entry
+    known[entry.model]=entry.outfit
+end
+
+-- Replay the private stream with the same timer, never the dispatch RNG.
+local function firstLook(timer,hour,label,area)
+    local s,w=casting(timer,hour)
+    local model=s.begin(label,22,area)
+    assert(model and s.draws==0 and s.scans==0 and #s.attempts==1)
+    w.release()
+    assert(not s.loading and not s.outfit and s.freed==1)
+    return catalog[model].style,model
 end
 
 do
-    local coast,office,other=casting(),casting(),casting()
-    local coastHits,officeHits=0,0
-    local last={}
-    for i=1,36 do
-        local a=coast.begin(2,22) -- A&L Surf Mart to Badger R&D Office
-        local b=office.begin(22,2)
-        local c=other.begin(2,45)
-        assert(a==c and coast.outfitId==other.outfitId)
-        for history,model in {coast=a,office=b} do
-            local key=history..model
-            assert(not last[key] or i-last[key]>5)
-            last[key]=i
+    -- Timer 6 selects the venue, timer 1 the district, timer 0 general.
+    for label,style in {[91]="office",[8]="sport",[273]="street",[2]="beach",[4]="industrial",
+        [212]="port",[277]="airport",[44]="rural",[180]="club",[140]="luxury",[129]="tourist"} do
+        assert(firstLook(6,12,label,24)==style)
+        assert(firstLook(1,12,label,24)=="office")
+    end
+    assert(firstLook(6,nil,0,18)=="airport")
+    assert(firstLook(6,nil,999,25)=="port")
+    assert(firstLook(0,nil,8,18)==firstLook(0,nil,2,25))
+    assert(firstLook(nil,nil,0,nil))
+    local _,day=firstLook(6,12,8,24)
+    local _,other=firstLook(8,12,8,24)
+    assert(day~=other)
+    assert(firstLook(7,12,2,33)=="sport" and firstLook(7,23,2,33)=="club")
+    print("PASS venue, district, general, time of day, varying first faces and missing clock")
+end
+
+do
+    local points=require("../scripts/lib/yandaxi_places")
+    local areas,count={},0
+    for _,p in points do
+        local style=firstLook(1,nil,p.label,p.area)
+        assert(style==firstLook(6,nil,0,p.area))
+        if not areas[p.area] then
+            areas[p.area]=style
+            count+=1
         end
-        if a=="0x7A6604249727B63F" or a=="0x41888B07BD8B3031" then coastHits+=1 end
-        if b==catalog[2] or b==catalog[3] or b=="0x26C09D3DBE732A9C" then officeHits+=1 end
-        coast.finish(true)
-        office.finish(true)
-        other.finish(true)
+        assert(areas[p.area]==style)
     end
-    assert(coastHits==12 and officeHits==18)
-    print("PASS pickup-only preference over 36 boardings, no repeats within five",coastHits,officeHits)
+    assert(count==57 and #points==362)
+    print("PASS all pickup points inherit a district, including label zero")
 end
 
 do
-    local s,w=casting()
-    for i=1,5 do
-        assert(s.begin(45,164)==catalog[i])
+    local a,b=casting(8,12),casting(8,12)
+    local last={}
+    for i=1,80 do
+        local model=a.begin(8,22,24)
+        assert(model==b.begin(8,45,24) and a.outfitId==b.outfitId)
+        assert(not last[model] or i-last[model]>20)
+        last[model]=i
+        assert(a.finish(true)==model and b.finish(true)==model)
+    end
+    assert(a.freed==80 and a.claims==80 and a.releases==80)
+    print("PASS pickup-only choice, independent destinations and 20 confirmed rides without repeats")
+end
+
+do
+    local s,w=casting(6,12)
+    local history={}
+    s.available=known
+    for i=1,40 do
+        s.begin(45,164)
+        local model=s.resolveLook()
+        assert(model and not table.find(history,model))
+        if i<=20 then table.insert(history,model) end
+        s.finish(i<=20)
+    end
+    s.available={}
+    for _,model in history do s.available[model]=known[model] end
+    for i=1,2 do
+        s.begin(45,164)
+        assert(s.resolveLook()==history[i])
+        -- Four unused known pairs are tried before the oldest seated model.
+        local seen=0
+        for _,model in s.attempts do if known[model] then seen+=1 end end
+        assert(seen==5)
         s.finish(true)
     end
-    -- Even five cancelled pickups must not age out the first seated rider.
-    for _=1,5 do
-        s.begin(45,164)
-        s.finish(false)
-    end
-    s.available={}
-    for i=1,5 do s.available[catalog[i]]=true end
-    assert(s.begin(45,164)==catalog[1] and #s.attempts==20)
-    for i=1,19 do assert(table.find(catalog,s.attempts[i])>5) end
-    s.finish(true)
-    assert(s.begin(45,164)==catalog[2] and #s.attempts==20)
-    s.finish(true)
-    s.available[catalog[24]]=true
-    assert(s.begin(45,164)==catalog[24] and #s.attempts==19)
-    s.finish(true)
     w.forget()
-    assert(s.begin(45,164)==catalog[1] and #s.attempts==1)
+    s.begin(45,164)
+    assert(s.resolveLook())
+    local attempts=0
+    for _,model in s.attempts do if known[model] then attempts+=1 end end
+    assert(attempts<5)
     s.finish(true)
-    print("PASS confirmed boardings only, oldest fallback on refusal, reset on save change")
+    print("PASS cancellations do not age history, oldest eligible fallback and stale reset")
 end
 
 do
-    local s,w=casting()
-    local first=s.begin(2,22)
-    s.delayModel=true
-    assert(not w.stagePassenger(s.player,230,0.9) and s.loading==first)
-    assert(not w.stagePassenger(s.player,230,1) and s.loading~=first and s.loading)
-    w.release()
-end
-
-do
-    local s,w=casting()
-    s.available={[catalog[1]]=true}
-    assert(s.begin(2,22)==catalog[1] and #s.attempts==2)
-    assert(s.attempts[1]=="0x7A6604249727B63F")
-    s.finish(false)
-    s.available=nil
-    assert(s.begin(2,22)==s.attempts[1] and s.loading=="0x7A6604249727B63F")
-    s.lookPending=true
-    assert(not w.stagePassenger(s.player,0,0.5) and s.freed==1)
-    s.pollError=true
-    assert(not w.stagePassenger(s.player,0,1) and s.freed==2 and s.loading==catalog[2])
-    s.lookPending,s.pollError=false,false
-    w.releasePassenger()
-    w.preparePassenger(1)
-    assert(s.loading==catalog[3])
-    s.finish(true)
+    local s,w=casting(6,12)
+    -- Beach has no legacy pairs. Learn the shuffled order with every
+    -- request refused, then accept only the very last authentic ID.
     s.available={}
-    assert(not s.begin(2,22) and #s.attempts==24 and not s.outfit)
+    assert(not s.begin(2,22,24) and #s.attempts==4)
+    assert(not s.resolveLook() and #s.attempts==17+24 and not s.outfit and not s.loading)
+    local candidate,ids,visited=s.attempts[1],{},{}
+    for i,model in s.attempts do
+        if i<=17 then
+            assert(model==candidate and not ids[s.ids[i]])
+            ids[s.ids[i]]=true
+        else
+            assert(known[model]==s.ids[i] and not visited[model] and ids[s.ids[i]])
+            visited[model]=true
+        end
+    end
+    for _=1,5 do
+        local ready,expired=w.stagePassenger(s.player,230,4)
+        assert(not ready and expired and #s.attempts==41 and s.spawns==0)
+    end
     w.release()
-    print("PASS immediate outfit refusal, stalled stream, replacement and exhausted catalog")
+    local limited=casting(6,12)
+    limited.available={[candidate]=s.ids[17]}
+    assert(not limited.begin(2,22,24) and limited.resolveLook()==candidate and #limited.attempts==17)
+    assert(limited.finish(true)==candidate and limited.freed==1)
+    local fallback=casting(6,12)
+    fallback.available=known
+    fallback.begin(2,22,24)
+    assert(known[fallback.resolveLook()] and #fallback.attempts==18)
+    fallback.finish(true)
+    print("PASS bounded refusals, rare outfit compatibility and all 24 verified fallback pairs")
 end
 
 do
-    local s=casting()
-    assert(s.begin(4,22)=="0x0A9C6CB85D6DCE81") -- A. C. Warehouse
-    s.finish(true)
-    assert(s.begin(45,2)==catalog[1])
-    s.finish(true)
-    -- Adjacent office looks in the catalog must not chain two theme waits.
-    s.available={[catalog[3]]=true,[catalog[4]]=true}
-    assert(s.begin(22,2)==catalog[4] and s.attempts[1]==catalog[2])
-    s.finish(true)
-    print("PASS industrial pickup and ordinary fallback before a second thematic look")
+    for _,mode in {"delayModel","lookPending","pollError"} do
+        local s,w=casting(6,12)
+        local first=s.begin(2,22,24)
+        s[mode]=true
+        assert(not w.stagePassenger(s.player,230,0.9) and s.loading==first)
+        assert(not w.stagePassenger(s.player,230,1) and s.freed==1 and known[s.loading])
+        local second=s.loading
+        w.releasePassenger()
+        w.preparePassenger(1)
+        assert(s.freed==2 and known[s.loading] and s.loading~=second)
+        assert(s.timerReads==1 and s.clockReads==1 and #s.attempts==3)
+        s[mode]=false
+        s.finish(true)
+        assert(s.freed==3)
+    end
+    print("PASS model and outfit timeouts, replacement without reroll and request cleanup")
 end
 
 for _,lang in {"ru","en"} do

@@ -245,9 +245,9 @@ do
     s.lookPending=true
     s.accept()
     s.at(1)
-    local model,outfit=s.loading,s.outfitId
+    local model=s.loading
     s.tick(5)
-    assert(s.spawns==0 and s.freed==1 and s.loading~=model and s.outfitId~=outfit)
+    assert(s.spawns==0 and s.freed==1 and s.loading~=model and s.outfitModel==s.loading and s.outfit)
     s.lookPending=false
     s.tick(0.25)
     assert(s.claims==1 and s.freed==2)
@@ -265,11 +265,12 @@ do
     assert(s.spawns==0 and s.loading~=first and s.outfit)
     s.tick(0.25)
     assert(s.claims==1 and s.spawns==1 and not s.outfit and s.freed==1)
-    local expected
+    local expected,authentic
     for _,entry in require("../scripts/lib/yandaxi_models") do
-        if entry.model==s.spawn.model then expected=entry.outfit end
+        if entry.model==s.spawn.model then expected=entry end
+        if entry.outfit==s.outfitId then authentic=true end
     end
-    assert(expected and s.scenario==0xA98783F1)
+    assert(expected and authentic and (not expected.outfit or expected.outfit==s.outfitId) and s.scenario==0xA98783F1)
 end
 do
     local s,r=rig()

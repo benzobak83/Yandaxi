@@ -3,14 +3,25 @@ local Game = require("./game")
 local create = require("./fake_world")
 local models = require("../scripts/lib/yandaxi_models")
 
-local seen = {}
+local seen,ids,styles = {},{},{}
+local known,unique = 0,0
 for _, entry in models do
     assert(entry.model:match("^0x%x+$") and #entry.model==18 and not seen[entry.model])
-    assert(entry.outfit>0 and (not entry.style or type(entry.style)=="string"))
+    assert(type(entry.style)=="string")
+    styles[entry.style]=(styles[entry.style] or 0)+1
+    if entry.outfit then
+        assert(entry.outfit>0 and entry.outfit<=0xFFFFFFFF)
+        known+=1
+        if not ids[entry.outfit] then unique+=1 end
+        ids[entry.outfit]=true
+    end
     seen[entry.model] = true
 end
-assert(#models>=24)
-print("PASS unique civilian models with outfit and optional style")
+assert(#models>=150 and #models<=300 and known==24 and unique==17)
+for _,style in {"local","office","street","sport","beach","tourist","club","luxury","rural","industrial","airport","port"} do
+    assert(styles[style]>=2,style)
+end
+print("PASS unique civilian models, 24 fallback pairs and 17 outfit IDs")
 
 local a,b = create(),create()
 local first,second = Game.new(a.host,a.dispatch),Game.new(b.host,b.dispatch)
