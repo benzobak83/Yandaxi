@@ -130,6 +130,7 @@ local function create()
             error("stale handle")
         end
         if name == "ENTITY::GET_ENTITY_MODEL" then
+            if a==cab and sim.cabModel then return sim.cabModel end
             if sim.zero and a==fare then return "0x0000000000000000" end
             if a==fare and not sim.arrival then return "0x1111111111111111" end
             if a=="twin" or (a==fare and sim.arrival) then return string.lower(sim.spawn.model) end

@@ -1814,12 +1814,18 @@ for _,mode in {"two","coupe","rearFull","rearWarp","left","retry"} do
     complete(s)
     assert(r.phase=="checking" and s.writes==1 and s.releases==1 and s.leaves==1)
 end
-for _,mode in {"indexBusy","direct","bikeLeft","bikeRight","bikeDirect"} do
+-- VODKA reported five passenger slots for both sports cars. On some
+-- instances every probed slot was free but flagged for direct entry only.
+local sports = {banshee="0x4892BE1F9E76DE37",d10="0x96F79E5E3405B7E9"}
+for _,mode in {"indexBusy","direct","bikeLeft","bikeRight","bikeDirect","banshee","d10"} do
     local s,r=rig()
     s.seats,s.doors=1,2
     s.bike=mode:sub(1,4)=="bike"
     s.notCar,s.indexBusy=s.bike,mode=="indexBusy"
     s.warp[0]=mode=="direct" or mode=="bikeDirect"
+    if sports[mode] then
+        s.cabModel,s.seats,s.warp=sports[mode],5,{[0]=true,true,true}
+    end
     s.accept()
     s.at(1)
     local side=if mode=="bikeLeft" then -1 else 1
@@ -1852,6 +1858,35 @@ for _,mode in {"indexBusy","direct","bikeLeft","bikeRight","bikeDirect"} do
     complete(s)
     assert(s.writes==1 and s.leaves==1)
 end
+for _,mode in {"occupied","occupant","missingWarp","sedan","unknown","bike"} do
+    local s,r=rig()
+    s.seats,s.warp,s.cabModel=5,{[0]=true,true,true},sports.banshee
+    if mode=="occupied" then s.occupied[0]=true end
+    if mode=="occupant" then s.occupant=0 end
+    if mode=="missingWarp" then s.missing="TASK::TASK_WARP_PED_INTO_VEHICLE" end
+    if mode=="sedan" then s.cabModel="0xBF0A70C52349C98F" end
+    if mode=="unknown" then s.cabModel="0x1234567890ABCDEF" end
+    if mode=="bike" then s.bike,s.notCar=true,true end
+    s.tick(0,"accept")
+    assert(r.phase=="home" and r.reason=="full" and #s.routes==0 and #s.entered==0,mode)
+end
+do
+    local s,r=rig()
+    s.cabModel,s.seats,s.warp=sports.d10,5,{[0]=true,true,true}
+    s.accept()
+    s.at(1)
+    s.fx=s.x+5
+    s.tick()
+    assert(r.seat==0 and #s.entered==0)
+    s.fx,s.fy,s.occupant=s.target,s.targetY,0
+    s.tick()
+    assert(r.phase=="board" and #s.entered==0 and s.writes==0)
+    -- Re-read the current flags. Normal entry works even without the warp native.
+    s.occupant,s.warp[0],s.missing=nil,false,"TASK::TASK_WARP_PED_INTO_VEHICLE"
+    s.tick()
+    assert(#s.entered==1 and s.entered[1]==0 and s.writes==0)
+end
+print("PASS sports front entry, occupied seat, normal door recovery and no rear warp")
 for _,mode in {"occupied","occupant","bikeOccupied","solo","bicycle","missingWarp","bikeCount","noBike","noBicycle"} do
     local s,r=rig()
     s.seats,s.doors=1,2

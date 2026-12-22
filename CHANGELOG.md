@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0-career.7 · Local sports car fix
+
+- Fixed a false “no free seats” warning when a listed sports car reports extra seats and the free front seat requires direct entry. The passenger must still reach the door while the car is stopped.
+
 ## 0.5.0-career.6 · Local notification fix
 
 - Added a white margin around the five top-right notification and mini-receipt icons to prevent dark seams when the HUD scales.

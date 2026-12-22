@@ -220,8 +220,13 @@ return function(world, api)
         local direct = call("VEHICLE::IS_SEAT_WARP_ONLY", "h,i32->b", cab, seat)
         if occupantAt(seat) then return false end
         if direct==false then return true end
-        if direct==true and seat==0 and single and native.resolve("TASK::TASK_WARP_PED_INTO_VEHICLE") then
-            return true,true
+        -- Banshee and Coquette D10 can report five slots with every seat
+        -- warp-only. Trust a verified sport model for front entry, never for -2.
+        if direct==true and seat==0 then
+            local car = not bike and selectedModel and fleet[selectedModel]
+            if (single or (car and car.sport)) and native.resolve("TASK::TASK_WARP_PED_INTO_VEHICLE") then
+                return true,true
+            end
         end
         return false
     end
