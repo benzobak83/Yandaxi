@@ -74,9 +74,15 @@ local function install(host, deps)
 
     -- VISE polls one pad. Merge the wheel's SDL buttons for this tick only.
     local pendingButtons, wheelButtons = 0, 0
+    local focusRequest, focusReply, resetHeld = 0, nil, false
     local language = "en"
     local requestLanguage = host.events and host.events.emit
     if host.events and host.events.on then
+        if deps.profile and host.events.emit then
+            host.events.on("Yandaxi.focus.response.v1", function(token)
+                focusReply = token
+            end)
+        end
         if requestLanguage then
             host.events.on("Yandaxi.locale.response.v1", function(value)
                 if value == "ru" or value == "en" then language = value end
@@ -152,6 +158,7 @@ local function install(host, deps)
     end
 
     local function reset()
+        ride.resetPrompt, focusReply, resetHeld = nil, nil, false
         previousFare, devHeld = nil, false
         foldedArmed, foldedOffer, stow = false, false, false
         if screen then screen.detach() end
@@ -299,7 +306,9 @@ local function install(host, deps)
                 call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, action, false)
             end
         end
-        if not Phone.visible(state) then ride.confirm, ride.tab = nil,nil end
+        if not Phone.visible(state) then
+            ride.confirm, ride.tab, ride.resetPrompt, focusReply, resetHeld = nil,nil,nil,nil,false
+        end
         if command == "requestClose" then
             if call("PAD::SET_CONTROL_VALUE_NEXT_FRAME", "i32,u32,f32->b", 0, cancel, 1) ~= true then
                 reset()
@@ -312,6 +321,36 @@ local function install(host, deps)
             -- One-frame masks only. Never suppress the pause control.
             for _, action in {0x4CF871D0, 0x8FFC75D6, 0xD9D0E1C0, 0xB2F377E8, 0x65D24C98, 0x7F8D09B8,context,cover} do
                 call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, action, false)
+            end
+        end
+        if Phone.visible(state) and ride.phase=="home" and ride.profile then
+            local openReset = input.is_down("DOWN") or down("DPAD_DOWN",0x1000)
+            local fresh = openReset and not resetHeld and not changed and not back
+            resetHeld = openReset
+            if ride.tab=="reset" then
+                -- A deferred reply proves focus for the preceding input sample.
+                -- Missing bridge, stale replies and long frames all fail closed.
+                local focused = focusReply==focusRequest and focusRequest>0
+                focusReply = nil
+                focusRequest += 1
+                if host.events and host.events.emit then
+                    pcall(host.events.emit,"Yandaxi.focus.request.v1",focusRequest)
+                end
+                local source = if input.is_down("ENTER") then "key"
+                    elseif bit32.band(wheelButtons,1)~=0 then "wheel"
+                    elseif input.pad_is_down("A") then "pad" elseif ok then "native" else nil
+                local action = Phone.resetStep(ride.resetPrompt,command,source,
+                    focused and not changed and not openReset and not skip and not (left and right),dt)
+                if action then
+                    ride.tab, ride.resetPrompt, focusReply = "profile",nil,nil
+                    if action=="reset" then
+                        if Ride.resetProfile(ride) then miniReceipt,notice,warnedOrder=nil,nil,nil end
+                    end
+                end
+                return nil
+            elseif ride.tab=="profile" and fresh and not command and not ok then
+                ride.tab, ride.resetPrompt, focusReply = "reset",Phone.newReset(),nil
+                return nil
             end
         end
         if Controls and Phone.visible(state) then

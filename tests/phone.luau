@@ -10,6 +10,39 @@ local CHANNEL, ACTION, CLOSE, BACK = 0xC44A10D7, 0xB841988C, 0xDE4D21CB, 0x728E4
 local function yes() return true end
 local function noop() end
 
+do
+    local function step(s, cmd, held, safe, dt)
+        return Phone.resetStep(s,cmd,held,safe~=false,dt or 0.1)
+    end
+    local first = Phone.newReset()
+    step(first)
+    assert(step(first,"accept","key")=="back")
+    for _,source in {"pad","wheel","key"} do
+        local prompt = Phone.newReset()
+        step(prompt,"right")
+        for _=1,40 do assert(not step(prompt,nil,source)) end
+        assert(prompt.seconds==0)
+        for _,reason in {"release","focus","device","frame"} do
+            step(prompt)
+            step(prompt,"accept",source)
+            for _=1,29 do assert(not step(prompt,nil,source)) end
+            assert(prompt.seconds>2.8)
+            if reason=="release" then step(prompt)
+            elseif reason=="focus" then step(prompt,nil,source,false)
+            elseif reason=="device" then step(prompt,nil,"other")
+            else step(prompt,nil,source,true,2) end
+            assert(prompt.seconds==0)
+            for _=1,31 do assert(not step(prompt,nil,source)) end
+        end
+        step(prompt)
+        step(prompt,"accept",source)
+        for _=1,29 do assert(not step(prompt,nil,source)) end
+        assert(step(prompt,nil,source)=="reset")
+        for _=1,32 do assert(not step(prompt,nil,source)) end
+    end
+    print("PASS reset defaults to Back, requires release and three continuous seconds on one device")
+end
+
 local function rig(language: (string | boolean)?, tracking: boolean?)
     local sim = create()
     local r: any = {

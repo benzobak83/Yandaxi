@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = "Yandaxi-0.4.6-beta.2.zip"
+NAME = "Yandaxi-0.5.0-career.1.zip"
 PLUGIN = "plugins/yandaxi-locale.asi"
 FILES = ["INSTALL.txt", "LICENSE", "THIRD_PARTY_NOTICES.md", "scripts/yandaxi.luau"]
 FILES += [f"scripts/lib/yandaxi_{module}.luau" for module in (
@@ -46,7 +46,7 @@ def build_locale_plugin(sdk_headers, zig):
         subprocess.run(
             [zig, "cc", "-target", "x86_64-windows-gnu", "-O2",
              "-Wall", "-Wextra", "-Werror", "-shared", "-I", str(sdk_headers),
-             str(ROOT / "plugin" / "locale.c"), "-lkernel32", "-o", str(binary)],
+             str(ROOT / "plugin" / "locale.c"), "-lkernel32", "-luser32", "-o", str(binary)],
             cwd=directory, check=True,
         )
         return binary.read_bytes()
