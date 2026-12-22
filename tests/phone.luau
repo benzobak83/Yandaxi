@@ -205,7 +205,7 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
                     local index = math.round((r.clipLeft-x)/r.clipWidth)+1
                     local glyphs = if path:find("/en/",1,true) then "0123456789$.,kms~" else "0123456789$.,kmc~"
                     r.digits ..= glyphs:sub(index,index)
-                elseif r.clip==1 and (path:find("dev_") or path:find("city_") or path:find("atlas_trip")) then
+                elseif r.clip==1 and (path:find("e04_profile") or path:find("dev_") or path:find("city_") or path:find("atlas_trip")) then
                     assert(x<=r.clipLeft+0.001 and y<=r.clipTop+0.001)
                 elseif path:match("/r_places%.png$") then
                     assert(r.clip==1 and math.abs(w/r.clipWidth-6)<0.001)
@@ -225,7 +225,10 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
             end,
             measure_text = function(t) return #t*5,20 end,
             draw_text = function(_,_,t) r.subtitle=t end,
-            draw_rect = onScreen,
+            draw_rect = function(x,y,w,h,...)
+                if r.clip==1 and math.abs(w/h-209/70)<0.001 then r.bar=r.clipWidth end
+                onScreen(x,y,w,h,...)
+            end,
             draw_line = function(x,y,x2,y2,red,green,blue)
                 assert(r.rendering)
                 onScreen(x,y,0,0)
@@ -237,7 +240,6 @@ local function rig(language: (string | boolean)?, tracking: boolean?)
                 onScreen(x, y, w, h)
                 r.clip += 1
                 r.clipLeft,r.clipWidth,r.clipTop = x,w,y
-                if math.abs(h-1.5*w)>0.001 then r.bar = w end
             end,
             pop_clip_rect = function() r.clip -= 1 end,
         },
@@ -577,7 +579,7 @@ a.step()
 assert(a.sim.writes == 1 and a.sim.balance == 132)
 for _ = 1,3 do
     a.begin()
-    assert(a.finish() == receipt and shows(a,"state_bank"))
+    assert(a.finish() == receipt and shows(a,"atlas_city_ru") and a.digits:find("$32",1,true))
     a.buttons.B = true
     assert(a.step() == nil)
     a.buttons.B = false
@@ -759,8 +761,8 @@ do
     p.step()
     p.buttons.B = false
     local n = p.masks
-    local hint = "media/yandaxi/r_zone_board.png"
-    assert(p.step(12900) == hint and #p.images == 1 and p.masks == n)
+    local hint = "media/yandaxi/atlas_city_ru.png"
+    assert(p.step(12900) == hint and #p.images >= 1 and p.masks == n)
     for _, value in {"home","task","ringing","paused","camera","overlay"} do
         p[value] = not p[value]
         assert(p.step() == nil,value)
@@ -782,6 +784,71 @@ local function press(p, button)
 end
 -- Run the packaged adapter with City enabled. Hook the simulated graphics
 -- surface only to capture the view model the player actually sees.
+for _,fault in {"none","read","write","focus","finalFocus","pause","call","change","disconnect","release"} do
+    local p=rig("ru")
+    local data={driver_ratings_v1=string.rep("4",50)}
+    p.host.storage={
+        get=function(key)
+            if fault=="read" then error("unavailable") end
+            return data[key]
+        end,
+        set=function(key,value)
+            assert(not p.rendering)
+            if fault=="write" and value=="2:0:comfort::" then return false end
+            data[key]=value
+            return true
+        end,
+    }
+    local emit=p.host.events.emit
+    local reply
+    p.host.events.emit=function(name,token)
+        if name~="Yandaxi.focus.request.v1" then return emit(name,token) end
+        reply=not p.background and token
+        return 0
+    end
+    p.init(nil,nil,true)
+    local tick=p.tick
+    p.tick=function(dt)
+        if reply~=nil then p.focus(reply); reply=nil end
+        tick(dt)
+    end
+    p.begin()
+    p.finish()
+    press(p,"DPAD_RIGHT")
+    local ride = p.view
+    local original = ride.profile.state
+    ride.count,ride.income,ride.history,ride.sound=2,73,{{amount=73}},false
+    press(p,"DPAD_DOWN")
+    assert(ride.tab=="reset" and not ride.resetPrompt.confirm)
+    press(p,"DPAD_RIGHT")
+    p.buttons.A=true
+    p.step(2300)
+    assert(ride.resetPrompt.seconds>=2 and ride.profile.state==original)
+    if fault=="finalFocus" then
+        p.step(800)
+        assert(math.abs(ride.resetPrompt.seconds-2.9)<0.001)
+        p.background=true
+        p.step(100)
+        assert(ride.resetPrompt.pending and ride.profile.state==original)
+    elseif fault=="focus" then p.background=true
+    elseif fault=="pause" then p.paused=true
+    elseif fault=="call" then p.ringing=true
+    elseif fault=="change" then p.pad="dualsense"
+    elseif fault=="disconnect" then p.pad="none"
+    elseif fault=="release" then p.buttons.A=false end
+    p.step(1200)
+    if fault=="none" then
+        assert(ride.tab=="profile" and not ride.rating and ride.profile.state.trips==0)
+        assert(ride.count==0 and ride.income==0 and #ride.history==0)
+        assert(require("../scripts/lib/yandaxi_profile").open(p.host.storage).state.trips==0)
+    else
+        assert(ride.profile.state==original and ride.income==73 and #ride.history==1,fault)
+        if fault=="write" or fault=="read" then assert(ride.resetFailed) end
+    end
+    assert(not ride.sound and p.sim.writes==0)
+end
+print("PASS shared reset in tick, failed writes, focus loss, pause, calls, release and pad changes")
+
 for _,profile in {{lang="ru"},{lang="ru",legacy="LA"},{lang="en",legacy="corrupt!"}} do
     local p=rig(profile.lang)
     local s, saved = p.sim, {driver_ratings_v1="4",regular_clients_v1=profile.legacy}
@@ -1079,10 +1146,10 @@ do
     p.buttons.B=false
     p.step()
     press(p,"DPAD_RIGHT")
-    assert(shows(p,"e04_profile") and shows(p,"v2_comfort") and shows(p,"v2_on"))
+    assert(shows(p,"e04_profile") and shows(p,"atlas_city_ru") and shows(p,"v2_on"))
     p.buttons.DPAD_LEFT=true
     p.step(500)
-    assert(shows(p,"v2_economy"))
+    assert(shows(p,"atlas_city_ru"))
     p.buttons.DPAD_LEFT=false
     p.step()
     press(p,"A")
@@ -1094,12 +1161,12 @@ do
     press(p,"A")
     assert(shows(p,"v2_search") and shows(p,"v2_waiting") and p.plays==1)
     p.step(2000)
-    assert(shows(p,"r_offer") and shows(p,"v2_eco") and p.plays==1)
+    assert(shows(p,"r_offer") and not p.digits:find("$",1,true) and p.plays==1)
     press(p,"A")
     local s=p.sim
     s.at(1)
     p.step()
-    assert(shows(p,"r_board") and shows(p,"v2_board") and #s.entered==1)
+    assert(shows(p,"r_board") and shows(p,"atlas_city_ru") and #s.entered==1)
     p.paused=true
     p.step(20000)
     p.paused=false
@@ -1107,7 +1174,7 @@ do
     p.finish()
     assert(shows(p,"r_board") and #s.entered==1)
     p.step()
-    assert(shows(p,"v2_board") and #s.entered==1)
+    assert(shows(p,"atlas_city_ru") and #s.entered==1)
     s.inside,s.walking,s.sitting = true,false,2
     p.step()
     assert(shows(p,"r_drive") and not shows(p,"r_board"))
@@ -1115,7 +1182,7 @@ do
     assert(shows(p,"r_drive") and not shows(p,"v2_on"))
     s.at(2)
     p.step()
-    assert(shows(p,"v2_exit") and s.writes==0)
+    assert(shows(p,"r_zone_exit") and s.writes==0)
     s.inside,s.walking,s.sitting = false,true,nil
     p.step()
     assert(shows(p,"r_bill") and shows(p,"v2_xbox_again") and s.balance==124)
@@ -1194,14 +1261,14 @@ for _,keys in {false,true} do
     p.begin()
     p.finish()
     press(p,"DPAD_RIGHT")
-    assert(shows(p,"e04_rating") and p.digits=="3,50")
+    assert(shows(p,"e04_star") and p.digits=="3,502")
     press(p,"B")
     press(p,"A")
     p.step(2000)
     press(p,"A")
     s.at(1)
     p.step()
-    assert(shows(p,"r_board") and shows(p,"v2_board") and p.digits=="$32" and #s.entered==1)
+    assert(shows(p,"r_board") and shows(p,"atlas_city_ru") and not p.digits:find("$",1,true) and #s.entered==1)
     p.paused=true
     p.step(60000)
     p.paused=false
@@ -1216,7 +1283,7 @@ for _,keys in {false,true} do
     p.step()
     local art="r_bill"
     local digits=p.digits
-    assert(shows(p,art) and shows(p,"e04_star") and digits=="$34$32$25$34")
+    assert(shows(p,art) and shows(p,"e04_star") and digits=="$34$32$2$341,01,004,00",digits)
     assert(saves==1 and value==(if keys then "2:2:comfort:34:" else "2:3:comfort:345:"))
     press(p,"A")
     press(p,"DPAD_LEFT")
@@ -1225,7 +1292,7 @@ for _,keys in {false,true} do
     press(p,"B")
     press(p,"B")
     press(p,"DPAD_RIGHT")
-    assert(shows(p,"e04_rating") and p.digits=="4,00")
+    assert(shows(p,"e04_star") and p.digits=="4,003")
     p.unload("reload")
     p.init()
     p.begin()
@@ -1235,7 +1302,7 @@ for _,keys in {false,true} do
     assert(shows(p,"v2_empty"))
     press(p,"B")
     press(p,"DPAD_RIGHT")
-    assert(p.digits==(if keys then "3,50" else "4,00"))
+    assert(p.digits==(if keys then "3,502" else "4,003"))
     assert(saves==1 and s.writes==1 and s.balance==134 and s.draws==1)
 end
 for _,invalid in {false,5,{}, "0","15x",string.rep("1",101),"error"} do
@@ -1248,7 +1315,7 @@ for _,invalid in {false,5,{}, "0","15x",string.rep("1",101),"error"} do
     p.begin()
     p.finish()
     press(p,"DPAD_RIGHT")
-    assert(shows(p,"e04_new") and not shows(p,"e04_rating") and p.sim.writes==0)
+    assert(shows(p,"e04_profile") and not shows(p,"e04_star") and p.sim.writes==0)
 end
 print("PASS E04.3 immediate boarding, both live and archived receipts, validated shared rating, storage failure and reload")
 
@@ -1278,7 +1345,7 @@ for _,failed in {false,true} do
     p.step()
     press(p,"A")
     press(p,"DPAD_RIGHT")
-    assert(shows(p,"e04_rating") and p.digits=="5,00" and s.writes==1 and s.balance==132)
+    assert(shows(p,"e04_star") and p.digits=="5,001" and s.writes==1 and s.balance==132)
     assert(saved==(if failed then nil else "2:1:comfort:5:"))
 end
 print("PASS failed profile read prevents writes, first-use nil allows saving")
@@ -1292,14 +1359,14 @@ do
     p.buttons.B=true
     p.step()
     p.buttons.B=false
-    assert(p.step()=="media/yandaxi/r_zone_pickup.png" and p.digits=="35m")
+    assert(p.step()=="media/yandaxi/atlas_city_ru.png" and p.digits:match("^%d+m$"),p.digits)
     s.at(1)
     s.x+=15.5
-    assert(p.step()=="media/yandaxi/r_zone_stop.png")
+    assert(p.step()=="media/yandaxi/atlas_city_ru.png")
     s.speed=0
-    assert(p.step()=="media/yandaxi/r_zone_board.png")
+    assert(p.step()=="media/yandaxi/atlas_city_ru.png")
     s.at(1)
-    assert(p.step(4100)=="media/yandaxi/r_zone_board.png")
+    assert(p.step(4100)=="media/yandaxi/atlas_city_ru.png")
     s.inside,s.walking,s.sitting=true,false,2
     assert(p.step()==nil)
     s.speed=36
@@ -1702,16 +1769,16 @@ do
     s.at(1)
     s.x+=36
     p.step()
-    assert(p.lines==0 and p.digits=="20m$32")
+    assert(p.lines==0 and not p.digits:find("$",1,true))
     s.x-=25
     p.step(9500)
-    assert(shows(p,"r_inside") and shows(p,"r_zone_searching") and not shows(p,"v2_move"))
+    assert(shows(p,"r_pickup") and shows(p,"atlas_city_ru") and not shows(p,"v2_move"))
     assert(p.lines==0)
     press(p,"B")
-    assert(p.lines==0 and shows(p,"r_zone_searching"))
+    assert(p.lines==0 and shows(p,"atlas_city_ru"))
     s.spawnArrival(true)
     p.step(500)
-    assert(p.lines==4 and shows(p,"r_zone_board"))
+    assert(p.lines==4 and shows(p,"atlas_city_ru"))
     s.inside,s.sitting,s.walking=true,1,false
     p.step()
     assert(#s.routes==2 and p.lines==0)

@@ -73,7 +73,7 @@ local function render(ride,lang,page,pad)
                 assert(path=="media/yandaxi/atlas_city_"..lang..".png")
                 local u,v=math.round((clip[1]-x)*1024/width),math.round((clip[2]-y)*1024/height)
                 assert(u>=0 and v>=0 and u+clip[3]*1024/width<=1024 and v+clip[4]*1024/height<=1024)
-                if u==356 and v==865 then
+                if u==2 and v==664 then
                     assert(clip[3]==350 and clip[4]==44)
                     rushReviews+=1
                 end
@@ -110,7 +110,7 @@ local function render(ride,lang,page,pad)
         assert(UI.draw(canvas,ride,pad,0,0,1,1,lang))
     end
     if page=="offer" and ride.remaining>0 then
-        assert(fillWidth and math.abs(fillWidth-362*ride.remaining/ride.offerDuration)<0.01)
+        assert(fillWidth and math.abs(fillWidth-209*ride.remaining/ride.offerDuration)<0.01)
     end
     assert(not clip)
     for _,place in places do
@@ -219,7 +219,7 @@ for _,lang in {"ru","en"} do
     for _,pad in {"none","xbox","dualsense"} do
         local _,offer=render(ride,lang,"offer",pad)
         local _,folded=render(ride,lang,"folded",pad)
-        assert(offer==folded and offer=="0124~532m~12"..dec.."3km1"..dec.."51"..dec.."10$25612s",offer)
+        assert(offer==folded and offer=="0124~532m~12"..dec.."3km1"..dec.."512s",offer)
     end
     for _,page in {"offer","folded"} do
         local full,_,_,badges=render(ride,lang,page,"none")
@@ -230,17 +230,26 @@ for _,lang in {"ru","en"} do
             end
             return false
         end
-        assert(hasBadge(badges,84,36) and not hasBadge(badges,116,34))
-        assert(hasBadge(badges,128,34) and hasBadge(badges,350,48))
-        ride.locked=false
-        local unlocked,_,_,available=render(ride,lang,page,"none")
-        assert(unlocked~=full and not hasBadge(available,128,34))
+        assert(hasBadge(badges,84,36) and hasBadge(badges,128,36))
+        assert(hasBadge(badges,350,48))
+        local unique={}
+        for _,name in {"economy","comfort","comfort_plus","business"} do
+            ride.tariff=name
+            local shown,nums=render(ride,lang,page,"none")
+            assert(not unique[shown] and not nums:find("$",1,true))
+            unique[shown]=true
+        end
+        assert(unique[full])
+        ride.tariff=nil
         ride.locked,ride.urgent=true,false
         local _,_,_,normal=render(ride,lang,page,"none")
         assert(not hasBadge(normal,350,48))
         ride.urgent=true
     end
-    for _,page in {"pickup","board","drive","exit","profile","income"} do render(ride,lang,page,"xbox") end
+    for _,page in {"pickup","board","drive","exit","profile","income"} do
+        local _,digits=render(ride,lang,page,"xbox")
+        if page~="income" then assert(not digits:find("$",1,true) and not digits:find("1"..dec.."10",1,true)) end
+    end
     ride.phase="drive"
     for _,seconds in {83.2,0,-0.5} do
         ride.seconds=seconds
@@ -254,7 +263,7 @@ for _,lang in {"ru","en"} do
     local _,remaining,zone,won=render(ride,lang,"timer","none")
     assert(zone.r_zone_drive and remaining=="37m" and #won==0)
     local inTime,phone=render(ride,lang,"drive","none")
-    assert(inTime~=missed and late=="0000"..phone)
+    assert(inTime~=missed and late=="0000"..phone,late.." "..phone)
     ride.rushWon=nil
     ride.urgent=false
     local _,_,_,tiles=render(ride,lang,"timer","none")
@@ -281,7 +290,7 @@ for _,lang in {"ru","en"} do
     end
     ride.receipt.review,ride.receipt.stars,ride.receipt.result=nil,nil,"unknown"
     local _,_,images=render(ride,lang,"receipt","xbox")
-    assert(images.e04_unrated and images.state_unknown)
+    assert(images.e04_unrated and not images.state_bank and not images.state_wallet)
     ride=fixture()
     for _,payment in {"bank","wallet"} do
         ride.receipt.result=payment

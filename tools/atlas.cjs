@@ -19,7 +19,7 @@ async function pack(images) {
         items.push({name,image,w:Math.ceil(image.width*scale),h:Math.ceil(image.height*scale)});
     }
     const pages=[],rects={},rows=[];
-    // Keep original cells stable. Pack the receipt in unused row ends,
+    // Pack the receipt in unused row ends,
     // spanning consecutive rows beside the subtitle strips when necessary.
     const group=name=>name.startsWith('hud_notice_') ? 2 : Number(name.startsWith('hud_bill_'));
     const order=(a,b)=>group(a.name)-group(b.name)||b.h-a.h||b.w-a.w;

@@ -323,8 +323,22 @@ local function install(host, deps)
                 local source = if input.is_down("ENTER") then "key"
                     elseif bit32.band(wheelButtons,1)~=0 then "wheel"
                     elseif input.pad_is_down("A") then "pad" elseif ok then "native" else nil
-                local action = Phone.resetStep(ride.resetPrompt,command,source,
-                    focused and not changed and not openReset and not skip and not (left and right),dt)
+                -- The final held sample must receive its own foreground reply.
+                -- Do not commit using the token from the penultimate sample.
+                local choice = ride.resetPrompt
+                local safeHold = focused and not changed and not openReset and not skip
+                    and not (left and right) and dt>=0 and dt<=0.25
+                local action
+                if choice.pending and safeHold and source==choice.pending and not command then
+                    action = "reset"
+                else
+                    choice.pending = nil
+                    action = Phone.resetStep(choice,command,source,safeHold,dt)
+                    if action=="reset" then
+                        choice.pending,choice.seconds = source,3
+                        return nil
+                    end
+                end
                 if action then
                     ride.tab, ride.resetPrompt, focusReply = "profile",nil,nil
                     if action=="reset" then
@@ -527,8 +541,9 @@ local function install(host, deps)
             if folded and ride.urgent and ride.phase=="drive" then
                 screen.hud(UI,ride,pad,language,"timer")
             end
-            if miniReceipt and (folded or (Phone.visible(state) and ride.phase=="offer")) then
-                screen.hud(UI,ride,pad,language,"receipt",miniReceipt)
+            local fullReceipt = ride.receipt and (ride.phase=="checking" or ride.phase=="receipt")
+            if miniReceipt and (folded or (Phone.visible(state) and not fullReceipt)) then
+                screen.hud(UI,ride,pad,language,"receipt",miniReceipt,Phone.visible(state))
             elseif folded and notice then
                 screen.hud(UI,ride,pad,language,"notice",notice)
             end
@@ -548,7 +563,7 @@ local function install(host, deps)
             and (folded or hint or (safe and Phone.visible(state))) then
             local ok,pin = pcall(ride.world.passengerMarker)
             if ok then passengerMarker=pin end
-            if screen and (not hudLive or not ui.draw_line) and passengerMarker and folded then
+            if screen and (not hudLive or not ui.draw_line) and passengerMarker and (folded or Phone.visible(state)) then
                 screen.hud(UI,ride,pad,language,"marker",passengerMarker)
             end
         end
@@ -568,7 +583,7 @@ local function install(host, deps)
     ui.on_hud(function()
         if failed or interrupted or drawFailed then return end
         lastHud = host.stats().uptime_ms
-        if passengerMarker and lastHud-now<=HEARTBEAT_MS and noCall() and g.phone.is_open()==false then
+        if passengerMarker and lastHud-now<=HEARTBEAT_MS and noCall() and (Phone.visible(state) or g.phone.is_open()==false) then
             pcall(UI.passengerMarker,ui,passengerMarker)
         end
         if showCaption and ride.caption and lastHud-now<=HEARTBEAT_MS and noCall() and g.phone.is_open()==false then

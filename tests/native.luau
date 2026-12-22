@@ -236,6 +236,10 @@ for _,lang in {"ru","en"} do
             assert(name:find("SPRITE"))
             local path=paths[id]
             local page=tonumber(path:match("atlas_"..lang.."(%d+)%.png"))
+            if path=="media/yandaxi/atlas_city_"..lang..".png" then
+                table.insert(sprites,{name="city",v=v,u=u})
+                return
+            end
             if not page then
                 assert(path=="media/yandaxi/r_places.png")
                 table.insert(sprites,{name="address",v=v,u=u})
@@ -274,16 +278,16 @@ for _,lang in {"ru","en"} do
         end
         local card=seen["hud_card.png"]
         assert(card and card.x+card.w/2==1832 and card.y+card.h/2==958)
-        assert(seen[if economy then "hud_eco.png" else "hud_comfort.png"])
-        assert(seen["hud_pickup.png"] and seen["hud_distance.png"] and seen["hud_"..case[2]..".png"])
-        assert(digits=="$"..offer.amount..case[3]..(if lang=="ru" then "c" else "s"))
-        assert(distance==(if not economy then "6m" elseif lang=="ru" then "~1,0km" else "~1.0km"))
+        assert(seen.city and seen["hud_"..case[2]..".png"])
+        local pickup=if not economy then "6m" elseif lang=="ru" then "~1,0km" else "~1.0km"
+        assert(digits==pickup..(if lang=="ru" then "1,0" else "1.0")..case[3]..(if lang=="ru" then "c" else "s"),digits)
+        assert(distance=="" and not digits:find("$",1,true))
         assert(#addresses==2 and addresses[1]==offer.from and addresses[2]==offer.to)
         local fill=seen["hud_fill.png"]
         if case[3]==0 then assert(not fill)
         else assert(math.abs(fill.w-198*case[3]/20)<1e-5) end
     end
-    assert(#paths==3)
+    assert(#paths==4)
     print("PASS",lang,"folded card anchor, tariff, pickup, endpoints, device buttons and countdown")
     for _,key in {"speed","turn"} do
         table.clear(sprites)
@@ -291,7 +295,7 @@ for _,lang in {"ru","en"} do
         assert(#sprites==1 and sprites[1].name=="caption_"..key..".png")
         assert(sprites[1].w==720 and sprites[1].h==44)
     end
-    assert(#paths==3,"passenger subtitle loaded outside the language atlas")
+    assert(#paths==4,"passenger subtitle loaded outside the language atlas")
     print("PASS",lang,"passenger subtitle in native HUD")
     for _,result in {"bank","wallet","unknown"} do
         table.clear(sprites)
@@ -305,7 +309,7 @@ for _,lang in {"ru","en"} do
             if pic.name=="digits.png" then nums..=glyph end
             if pic.name=="hud_bill_paid.png" then total..=glyph end
         end
-        assert(seen["hud_bill_card.png"]==1 and #paths==3)
+        assert(seen["hud_bill_card.png"]==1 and #paths==4)
         local rating=if lang=="ru" then "4,79" else "4.79"
         if result=="unknown" then
             assert(seen["hud_bill_uncertain.png"] and total=="" and nums==rating and not seen["hud_bill_plus.png"])
@@ -324,7 +328,7 @@ for _,lang in {"ru","en"} do
                 table.clear(sprites)
                 screen.hud(UI,{},"none",lang,"notice",{kind=kind,reason=reason,left=left})
                 local card,line=sprites[1],sprites[2]
-                assert(#sprites==2 and #paths==3 and card.name=="hud_notice_"..kind..".png")
+                assert(#sprites==2 and #paths==4 and card.name=="hud_notice_"..kind..".png")
                 assert(line.name=="hud_notice_reason_"..reason..".png" and line.alpha==card.alpha)
                 assert(card.w==392 and card.h==84 and card.y==128 and line.x==card.x+30 and line.y==143)
                 assert(card.x==(if left==2 then 1636 else 1648) and card.alpha==(if left==2 then 255 else 128))
