@@ -82,10 +82,10 @@ async function preview(page, lang) {
         }
         sheet('order-41',1240,779,[['offer',20,20],['offer-hud',418,115,1425,502,422,477],['receipt',834,20]]);
         sheet('dashboard',1226,779,[['home',20,20],['business',420,20],['plain',820,20]]);
-        sheet('alerts',902,710,[
+        sheet('alerts',902,742,[
             ...['search-hud','tariff','approach','cancel','offline','late'].map((key,i)=>[key,8,6+i*116,1404,65,440,114]),
             ['board-hud',451,6,1404,65,440,114],['drive-hud',451,122,1404,65,440,114],
-            ['bonus-hud',451,238,1404,65,440,266],['large-hud',451,505,1404,65,440,204],
+            ['bonus-hud',451,238,1404,65,440,266],['large-hud',451,505,1404,65,440,232],
         ]);
         sheet('handoff',913,956,[['next',14,8,1398,46,440,936],['compact',445,10,1404,55,458,326],
             ['compact',445,349,1410,467,470,604]]);
